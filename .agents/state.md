@@ -9,5 +9,7 @@ spec checkout: /Users/eugene/Documents/JetBrains/projects/agent-client-protocol-
 ## Done
 - Step 2 inventories — .agents/research/spec-diff-v{1,2}.md
 ## Next
-- Step 4 impact research, waves: (1) core docs v1+v2, (2) remaining v1 docs + v1 session-options + new-surface, (3) remaining v2 docs, (4) v2 tracked RFDs. Then step 5 plan to user.
+- Step 4: 57/58 impact reports done (.agents/research/impact-*.md); waiting on impact-new-surface.md.
+- Then: one researcher consolidates all reports into .agents/research/plan-draft.md (dedupe ids/overlaps, decision list, slice plan); orchestrator presents step-5 plan to user.
+- Known re-vendor items: map heading 'Communication model' (v2.toml:145); SESSION_UPDATE_KIND += session_rewound; test_validation.py ERROR_CODES pin; hand-remap of docstring/fixture line refs; RFD stage relabels; rfd_audit -> 6cfd016a in both maps; 'Draft > v2' examples in docs/requirements.md:135, docs/spec-updates.md:43; v2 'Draft' wording (VENDORED, development.md, CLAUDE.md, CLI help, docstrings).
 ## Open questions (waiting on the user)
