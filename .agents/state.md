@@ -6,6 +6,7 @@ target: 6cfd016aa671d049c7ae35a0354f09b68168050c (spec main, 2026-12-11) · dept
 spec checkout: /Users/eugene/Documents/JetBrains/projects/agent-client-protocol-2
 ## Decisions (final)
 - Step 4 as specified: one researcher per doc per version, one per tracked RFD per version (session-options separately for v1 and v2), plus one 'new surface' researcher (session/rewind, quota/status, -32003/-32004, mcp/message sessionId/toolCallId; both versions, separate sections). ~58 researchers in waves of ~12. Reports: .agents/research/impact-v<N>-<slug>.md; shared brief .agents/research/impact-brief-common.md
+- Worktrees: serialize critical/common parts (requirements.py, spec-tracker maps, CLI expectation files, shared helpers/_helpers.py, protocol.py, mock client, shared fixtures base) — land shared infrastructure first in one slice, then run only slices with disjoint files in parallel; never let two worktrees implement the same helper.
 ## Done
 - Step 2 inventories — .agents/research/spec-diff-v{1,2}.md
 ## Next
