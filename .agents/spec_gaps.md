@@ -200,3 +200,20 @@ Affects v1 and v2. `docs/protocol/v2/draft/session-fork.mdx:108` (v1: `docs/prot
 ## "SHOULD fork at the latest position it can" has no checkable outcome
 
 Affects v1 and v2. `docs/protocol/v2/draft/session-fork.mdx:129` (v1: `docs/protocol/v1/draft/session-fork.mdx:122`): "Without a `cursorId`, the Agent chooses the position to fork at. ... it **SHOULD** fork at the latest position it can. The response does not report the position." "It can" leaves the achievable position to the agent, and the response does not report the chosen one, so no observation can show that a later position was possible.
+
+## `session_message` participant rules exist only in the Completed Subagents RFD; the docs do not state them
+
+Affects v1 and v2. The docs describe the two views of a message between sessions only as SHOULDs on reporting: "Agents **SHOULD** report each message as the incoming view in the child's transcript: a `session_message` with the outer `sessionId` set to the child and `senderSessionId` set to the parent." and "If the parent's conversation also records the message, Agents **SHOULD** report the outgoing view in the parent's transcript and link the two views with `senderMessageId` and `recipientMessageId`." (`docs/protocol/v1/draft/subagents.mdx:285-286`, `docs/protocol/v2/draft/subagents.mdx:266-267`).
+
+The consistency rules for those views appear only in the Subagents RFD, which is Completed:
+
+- "When both views carry references, they **MUST** name each other" (`docs/rfds/subagents.mdx:470`).
+- "Known participant information must remain consistent with the enclosing transcript and earlier updates for that message. When both IDs are known, they identify different sessions and the outer `params.sessionId` matches one of them." (`docs/rfds/subagents.mdx:483-486`; lowercase "must", no RFC keyword).
+
+The docs that absorbed the RFD do not restate that the two participants differ, that the outer `sessionId` is one of them, or that the two views' references agree.
+
+## Replayed `session` references to unavailable sessions: the RFD exempts them, the docs do not
+
+Affects v1 and v2. A `session` tool-call content item "**MUST** already be known through ordinary session setup or a `subagent_update` announcement" (`docs/protocol/v1/draft/tool-calls.mdx:349`, `docs/protocol/v2/draft/tool-calls.mdx:776`), and "The announcement rule applies again on every load or resume" (`docs/protocol/v1/draft/subagents.mdx:525`; v2: "on every resume", `docs/protocol/v2/draft/subagents.mdx:473`).
+
+The Completed Subagents RFD exempts replayed references: "A replayed reference to a session that is not available follows the historical replay rules." (`docs/rfds/subagents.mdx:647-648`). The docs state no such exemption for `session` content, but they do exempt the analogous replayed `session_message`: "A recorded `session_message` can still be replayed with the participant IDs and content the Agent has, even when the other participant's association or history is unavailable." (`docs/protocol/v1/draft/subagents.mdx:542`, `docs/protocol/v2/draft/subagents.mdx:489`). Whether a replayed reference to an unavailable session is allowed is therefore unspecified in the docs.
