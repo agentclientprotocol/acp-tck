@@ -19,6 +19,9 @@ spec checkout: /Users/eugene/Documents/JetBrains/projects/agent-client-protocol-
 - G5: Q1 drop the `x-deserialize-default-on-null` carve-out in v1 and v2 validation.py and the "`null` counts as omitted" clause in AUTH-006 (upstream AGENTS.md: x-deserialize-* markers are SDK leniency, not protocol). D59 yes (AUTH-011 ADVISORY both versions). D61 no. D25 yes (taken as agreed; user's own suggestion): v2 AUTH-212 ADVISORY row under --auth-method (second auth/login succeeds, auth/status unchanged if advertised; timeout SKIPs as today) instead of a ledger entry.
 - G6: TITLE-001 v1 ADVISORY / v2 CAPABILITY, both assert `data.sessionId`; TITLE-002 one ADVISORY row in both (rejection + `-32602`), no TITLE-202; TITLE-003 CAPABILITY in both; TITLE-004/005 CAPABILITY in both; TITLE-201 v2 ADVISORY; D67 TITLE-007 ADVISORY (reuse TITLE-006's mid-work set_title scenario). All gated on the title capability.
 - Auto-approved by consistency with G5/G6: D32 (CONFIG-213 ADVISORY, like TITLE-201/AUTH-212), D33 + Q5 (OPTIONS-012 CAPABILITY in v2 and v1, like TITLE-003; v1 error.mdx has the same text), D62 (v1 OPTIONS-003 ADVISORY `-32002` code row, like D63), D68 (CONFIG-215, keyworded MUST session-config-options.mdx:244), D69 (CONFIG-208 boolean/string probe).
+- G8: D37 (a) keep OPTIONS-201 INFORMATIONAL + Preview RFD as secondary context (docs contradict: session-config-options.mdx:585 vs :587). D70 yes: new row, CAPABILITY `inferred:configOptions`, set_config_option during an in-flight turn succeeds (fails only on error); missing keyword recorded as a spec gap. D71 no.
+- Spec gaps file (user): `.agents/spec_gaps.md`, tracked in git; facts only, pinned commit at top, `##` per gap, full repo paths `docs/.../file.mdx:line`. Update it automatically after each settled group (contradictions, missing keywords, unclear spec). Later: a shorter categorized human-readable version.
+- AGENTS.md (user): also cite the source of rules/docs as `file:line`, never an abstract label like "Rule B" (slice agents-cite-rules). Applies to my own messages too.
 ## Done
 - Step 2 inventories — .agents/research/spec-diff-v{1,2}.md
 ## Next
@@ -26,7 +29,7 @@ spec checkout: /Users/eugene/Documents/JetBrains/projects/agent-client-protocol-
 - Then: one researcher consolidates all reports into .agents/research/plan-draft.md (dedupe ids/overlaps, decision list, slice plan); orchestrator presents step-5 plan to user.
 - Known re-vendor items: map heading 'Communication model' (v2.toml:145); SESSION_UPDATE_KIND += session_rewound; test_validation.py ERROR_CODES pin; hand-remap of docstring/fixture line refs; RFD stage relabels; rfd_audit -> 6cfd016a in both maps; 'Draft > v2' examples in docs/requirements.md:135, docs/spec-updates.md:43; v2 'Draft' wording (VENDORED, development.md, CLAUDE.md, CLI help, docstrings).
 ## Step 5 discussion (plan: .agents/research/plan-draft.md), remaining groups after triage
-G8 config (D37, D70+Q10, D71) · G9 fork (D42; optional D64-D66, D89) ·
+G9 fork (D42; optional D64-D66, D89) ·
 G10 subagents (D43, D44, D45, Q3) · G11 rewind/quota (D48/D49, D50, D51, D3 quota/status) ·
 G12 content/plans (D54, D77, planId uniqueness; optional D74-D76, D78, D79) · G13 follow-ups (D83-D87, Q2) · G15 README timing.
 Dropped: G7 (all auto), G14 (all auto). Answers recorded under Decisions as each group closes.
