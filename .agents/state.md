@@ -14,6 +14,8 @@ spec checkout: /Users/eugene/Documents/JetBrains/projects/agent-client-protocol-
 - Spec checkout was pulled to 9d075047 (2026-12-14); the 4 extra commits are CI/deps bumps, no docs/schema change. Target stays 6cfd016a; read spec files with `git show 6cfd016a:<path>`.
 - Triage rule (user): don't discuss pure rewords, or row changes clearly required by a keyworded spec sentence; decide those at orchestrator judgement. Bring only: conflicting research, keyword-less rules, conflicts with other spec parts or the current setup, and anything uncertain (err on the safe side).
 - Auto-approved under that rule (plan-draft recs): D15 (v2 PERM-001), D16 (PERM-205 + mock error policy), D18 (no row), D19 (AUTH-006 shape / AUTH-213 ADVISORY uniqueness), D20, D21 (no change), D22 (remove "SHOULD advertise auth.status" ledger, both versions), D23 (AUTH-009 and AUTH-010, ADVISORY; authentication.mdx:494 SHOULDs), D26 (ledger reason rewrites), D28 (TITLE-006 + delete set_title ledger half), D29, D30, D31 (CONFIG-214, CONFIG-210 carriers only), D34, D35, D36, D38, D39 (strict; -32000 SKIPs), D40, D41, D46, D47, D52 (remove META-202 + its test), D53 (remove Icon src ledger), D55, D80, D81 (no), D82 (leave), Q12 (drop coverage prose), all G14 mechanical wording, plan Option A (serial area chains), Q7/Q8 (programmers verify), Q9 (upstream gaps: report only).
+- G4: D17 ledger (signal name SHOULD; platform not on the wire). Q11 accept the permission positive-control gap; state it in the PERM-002/203/204 and new reject rows' text.
+- Auto-approved on re-check: D24 (AUTH-012, ADVISORY; authentication.mdx:471 SHOULD list configured accounts and mark active), D60 (widen AUTH-007 with a second probe after auth/login / session/new; authentication.mdx:389 MUST accept auth/status at any time after initialize).
 ## Done
 - Step 2 inventories — .agents/research/spec-diff-v{1,2}.md
 ## Next
@@ -21,7 +23,7 @@ spec checkout: /Users/eugene/Documents/JetBrains/projects/agent-client-protocol-
 - Then: one researcher consolidates all reports into .agents/research/plan-draft.md (dedupe ids/overlaps, decision list, slice plan); orchestrator presents step-5 plan to user.
 - Known re-vendor items: map heading 'Communication model' (v2.toml:145); SESSION_UPDATE_KIND += session_rewound; test_validation.py ERROR_CODES pin; hand-remap of docstring/fixture line refs; RFD stage relabels; rfd_audit -> 6cfd016a in both maps; 'Draft > v2' examples in docs/requirements.md:135, docs/spec-updates.md:43; v2 'Draft' wording (VENDORED, development.md, CLAUDE.md, CLI help, docstrings).
 ## Step 5 discussion (plan: .agents/research/plan-draft.md), remaining groups after triage
-G4 tool calls (D17, Q11) · G5 auth (D24, D25, Q1; optional D59-D61) · G6 titles (D27 tiers, D67) ·
+G5 auth (D25, Q1, D59, D61) · G6 titles (D27 tiers, D67) ·
 G8 config (D32, D33+Q5, D37; optional D62, D68, D69, D70+Q10, D71) · G9 fork (D42; optional D64-D66, D89) ·
 G10 subagents (D43, D44, D45, Q3) · G11 rewind/quota (D48/D49, D50, D51, D3 quota/status) ·
 G12 content/plans (D54, D77, planId uniqueness; optional D74-D76, D78, D79) · G13 follow-ups (D83-D87, Q2) · G15 README timing.
