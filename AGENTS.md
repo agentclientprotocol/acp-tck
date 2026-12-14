@@ -37,11 +37,14 @@ them in the same change that makes them stale, not later:
 Before finishing, search the docs for the names, paths, ids and options you renamed, moved or
 removed, and fix every hit.
 
-## Citing lines
+## Citing sources
 
 When you cite a line of a spec document or any other file (in prose, reports, review comments,
 messages or docstrings), always name the file: `session-setup.mdx:778` or
 `session-setup.mdx:660-661`, never a bare `:778` or "line 778".
+
+When you refer to a rule, convention or doc in general, cite its source as `file:line` (e.g.
+`docs/requirements.md:13`), never only an abstract label such as "Rule B" or "the ledger rule".
 
 ## Commands
 
