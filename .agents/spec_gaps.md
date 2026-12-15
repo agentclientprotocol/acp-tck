@@ -215,3 +215,15 @@ Affects v2. The docs define the format declaratively: "`lastModified` is the tim
 ## `planId` uniqueness has no RFC keyword, unlike sibling identifier fields
 
 Affects v1 and v2. "A unique identifier for this plan within the session." (`docs/protocol/v2/draft/agent-plan.mdx:58`, `docs/protocol/v1/draft/agent-plan.mdx:59`); schema: "Unique identifier for a plan within a session." (`schema/v2/schema.unstable.json:7972`, `#/$defs/PlanId`). Other identifier fields state uniqueness with a keyword: "Each `methodId` **MUST** be unique within the list" (`docs/protocol/v2/draft/authentication.mdx:54`), "Identifier for this configuration option. **MUST** be unique within ..." (`docs/protocol/v2/draft/session-config-options.mdx:96`), "Each `groupId` **MUST** be unique within the option." (`docs/protocol/v2/draft/session-config-options.mdx:155`). Uniqueness is also not checkable by a client: a repeated `planId` denotes an update to the same plan (`docs/protocol/v2/draft/agent-plan.mdx:10`).
+
+## Notifications "are not retried", stated with no RFC keyword
+
+Affects v2. The retry classes say of the "Not retried" class, which covers notifications: "The sender doesn't send it again." (`docs/protocol/v2/draft/overview.mdx:276`). The per-notification table repeats it for `session/update`, `elicitation/complete`, `auth/status_update` and `quota/status_update` (`docs/protocol/v2/draft/overview.mdx:317-320`). None of these sentences carries an RFC keyword, although resending a chunk "duplicates content" (`docs/protocol/v2/draft/overview.mdx:317`).
+
+## `session/list` "does not restore or modify" sessions, with emphasis instead of an RFC keyword
+
+Affects v1 and v2. "`session/list` only discovers sessions. It does **not** restore or modify them" (`docs/protocol/v2/draft/session-list.mdx:214`, `docs/protocol/v1/draft/session-list.mdx:224`). The bold "not" is emphasis, not an RFC 2119 keyword (no MUST NOT).
+
+## Placement of per-notification metadata in `params._meta` has no RFC keyword
+
+Affects v2. "Put data about a single notification, rather than the entity, in the `session/update` notification's `params._meta`." (`docs/protocol/v2/draft/extensibility.mdx:156`) is an imperative with no RFC keyword.
