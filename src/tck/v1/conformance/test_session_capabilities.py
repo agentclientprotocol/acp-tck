@@ -614,7 +614,7 @@ async def test_archive_and_unarchive_are_idempotent(agent_launch, agent_initiali
 @pytest.mark.capability(_ARCHIVE_PATH)
 async def test_archive_unknown_session_is_an_error(agent_launch):
     """ACP-ARCHIVE-005. Unlike `session/delete`, these do not succeed silently for a session
-    that does not exist (`error.mdx:69`). The doc gives the code (`-32002`) without a
+    that does not exist (`error.mdx:72`). The doc gives the code (`-32002`) without a
     requirement keyword, so only error-vs-success is asserted. No `session/new` is ever sent."""
     async with connected_agent(agent_launch) as agent:
         for method in ("session/archive", "session/unarchive"):

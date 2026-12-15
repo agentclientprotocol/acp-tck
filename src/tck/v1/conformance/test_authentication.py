@@ -1,5 +1,5 @@
 """The authentication surface: `authMethods` shape, the terminal-method client-capability
-gate, the `authenticate`/`session/new` flow, `logout`, and the unstable `auth/status` query
+gate, the `authenticate`/`session/new` flow, `logout`, and the `auth/status` query
 (ACP-AUTH-001..008).
 
 Deliberately not asserted here: that a non-empty `authMethods` implies `session/new` fails with

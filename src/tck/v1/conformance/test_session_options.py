@@ -57,7 +57,7 @@ async def _require_working_method(agent, cwd: Path, *, timeout: float) -> None:
 
 def _skip_unless_session_id_allowed(init_result: dict[str, Any] | None) -> None:
     """SKIP unless the agent supports `session/load`, `session/resume` or `session/fork`: a client
-    may send `session/options` a `sessionId` only then (`session-config-options.mdx:507`)."""
+    may send `session/options` a `sessionId` only then (`session-config-options.mdx:508`)."""
     if init_result is None or not (
         capability_is_supported(init_result, "agentCapabilities.loadSession", boolean=True)
         or capability_is_supported(init_result, "agentCapabilities.sessionCapabilities.resume")

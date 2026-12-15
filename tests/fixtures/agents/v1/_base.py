@@ -107,7 +107,7 @@ class ConformingAgent:
     file into the session's `cwd`).
 
     Initial config option values (`configOptions` on `session/new`, `session/load` and
-    `session/resume`) are handled as `session-config-options.mdx:563-566` says: an entry that does
+    `session/resume`) are handled as `session-config-options.mdx:566-569` says: an entry that does
     not match the schema, or a repeated `configId`, gets `-32602` before anything happens; an entry
     whose id is unknown, whose type does not match the option's or whose value is not allowed is
     ignored; the rest are applied in order, and the setup response reports the resulting values.
@@ -381,7 +381,7 @@ class ConformingAgent:
     def _initial_config_error(self, entries: Any) -> str | None:
         """Why `entries` (a request's `configOptions`) must fail the request, else `None`: an
         entry that is not `{configId: str, value: str}` or `{configId: str, type: "boolean",
-        value: bool}`, or a repeated `configId` (`session-config-options.mdx:563-564`)."""
+        value: bool}`, or a repeated `configId` (`session-config-options.mdx:566-567`)."""
         if entries is None:
             return None
         if not isinstance(entries, list):
@@ -415,7 +415,7 @@ class ConformingAgent:
     def _apply_initial_config(self, params: dict[str, Any]) -> None:
         """Apply the request's `configOptions` entries in order. An entry whose id is unknown,
         whose type does not match the option's or whose value is not allowed is ignored
-        (`session-config-options.mdx:565`)."""
+        (`session-config-options.mdx:568`)."""
         for entry in params.get("configOptions") or []:
             if not isinstance(entry, dict):
                 continue

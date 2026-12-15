@@ -11,8 +11,8 @@ files are deliberately not vendored. The upstream file names are kept as-is.
 
 - **Source repo:** https://github.com/agentclientprotocol/agent-client-protocol
   (read from a local clone, `<spec-repo>` below)
-- **Commit:** `3ea94133bb4e7cfdb1105df75660ff83e66acf62`
-- **Date vendored:** 2026-11-18
+- **Commit:** `6cfd016aa671d049c7ae35a0354f09b68168050c`
+- **Date vendored:** 2026-12-15
 - **Copy commands used:**
 
   ```

@@ -86,7 +86,7 @@ async def test_child_session_traffic_follows_its_announcement(
     `session_message` participant names a session ID the client did not create before a
     `subagent_update` on a known session announced it. Inside the `session/load` exchange, and
     after a successful response, only announcements made during that load count, even if the turn
-    announced the child (the rule applies again on every load, `subagents.mdx:517`); a replayed
+    announced the child (the rule applies again on every load, `subagents.mdx:525`); a replayed
     `session_message` participant is a historical address and is not judged. SKIPs when the agent
     sends no such ID at all."""
     conn = await subagents_connection(request, agent_launch, agent_initialize_result, tmp_path)
@@ -228,7 +228,7 @@ async def test_child_task_is_an_incoming_session_message_before_its_output(
 ):
     """ACP-SUBAGENT-012. An announced child's first agent output is preceded by an incoming
     `session_message` whose `senderSessionId` is its parent, or that names no sender (an Agent
-    with no evidence of the sender omits it, `subagents.mdx:287`). A task reported as a user message is
+    with no evidence of the sender omits it, `subagents.mdx:288`). A task reported as a user message is
     `ACP-SUBAGENT-011`'s. SKIPs when no announced child that was not told the task as a user
     message produces agent output."""
     conn = await subagents_connection(request, agent_launch, agent_initialize_result, tmp_path)
@@ -290,12 +290,12 @@ async def test_request_naming_a_child_is_rejected_as_invalid_params(
     """ACP-SUBAGENT-018 (ADVISORY). After the judged transcript, the TCK sends `session/load`,
     `session/close` and `session/delete` (each only when advertised) naming each of the first two
     announced children. This deliberately breaks a Client MUST NOT, because the docs define the
-    Agent's answer to exactly that input: any such request gets `-32602` (`error.mdx:57`,
-    `subagents.mdx:428`). Only mutating methods are probed (the RFD leaves read-only operations
-    their normal semantics). Judged for a probe that came back as an error; a success is
-    `ACP-SUBAGENT-019`'s. SKIPs without an announced child, without a probe method, when the agent
-    stopped answering before any probe (during `session/list`) or when no probe was answered with
-    an error."""
+    Agent's answer to exactly that input: any such request gets `-32602` (`error.mdx:59`,
+    `subagents.mdx:436`). Only mutating methods are probed (`SubagentUpdate.capabilities` leaves
+    read-only operations their normal semantics). Judged for a probe that came back as an error;
+    a success is `ACP-SUBAGENT-019`'s. SKIPs without an announced child, without a probe method,
+    when the agent stopped answering before any probe (during `session/list`) or when no probe
+    was answered with an error."""
     conn = await subagents_connection(request, agent_launch, agent_initialize_result, tmp_path)
     if not conn.probes.children:
         pytest.skip("the agent announced no child session")
@@ -327,7 +327,7 @@ async def test_close_and_delete_of_a_child_do_not_succeed(
     """ACP-SUBAGENT-019. The `session/close` (and, when advertised, `session/delete`) probe naming
     an announced child (see `ACP-SUBAGENT-018`, whose probe deliberately breaks a Client MUST
     NOT) is not answered with a success: the docs say they do not report success for a child
-    (`subagents.mdx:428`). Any error passes here, whatever its code. SKIPs without an announced
+    (`subagents.mdx:436`). Any error passes here, whatever its code. SKIPs without an announced
     child or when no probe was answered."""
     conn = await subagents_connection(request, agent_launch, agent_initialize_result, tmp_path)
     if not conn.probes.children:
@@ -350,7 +350,7 @@ async def test_session_list_does_not_return_an_announced_child(
 ):
     """ACP-LIST-004. `session/list`, sent after the turn and replay of the subagents connection
     (`params: {}`, `nextCursor` followed for at most ten pages), returns no session an earlier
-    `subagent_update` announced as a child (`subagents.mdx:430`). SKIPs without an announced child
+    `subagent_update` announced as a child (`subagents.mdx:438`). SKIPs without an announced child
     or when the list did not answer with a `sessions` array (`ACP-LIST-001`'s finding)."""
     conn = await subagents_connection(request, agent_launch, agent_initialize_result, tmp_path)
     if not conn.probes.children:
@@ -369,7 +369,7 @@ async def test_child_state_values_are_protocol_or_extension_values(
 ):
     """ACP-SUBAGENT-020 (ADVISORY). Every `subagent_update.state` has a `state` of `running`,
     `idle`, `requires_action`, `unknown` or a `_`-prefixed name, and an `idle` `stopReason` that
-    is a v1 stop reason, `error` or `_`-prefixed (`subagents.mdx:380`). SKIPs when no
+    is a v1 stop reason, `error` or `_`-prefixed (`subagents.mdx:381`). SKIPs when no
     `subagent_update` carries a `state`."""
     conn = await subagents_connection(request, agent_launch, agent_initialize_result, tmp_path)
     found = child_state_values(conn.transcript)

@@ -56,7 +56,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         ),
         citation=_cite(
             "docs/protocol/v1/draft/error.mdx:6-10; "
-            "docs/protocol/v1/draft/overview.mdx:238-242; "
+            "docs/protocol/v1/draft/overview.mdx:314-318; "
             "agent-client-protocol-schema/src/v1/error.rs:25-49; "
             "schema/v1/schema.unstable.json#/$defs/Error"
         ),
@@ -81,7 +81,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "tck.v1.conformance._helpers.quiet_period."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/overview.mdx:242; "
+            "docs/protocol/v1/draft/overview.mdx:318; "
             "agent-client-protocol-schema/src/v1/error.rs:9; "
             "docs/protocol/v1/draft/schema.mdx:285-302; "
             "schema/v1/schema.unstable.json#/$defs/MessageMcpNotification"
@@ -92,7 +92,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         tier=Tier.ADVISORY,
         capability=None,
         text=(
-            "An unknown method yields error `-32601`. Only the code is a \"should\"; replying at all "
+            "An unknown method yields error `-32601`. Only the code is a \"SHOULD\"; replying at all "
             "is ACP-EXT-001's concern."
         ),
         citation=_cite(
@@ -108,7 +108,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "still succeed)."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/overview.mdx:238-242; "
+            "docs/protocol/v1/draft/overview.mdx:314-318; "
             "docs/protocol/v1/draft/extensibility.mdx:84-96; spec silent, de-facto rule from "
             "reference-SDK regression tests -- rust-sdk@d5e8bf4 "
             "src/agent-client-protocol/tests/jsonrpc_error_handling.rs:697-772,796-886, "
@@ -196,7 +196,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         capability=None,
         text="`agentInfo` with `name` and `version` is present in the `initialize` result.",
         citation=_cite(
-            "docs/protocol/v1/draft/initialization.mdx:57,452; "
+            "docs/protocol/v1/draft/initialization.mdx:57,519; "
             "schema/v1/schema.unstable.json#/$defs/Implementation"
         ),
     ),
@@ -282,10 +282,10 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "is one of the defined `StopReason` values."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/prompt-turn.mdx:740; "
+            "docs/protocol/v1/draft/prompt-turn.mdx:721; "
             "schema/v1/schema.unstable.json#/$defs/PromptResponse; "
             "schema/v1/schema.unstable.json#/$defs/StopReason (Req 24); "
-            "docs/protocol/v1/draft/initialization.mdx:340, docs/protocol/v1/draft/content.mdx:31 "
+            "docs/protocol/v1/draft/initialization.mdx:378, docs/protocol/v1/draft/content.mdx:31 "
             "(baseline text support, Req 7)"
         ),
     ),
@@ -301,7 +301,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "in that case."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/initialization.mdx:389 (Req 1); "
+            "docs/protocol/v1/draft/initialization.mdx:431 (Req 1); "
             "schema/v1/schema.unstable.json#/$defs/SessionNotification (SessionNotification); "
             "Testability notes 'Weakly assertable' first bullet"
         ),
@@ -318,7 +318,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         ),
         citation=_cite(
             "docs/protocol/v1/draft/content.mdx:170; "
-            "docs/protocol/v1/draft/initialization.mdx:340; "
+            "docs/protocol/v1/draft/initialization.mdx:378; "
             "schema/v1/schema.unstable.json#/$defs/PromptCapabilities; "
             "schema/v1/schema.unstable.json#/$defs/ContentBlock"
         ),
@@ -334,8 +334,8 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "Windows drive path, or a UNC path. Passes vacuously when the agent emits no paths."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/overview.mdx:233; "
-            "docs/protocol/v1/draft/session-list.mdx:136-137; "
+            "docs/protocol/v1/draft/overview.mdx:309; "
+            "docs/protocol/v1/draft/session-list.mdx:138-139; "
             "schema/v1/schema.unstable.json#/$defs/ToolCallLocation/properties/path; "
             "schema/v1/schema.unstable.json#/$defs/Diff/properties/path"
         ),
@@ -348,7 +348,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "After `session/cancel` during an in-flight `session/prompt`, the prompt request "
             "resolves with a successful result whose `stopReason` is `cancelled`, not an error."
         ),
-        citation=_cite("docs/protocol/v1/draft/prompt-turn.mdx:855,862 (Reqs 25, 26)"),
+        citation=_cite("docs/protocol/v1/draft/prompt-turn.mdx:836,843 (Reqs 25, 26)"),
     ),
     Requirement(
         id="ACP-CANCEL-002",
@@ -362,7 +362,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "are not judged. \"None arrive after it\" is checked with a quiet period derived from "
             "--tck-timeout (tck.v1.conformance._helpers.quiet_period), not an infinite wait."
         ),
-        citation=_cite("docs/protocol/v1/draft/prompt-turn.mdx:40,866"),
+        citation=_cite("docs/protocol/v1/draft/prompt-turn.mdx:40,847"),
     ),
     Requirement(
         id="ACP-LOAD-001",
@@ -451,7 +451,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "`ListSessionsResponse` whose `sessions` field is present as an array."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/session-list.mdx:82,94; "
+            "docs/protocol/v1/draft/session-list.mdx:84,96; "
             "schema/v1/schema.unstable.json#/$defs/ListSessionsRequest; "
             "schema/v1/schema.unstable.json#/$defs/ListSessionsResponse; "
             "schema/v1/schema.unstable.json#/$defs/SessionInfo (C2, S1, S3, S4)"
@@ -466,7 +466,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "(an empty array, never `null`, never an error)."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/session-list.mdx:84-87,166; "
+            "docs/protocol/v1/draft/session-list.mdx:86-89,168; "
             "schema/v1/schema.unstable.json#/$defs/ListSessionsRequest/properties/cwd (S2, S5)"
         ),
     ),
@@ -481,7 +481,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "`sessionCapabilities.list` is advertised; the test is gated on it."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/session-list.mdx:174; docs/protocol/v1/draft/error.mdx:47"
+            "docs/protocol/v1/draft/session-list.mdx:176; docs/protocol/v1/draft/error.mdx:47"
         ),
     ),
     Requirement(
@@ -498,8 +498,8 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "(`ACP-LIST-001`'s finding). Shared id with v2."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/subagents.mdx:430; "
-            "docs/rfds/subagents.mdx:1098-1100 (Preview RFD)"
+            "docs/protocol/v1/draft/subagents.mdx:438; "
+            "docs/rfds/subagents.mdx:1095-1097 (Completed RFD)"
         ),
     ),
     Requirement(
@@ -552,7 +552,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "`sessionCapabilities.list`. Judged from the `initialize` result alone."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/session-list.mdx:229; "
+            "docs/protocol/v1/draft/session-list.mdx:232; "
             "schema/v1/schema.unstable.json#/$defs/SessionCapabilities/properties/archive"
         ),
     ),
@@ -567,7 +567,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "the list is empty."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/session-list.mdx:254; "
+            "docs/protocol/v1/draft/session-list.mdx:257; "
             "schema/v1/schema.unstable.json#/$defs/SessionInfo/properties/archived"
         ),
     ),
@@ -585,7 +585,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "`archive` MUST support all three `archived` values."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/session-list.mdx:231,244-250; "
+            "docs/protocol/v1/draft/session-list.mdx:234,247-253; "
             "docs/rfds/session-archive.mdx:112 (Draft RFD); "
             "schema/v1/schema.unstable.json#/$defs/ArchiveSessionResponse; "
             "schema/v1/schema.unstable.json#/$defs/UnarchiveSessionResponse; "
@@ -603,7 +603,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "`sessionCapabilities.list`; SKIPs without it."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/session-list.mdx:252; "
+            "docs/protocol/v1/draft/session-list.mdx:255; "
             "schema/v1/schema.unstable.json#/$defs/SessionArchiveFilter"
         ),
     ),
@@ -618,7 +618,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "asserted."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/session-list.mdx:260; docs/protocol/v1/draft/error.mdx:69; "
+            "docs/protocol/v1/draft/session-list.mdx:263; docs/protocol/v1/draft/error.mdx:72; "
             "schema/v1/schema.unstable.json#/$defs/ArchiveSessionRequest; "
             "schema/v1/schema.unstable.json#/$defs/UnarchiveSessionRequest"
         ),
@@ -637,7 +637,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "`archive` MUST support all three `archived` values."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/session-list.mdx:261; "
+            "docs/protocol/v1/draft/session-list.mdx:264; "
             "docs/rfds/session-archive.mdx:112 (Draft RFD)"
         ),
     ),
@@ -668,7 +668,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         ),
         citation=_cite(
             "docs/protocol/v1/draft/session-setup.mdx:342-344 -> "
-            "docs/protocol/v1/draft/prompt-turn.mdx:855,862,866 (X2, X3)"
+            "docs/protocol/v1/draft/prompt-turn.mdx:836,843,847 (X2, X3)"
         ),
     ),
     Requirement(
@@ -840,15 +840,13 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "other than `session/new` that fails or is not answered within `--timeout` adds no "
             "payload (other rows judge it). Passes "
             "vacuously if the agent has no config options, or none of `type: \"boolean\"`, at "
-            "all. Upstream discrepancy: the `session/options` docs and schema descriptions name "
-            "the gate `sessionCapabilities.configOptions.boolean`, which does not exist; the "
-            "client capability that gates it is `clientCapabilities.session.configOptions.boolean`."
+            "all."
         ),
         citation=_cite(
             "schema/v1/schema.unstable.json#/$defs/SessionConfigOption/oneOf/1; "
             "schema/v1/schema.unstable.json#/$defs/SessionConfigBoolean (SessionConfigOption "
-            "boolean variant); docs/protocol/v1/draft/session-config-options.mdx:207-209,535 "
-            "(normative MUST NOT text); docs/protocol/v1/draft/initialization.mdx:189-198; "
+            "boolean variant); docs/protocol/v1/draft/session-config-options.mdx:207-209,536 "
+            "(normative MUST NOT text); docs/protocol/v1/draft/initialization.mdx:188-197; "
             "schema/v1/schema.unstable.json#/$defs/SessionOptionsResponse"
         ),
     ),
@@ -864,8 +862,8 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "`-32000` (authentication required) reply SKIPs."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/session-config-options.mdx:475,479-500,511-535; "
-            "docs/protocol/v1/draft/initialization.mdx:424-429; "
+            "docs/protocol/v1/draft/session-config-options.mdx:475,479-501,512-536; "
+            "docs/protocol/v1/draft/initialization.mdx:480-485; "
             "schema/v1/schema.unstable.json#/$defs/SessionOptionsRequest; "
             "schema/v1/schema.unstable.json#/$defs/SessionOptionsResponse"
         ),
@@ -883,7 +881,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "notification half is checked. Unstable feature."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/session-config-options.mdx:537; "
+            "docs/protocol/v1/draft/session-config-options.mdx:538; "
             "schema/v1/schema.unstable.json#/$defs/SessionOptionsRequest"
         ),
     ),
@@ -901,7 +899,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "SKIPs otherwise. Unstable feature."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/session-config-options.mdx:507; "
+            "docs/protocol/v1/draft/session-config-options.mdx:508; "
             "schema/v1/schema.unstable.json#/$defs/SessionOptionsRequest/properties/sessionId"
         ),
     ),
@@ -921,7 +919,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "answer for the session (the agent does not persist sessions). Unstable feature."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/session-config-options.mdx:507,509; "
+            "docs/protocol/v1/draft/session-config-options.mdx:508,510; "
             "schema/v1/schema.unstable.json#/$defs/SessionOptionsRequest"
         ),
     ),
@@ -942,7 +940,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "feature. A `-32000` reply SKIPs."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/session-config-options.mdx:475,541,563; "
+            "docs/protocol/v1/draft/session-config-options.mdx:475,542-544,566; "
             "docs/protocol/v1/draft/session-setup.mdx:456; "
             "schema/v1/schema.unstable.json#/$defs/InitialSessionConfigOption; "
             "schema/v1/schema.unstable.json#/$defs/NewSessionRequest/properties/configOptions"
@@ -963,7 +961,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "feature. A `-32000` reply SKIPs."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/session-config-options.mdx:475,541,564; "
+            "docs/protocol/v1/draft/session-config-options.mdx:475,542,567; "
             "docs/protocol/v1/draft/session-setup.mdx:456; "
             "schema/v1/schema.unstable.json#/$defs/NewSessionRequest/properties/configOptions"
         ),
@@ -978,16 +976,14 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "sent). Probed on `session/new` with an unknown `configId`, a value no option lists, "
             "and, on a connection that advertises `clientCapabilities.session.configOptions."
             "boolean: {}`, a `type: \"boolean\"` entry for a select option and a string value "
-            "for a boolean option (the docs and schema descriptions name the gate "
-            "`sessionCapabilities.configOptions.boolean`, a path that does not exist; the real "
-            "one is the client capability); every `session/new` probe is repeated on "
+            "for a boolean option; every `session/new` probe is repeated on "
             "`session/fork` of a fresh session when `sessionCapabilities.fork` is advertised and "
             "a plain fork of it succeeds, and the unknown-id probe on `session/load` and "
             "`session/resume` when advertised. Entries that apply are not probed (their values "
             "may legitimately be refused at runtime). Unstable feature. A `-32000` reply SKIPs."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/session-config-options.mdx:475,541,565-566; "
+            "docs/protocol/v1/draft/session-config-options.mdx:475,544,568-569; "
             "docs/protocol/v1/draft/session-setup.mdx:456; "
             "schema/v1/schema.unstable.json#/$defs/InitialSessionConfigOption"
         ),
@@ -1006,7 +1002,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "fails. Unstable feature."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/session-config-options.mdx:567; "
+            "docs/protocol/v1/draft/session-config-options.mdx:570; "
             "docs/protocol/v1/draft/session-setup.mdx:456"
         ),
     ),
@@ -1028,7 +1024,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "ACP-OPTIONS-007. Unstable feature."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/session-config-options.mdx:541,568; "
+            "docs/protocol/v1/draft/session-config-options.mdx:542,571; "
             "docs/protocol/v1/draft/session-setup.mdx:456"
         ),
     ),
@@ -1044,7 +1040,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "`sessionCapabilities.options`, without such an option, or when setup fails. "
             "Unstable feature."
         ),
-        citation=_cite("docs/protocol/v1/draft/session-config-options.mdx:559,561,565-566"),
+        citation=_cite("docs/protocol/v1/draft/session-config-options.mdx:562,564,568-569"),
     ),
     Requirement(
         id="ACP-OPTIONS-011",
@@ -1062,7 +1058,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "meanwhile (the agent may change its own configuration). Unstable feature."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/session-config-options.mdx:566; "
+            "docs/protocol/v1/draft/session-config-options.mdx:569; "
             "docs/protocol/v1/draft/session-setup.mdx:456"
         ),
     ),
@@ -1076,7 +1072,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "text resolves with a successful result whose `stopReason` is a defined value."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/initialization.mdx:342-346; "
+            "docs/protocol/v1/draft/initialization.mdx:380-384; "
             "docs/protocol/v1/draft/content.mdx:54-56; "
             "schema/v1/schema.unstable.json#/$defs/PromptCapabilities; "
             "schema/v1/schema.unstable.json#/$defs/ImageContent"
@@ -1092,7 +1088,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "text resolves with a successful result whose `stopReason` is a defined value."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/initialization.mdx:348-350; "
+            "docs/protocol/v1/draft/initialization.mdx:386-388; "
             "schema/v1/schema.unstable.json#/$defs/PromptCapabilities; "
             "schema/v1/schema.unstable.json#/$defs/AudioContent"
         ),
@@ -1108,7 +1104,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "whose `stopReason` is a defined value."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/initialization.mdx:352-354; "
+            "docs/protocol/v1/draft/initialization.mdx:390-392; "
             "docs/protocol/v1/draft/content.mdx:122-125; "
             "schema/v1/schema.unstable.json#/$defs/PromptCapabilities; "
             "schema/v1/schema.unstable.json#/$defs/EmbeddedResource"
@@ -1141,7 +1137,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         citation=_cite(
             "schema/v1/schema.unstable.json#/$defs/AuthMethodTerminal (description: agents MUST "
             "advertise it only when the client enabled terminal authentication); "
-            "docs/protocol/v1/draft/authentication.mdx:126-128; "
+            "docs/protocol/v1/draft/authentication.mdx:127-129; "
             "docs/protocol/v1/draft/initialization.mdx:123-127"
         ),
     ),
@@ -1161,7 +1157,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "check above is the one hard assertion."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/authentication.mdx:136-167,187-188; "
+            "docs/protocol/v1/draft/authentication.mdx:137-168,188-189; "
             "docs/protocol/v1/draft/session-setup.mdx:10; "
             "schema/v1/schema.unstable.json#/$defs/AuthenticateRequest; "
             "schema/v1/schema.unstable.json#/$defs/AuthenticateResponse"
@@ -1180,7 +1176,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "given (destructive: may revoke the operator's own credentials); SKIPs otherwise."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/authentication.mdx:74-76,196-219; "
+            "docs/protocol/v1/draft/authentication.mdx:75-77,197-220; "
             "schema/v1/schema.unstable.json#/$defs/AgentAuthCapabilities; "
             "schema/v1/schema.unstable.json#/$defs/LogoutCapabilities; "
             "schema/v1/schema.unstable.json#/$defs/LogoutRequest"
@@ -1201,7 +1197,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         citation=_cite(
             "schema/v1/schema.unstable.json#/$defs/InitializeResponse/properties/authMethods; "
             "docs/protocol/v1/draft/session-setup.mdx:10; "
-            "docs/protocol/v1/draft/authentication.mdx:46-48"
+            "docs/protocol/v1/draft/authentication.mdx:47-49"
         ),
     ),
     Requirement(
@@ -1238,11 +1234,11 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "observed unauthenticated."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/initialization.mdx:376-380; "
+            "docs/protocol/v1/draft/authentication.mdx:286,331,333; "
+            "docs/protocol/v1/draft/initialization.mdx:420-423; "
             "schema/v1/schema.unstable.json#/$defs/AgentAuthCapabilities/properties/status; "
             "schema/v1/schema.unstable.json#/$defs/AuthStatusRequest; "
-            "schema/v1/schema.unstable.json#/$defs/AuthStatusResponse; "
-            "docs/rfds/get-auth-state.mdx:299,303 (Draft RFD)"
+            "schema/v1/schema.unstable.json#/$defs/AuthStatusResponse"
         ),
     ),
     Requirement(
@@ -1258,8 +1254,8 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "`agentCapabilities.auth.status`."
         ),
         citation=_cite(
-            "schema/v1/schema.unstable.json#/$defs/AuthState; "
-            "docs/rfds/get-auth-state.mdx:160-161 (Draft RFD)"
+            "docs/protocol/v1/draft/authentication.mdx:341-346,352; "
+            "schema/v1/schema.unstable.json#/$defs/AuthState"
         ),
     ),
     Requirement(
@@ -1278,7 +1274,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         ),
         citation=_cite(
             "docs/protocol/v1/draft/file-system.mdx:10,29; "
-            "docs/protocol/v1/draft/subagents.mdx:95,157; "
+            "docs/protocol/v1/draft/subagents.mdx:93,156; "
             "schema/v1/schema.unstable.json#/$defs/FileSystemCapabilities (Req 29)"
         ),
     ),
@@ -1295,7 +1291,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         ),
         citation=_cite(
             "docs/protocol/v1/draft/terminals.mdx:10,26 (Req 30); "
-            "docs/protocol/v1/draft/subagents.mdx:95,157"
+            "docs/protocol/v1/draft/subagents.mdx:93,156"
         ),
     ),
     Requirement(
@@ -1312,7 +1308,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         citation=_cite(
             "docs/protocol/v1/draft/elicitation.mdx:40-47,54; "
             "docs/protocol/v1/draft/initialization.mdx:160-166; "
-            "docs/protocol/v1/draft/subagents.mdx:95,157"
+            "docs/protocol/v1/draft/subagents.mdx:93,156"
         ),
     ),
     Requirement(
@@ -1328,7 +1324,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         ),
         citation=_cite(
             "docs/protocol/v1/draft/prompt-turn.mdx:300-303; "
-            "docs/protocol/v1/draft/initialization.mdx:228-234; "
+            "docs/protocol/v1/draft/initialization.mdx:227-233; "
             "schema/v1/schema.unstable.json#/$defs/Notice"
         ),
     ),
@@ -1345,7 +1341,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         citation=_cite(
             "docs/protocol/v1/draft/prompt-turn.mdx:429-434; "
             "docs/protocol/v1/draft/session-setup.mdx:139-142; "
-            "docs/protocol/v1/draft/initialization.mdx:210-216; "
+            "docs/protocol/v1/draft/initialization.mdx:209-215; "
             "schema/v1/schema.unstable.json#/$defs/CompactionUpdate; "
             "schema/v1/schema.unstable.json#/$defs/CompactionSummaryChunk"
         ),
@@ -1357,8 +1353,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         text=(
             "The agent MUST NOT send `plan_update` or `plan_removed` unless the client "
             "advertised `clientCapabilities.plan` -- checked the same way as ACP-CLIENTCAP-004. "
-            "Unstable feature: an agent that does not implement plan operations never sends "
-            "these and passes vacuously."
+            "An agent that never sends these passes vacuously."
         ),
         citation=_cite(
             "docs/protocol/v1/draft/agent-plan.mdx:10,53; "
@@ -1376,19 +1371,18 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "`tool_call`, a `tool_call_update`, or a `session/request_permission` `toolCall`, "
             "unless the client advertised `clientCapabilities.subagents` -- checked the same way "
             "as ACP-CLIENTCAP-004, so `session/load` replay to a client that did not advertise it "
-            "is judged too. Unstable feature: an agent that does not expose subagents never "
+            "is judged too. An agent that does not expose subagents never "
             "sends these and passes vacuously. The draft docs state the rule: the MUST NOT for "
             "the three update kinds, and the `session` content clause as part of the same "
             "capability gate. That clause carries no RFC keyword there, but the capability is "
-            "defined as what the client handles, so it is held to the same MANDATORY (the "
-            "Preview RFD states it too)."
+            "defined as what the client handles, so it is held to the same MANDATORY."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/subagents.mdx:61,530; "
-            "docs/protocol/v1/draft/initialization.mdx:308-314; "
+            "docs/protocol/v1/draft/subagents.mdx:59,538; "
+            "docs/protocol/v1/draft/initialization.mdx:245-251; "
             "docs/protocol/v1/draft/prompt-turn.mdx:19-21,44; "
-            "docs/protocol/v1/draft/tool-calls.mdx:358; "
-            "docs/rfds/subagents.mdx:76-78,663-664 (Preview RFD); "
+            "docs/protocol/v1/draft/tool-calls.mdx:357; "
+            "docs/rfds/subagents.mdx:76-78,661-662 (Completed RFD); "
             "schema/v1/schema.unstable.json#/$defs/SubagentCapabilities; "
             "schema/v1/schema.unstable.json#/$defs/SessionReference"
         ),
@@ -1406,7 +1400,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         ),
         citation=_cite(
             "docs/protocol/v1/draft/prompt-turn.mdx:35,364; "
-            "docs/protocol/v1/draft/initialization.mdx:244-256; "
+            "docs/protocol/v1/draft/initialization.mdx:257-269; "
             "schema/v1/schema.unstable.json#/$defs/PromptSuggestionsUpdate"
         ),
     ),
@@ -1423,7 +1417,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         ),
         citation=_cite(
             "docs/protocol/v1/draft/prompt-turn.mdx:36,584-589; "
-            "docs/protocol/v1/draft/initialization.mdx:289-297; "
+            "docs/protocol/v1/draft/initialization.mdx:302-310; "
             "docs/protocol/v1/draft/session-setup.mdx:152; "
             "schema/v1/schema.unstable.json#/$defs/CursorUpdate"
         ),
@@ -1462,10 +1456,10 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "which v2 removed."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/subagents.mdx:90-97,212,517,531,533-534; "
-            "docs/protocol/v1/draft/schema.mdx:9709-9715; "
+            "docs/protocol/v1/draft/subagents.mdx:88-96,213,525,539,541-542; "
+            "docs/protocol/v1/draft/schema.mdx:10302-10308; "
             "schema/v1/schema.unstable.json#/$defs/SubagentUpdate; "
-            "docs/rfds/subagents.mdx:95-99,189-193,970-972,979-985,1018-1024 (Preview RFD)"
+            "docs/rfds/subagents.mdx:95-99,189-191,967-969,976-982,1015-1021 (Completed RFD)"
         ),
     ),
     Requirement(
@@ -1490,18 +1484,18 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "the row is gated by `inferred:subagents` (documentation-only) and SKIPs when no "
             "`session` content item appears outside a replay. A reference replayed inside the "
             "`session/load` exchange is a historical address, so is neither judged nor counted "
-            "(Preview RFD: a replayed reference to an unavailable session follows the historical "
+            "(Completed RFD: a replayed reference to an unavailable session follows the historical "
             "replay rules). The docs state no such exemption for `session` content (they say "
             "the rule applies again on every load, and exempt only a replayed "
-            "`session_message`'s participants), so this is a discrepancy kept on the Preview "
+            "`session_message`'s participants), so this is a discrepancy kept on the Completed "
             "RFD's basis: judging a replayed reference against the load's own announcements "
             "would be stricter than the RFD allows. A reference does not count as traffic "
             "carrying the child's ID, so it never FAILs `ACP-SUBAGENT-001`. Shared id with v2."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/subagents.mdx:90,94,517; "
-            "docs/protocol/v1/draft/tool-calls.mdx:349-352,364-365; "
-            "docs/rfds/subagents.mdx:647-650 (Preview RFD)"
+            "docs/protocol/v1/draft/subagents.mdx:88,92,525; "
+            "docs/protocol/v1/draft/tool-calls.mdx:348-351,363-364; "
+            "docs/rfds/subagents.mdx:645-648 (Completed RFD)"
         ),
     ),
     Requirement(
@@ -1521,8 +1515,8 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "several. Shared id with v2."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/subagents.mdx:144; "
-            "docs/rfds/subagents.mdx:165-169 (Preview RFD)"
+            "docs/protocol/v1/draft/subagents.mdx:143; "
+            "docs/rfds/subagents.mdx:165-169 (Completed RFD)"
         ),
     ),
     Requirement(
@@ -1544,8 +1538,8 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "case of this row. Shared id with v2."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/subagents.mdx:99-102,144; "
-            "docs/rfds/subagents.mdx:122-124,165-169 (Preview RFD)"
+            "docs/protocol/v1/draft/subagents.mdx:98-101,143; "
+            "docs/rfds/subagents.mdx:122-124,165-169 (Completed RFD)"
         ),
     ),
     Requirement(
@@ -1566,9 +1560,9 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "scope); SKIPs when none appears. Shared id with v2."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/subagents.mdx:88,144,531; "
-            "docs/protocol/v1/draft/schema.mdx:9705-9707; "
-            "docs/rfds/subagents.mdx:165-169 (Preview RFD)"
+            "docs/protocol/v1/draft/subagents.mdx:86,143,539; "
+            "docs/protocol/v1/draft/schema.mdx:10298-10300; "
+            "docs/rfds/subagents.mdx:165-169 (Completed RFD)"
         ),
     ),
     Requirement(
@@ -1590,11 +1584,11 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "carries a string `cwd` or `additionalDirectories` entry. Shared id with v2."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/subagents.mdx:232; "
-            "docs/protocol/v1/draft/schema.mdx:9741,9760; "
+            "docs/protocol/v1/draft/subagents.mdx:233; "
+            "docs/protocol/v1/draft/schema.mdx:10334,10353; "
             "schema/v1/schema.unstable.json#/$defs/SubagentUpdate/properties/cwd; "
             "schema/v1/schema.unstable.json#/$defs/SubagentUpdate/properties/additionalDirectories; "
-            "docs/rfds/subagents.mdx:298-308 (Preview RFD)"
+            "docs/rfds/subagents.mdx:296-306 (Completed RFD)"
         ),
     ),
     Requirement(
@@ -1607,13 +1601,13 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "same transcript; `null` clears, omitted keeps), they identify different sessions. A "
             "message a session sends to itself FAILs, whatever session the update is sent on "
             "(`ACP-SUBAGENT-008` judges only messages with different participants, so one defect "
-            "never FAILs both). Stated only by the Subagents RFD (Preview RFD: `they identify "
+            "never FAILs both). Stated only by the Subagents RFD (Completed RFD: `they identify "
             "different sessions`), so the row is capped at CAPABILITY and gated by "
             "`inferred:subagents` (documentation-only). Judged for every `session_message` over "
             "the connection that advertised `subagents` (see `ACP-SUBAGENT-001` for its scope); "
             "SKIPs when no message has both participants known. Shared id with v2."
         ),
-        citation=_cite("docs/rfds/subagents.mdx:485-488 (Preview RFD)"),
+        citation=_cite("docs/rfds/subagents.mdx:483-486 (Completed RFD)"),
     ),
     Requirement(
         id="ACP-SUBAGENT-008",
@@ -1625,14 +1619,14 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "transcript holds the outgoing view and the recipient's the incoming view, so an "
             "update sent on a third session FAILs. Participants are stored across upserts of the "
             "same `messageId`, as for `ACP-SUBAGENT-007`, whose equal-participant case this row "
-            "leaves out. Stated only by the Subagents RFD (Preview RFD: `the outer "
+            "leaves out. Stated only by the Subagents RFD (Completed RFD: `the outer "
             "params.sessionId matches one of them`), so the row is capped at CAPABILITY and gated "
             "by `inferred:subagents`. Judged for every `session_message` over the connection that "
             "advertised `subagents` (see `ACP-SUBAGENT-001` for its scope); SKIPs when no message "
             "has both participants known. A participant that was never announced is "
             "`ACP-SUBAGENT-001`'s. Shared id with v2."
         ),
-        citation=_cite("docs/rfds/subagents.mdx:485-489 (Preview RFD)"),
+        citation=_cite("docs/rfds/subagents.mdx:483-487 (Completed RFD)"),
     ),
     Requirement(
         id="ACP-SUBAGENT-009",
@@ -1656,10 +1650,10 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "with v2."
         ),
         citation=_cite(
-            "docs/rfds/subagents.mdx:466-475 (Preview RFD); "
-            "docs/protocol/v1/draft/subagents.mdx:285; "
+            "docs/rfds/subagents.mdx:464-473 (Completed RFD); "
+            "docs/protocol/v1/draft/subagents.mdx:286; "
             "docs/protocol/v1/draft/prompt-turn.mdx:98-102; "
-            "docs/protocol/v1/draft/schema.mdx:8150,8164"
+            "docs/protocol/v1/draft/schema.mdx:8663,8677"
         ),
     ),
     Requirement(
@@ -1677,9 +1671,9 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "v2, whose rule also covers its `user_message`."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/subagents.mdx:286; "
+            "docs/protocol/v1/draft/subagents.mdx:287; "
             "docs/protocol/v1/draft/prompt-turn.mdx:108-113; "
-            "docs/rfds/subagents.mdx:667-690 (Preview RFD)"
+            "docs/rfds/subagents.mdx:664-687 (Completed RFD)"
         ),
     ),
     Requirement(
@@ -1702,9 +1696,9 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "with v2."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/subagents.mdx:284,287; "
+            "docs/protocol/v1/draft/subagents.mdx:285,288; "
             "docs/protocol/v1/draft/prompt-turn.mdx:108-113,115-118; "
-            "docs/rfds/subagents.mdx:667-676 (Preview RFD)"
+            "docs/rfds/subagents.mdx:664-673 (Completed RFD)"
         ),
     ),
     Requirement(
@@ -1719,13 +1713,13 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "for it supplies one (participant IDs follow the patch convention). A message that "
             "never names a participant, or has one before its first chunk, is not flagged. The "
             "draft docs state it without an RFC keyword (\"Include them ... when available\") "
-            "and the Preview RFD as a SHOULD; either way it is not a MUST. Judged over the "
+            "and the Completed RFD as a SHOULD; either way it is not a MUST. Judged over the "
             "connection that advertised `subagents` (see `ACP-SUBAGENT-001` for its scope); "
             "SKIPs itself when no `session_message_chunk` appears. Shared id with v2."
         ),
         citation=_cite(
             "docs/protocol/v1/draft/prompt-turn.mdx:48-52; "
-            "docs/rfds/subagents.mdx:461-464 (Preview RFD)"
+            "docs/rfds/subagents.mdx:459-462 (Completed RFD)"
         ),
     ),
     Requirement(
@@ -1745,8 +1739,8 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "carries a select. Shared id with v2."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/subagents.mdx:272-273,427; "
-            "docs/rfds/subagents.mdx:392-419 (Preview RFD)"
+            "docs/protocol/v1/draft/subagents.mdx:273-274,435; "
+            "docs/rfds/subagents.mdx:390-417 (Completed RFD)"
         ),
     ),
     Requirement(
@@ -1777,8 +1771,8 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "schema/v1/schema.unstable.json#/$defs/SessionMessage; "
             "schema/v1/schema.unstable.json#/$defs/SessionMessageChunk; "
             "schema/v1/schema.unstable.json#/$defs/SessionReference; "
-            "docs/protocol/v1/draft/subagents.mdx:356-372,382; "
-            "docs/rfds/subagents.mdx:841-855 (Preview RFD)"
+            "docs/protocol/v1/draft/subagents.mdx:357-373,383; "
+            "docs/rfds/subagents.mdx:838-852 (Completed RFD)"
         ),
     ),
     Requirement(
@@ -1812,10 +1806,10 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "`state_update`)."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/subagents.mdx:413,415,423,435,449-451; "
-            "docs/protocol/v1/draft/schema.mdx:9694; "
+            "docs/protocol/v1/draft/subagents.mdx:421,423,431,443,457-459; "
+            "docs/protocol/v1/draft/schema.mdx:10291-10293; "
             "schema/v1/schema.unstable.json#/$defs/SubagentSessionCapabilities/properties/cancel; "
-            "docs/rfds/subagents.mdx:1113-1117,1133-1139 (Preview RFD)"
+            "docs/rfds/subagents.mdx:1110-1114,1134-1140 (Completed RFD)"
         ),
     ),
     Requirement(
@@ -1830,7 +1824,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "siblings`), and it binds only an agent that exposes cancellable children, so the row "
             "is CAPABILITY, gated by `inferred:subagentCancel` (documentation-only). Siblings are "
             "not judged: the docs say the Agent `can cancel work it delegated at any time` (the "
-            "Preview RFD: the per-child capability `does not prevent the Agent from cancelling "
+            "Completed RFD: the per-child capability `does not prevent the Agent from cancelling "
             "its own delegated work`), and an Agent that reacts to the cancelled "
             "child by stopping a sibling is indistinguishable on the wire from a cancel that "
             "leaked, so a sibling reported `idle`/`cancelled` is only recorded on the test's "
@@ -1841,8 +1835,8 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "v2."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/subagents.mdx:447; "
-            "docs/rfds/subagents.mdx:1113-1117 (Preview RFD)"
+            "docs/protocol/v1/draft/subagents.mdx:455; "
+            "docs/rfds/subagents.mdx:1110-1114 (Completed RFD)"
         ),
     ),
     Requirement(
@@ -1861,16 +1855,17 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "`sessionCapabilities.close` is) and `session/delete` (when `.delete` is) for each of "
             "the first two announced children. The probes are mutating methods only: the docs "
             "(`error.mdx`) say an Agent rejects `any other request` that names a child, while "
-            "the Preview RFD leaves read-only operations their normal semantics, so no read-only "
-            "request is probed. Judged only for a probe that came back as an error: a success "
-            "is `ACP-SUBAGENT-019`'s (close/delete) and a missing reply is not judged. SKIPs "
-            "when the agent announced no child, advertised none of the probe methods, or no "
-            "probe was answered with an error. Shared id with v2."
+            "the schema (`SubagentUpdate.capabilities`) leaves read-only operations their normal "
+            "semantics, so no read-only request is probed. Judged only for a probe that came back "
+            "as an error: a success is `ACP-SUBAGENT-019`'s (close/delete) and a missing reply "
+            "is not judged. SKIPs when the agent announced no child, advertised none of the "
+            "probe methods, or no probe was answered with an error. Shared id with v2."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/error.mdx:57; "
-            "docs/protocol/v1/draft/subagents.mdx:419-428; "
-            "docs/rfds/subagents.mdx:1088-1096 (Preview RFD)"
+            "docs/protocol/v1/draft/error.mdx:59; "
+            "docs/protocol/v1/draft/subagents.mdx:427-436; "
+            "schema/v1/schema.unstable.json#/$defs/SubagentUpdate/properties/capabilities; "
+            "docs/rfds/subagents.mdx:1085-1093 (Completed RFD)"
         ),
     ),
     Requirement(
@@ -1888,8 +1883,8 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "announced no child or no probe was answered. Shared id with v2."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/subagents.mdx:425,428; "
-            "docs/rfds/subagents.mdx:1093-1096 (Preview RFD)"
+            "docs/protocol/v1/draft/subagents.mdx:433,436; "
+            "docs/rfds/subagents.mdx:1090-1093 (Completed RFD)"
         ),
     ),
     Requirement(
@@ -1910,7 +1905,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "state on its own `state_update`."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/subagents.mdx:356-372,380; "
+            "docs/protocol/v1/draft/subagents.mdx:357-373,381; "
             "schema/v1/schema.unstable.json#/$defs/StateUpdate; "
             "schema/v1/schema.unstable.json#/$defs/IdleStateUpdate"
         ),
@@ -1921,13 +1916,13 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         capability=None,
         text=(
             "When the client advertised `clientCapabilities.plan`, the agent SHOULD send its "
-            "plans with `plan_update` instead of the baseline `plan` update. Unstable feature: "
-            "an agent that does not implement plan operations may keep sending `plan`, and an "
-            "agent that sends no plan passes vacuously."
+            "plans with `plan_update` instead of the baseline `plan` update. An agent that does "
+            "not implement plan operations may keep sending `plan`, and an agent that sends no "
+            "plan passes vacuously."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/agent-plan.mdx:57; "
-            "docs/protocol/v1/draft/initialization.mdx:172-179; "
+            "docs/protocol/v1/draft/agent-plan.mdx:55; "
+            "docs/protocol/v1/draft/initialization.mdx:172-178; "
             "schema/v1/schema.unstable.json#/$defs/PlanCapabilities"
         ),
     ),
@@ -1941,14 +1936,14 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "machine (POSIX `/...`, a Windows drive path or a UNC path) and not a URI: "
             "`PLAN.md`, `./PLAN.md` and `file:///tmp/PLAN.md` fail. `null` and an omitted "
             "`path` mean the plan has no file and are not judged; a `path` of the wrong type "
-            "is a schema defect, `ACP-PLAN-004`'s. Unstable feature: an agent that sends no "
-            "markdown plan with a `path` passes vacuously."
+            "is a schema defect, `ACP-PLAN-004`'s. An agent that sends no markdown plan with a "
+            "`path` passes vacuously."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/agent-plan.mdx:112-117; "
-            "docs/protocol/v1/draft/overview.mdx:233; "
+            "docs/protocol/v1/draft/agent-plan.mdx:108-113; "
+            "docs/protocol/v1/draft/overview.mdx:309; "
             "schema/v1/schema.unstable.json#/$defs/PlanMarkdown/properties/path; "
-            "docs/rfds/plan-operations.mdx:64,196 (Preview RFD)"
+            "docs/rfds/plan-operations.mdx:64,190 (Completed RFD)"
         ),
     ),
     Requirement(
@@ -1960,10 +1955,10 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "`plan_removed` the agent sends validates against the v1 schema's `SessionUpdate`: "
             "a plan of `type` `items` (with `entries`) or `markdown` (with `content`), each "
             "with a `planId`. A legacy `file` plan, which the protocol no longer defines, fails. "
-            "Unstable feature: an agent that sends neither update passes vacuously."
+            "An agent that sends neither update passes vacuously."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/agent-plan.mdx:55,108-117; "
+            "docs/protocol/v1/draft/agent-plan.mdx:55,104-113; "
             "schema/v1/schema.unstable.json#/$defs/SessionUpdate"
         ),
     ),
@@ -1984,7 +1979,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         ),
         citation=_cite(
             "docs/protocol/v1/draft/prompt-turn.mdx:398-405; "
-            "docs/protocol/v1/draft/initialization.mdx:250-255,258-279; "
+            "docs/protocol/v1/draft/initialization.mdx:263-268,271-292; "
             "schema/v1/schema.unstable.json#/$defs/PromptSuggestion"
         ),
     ),
@@ -2054,7 +2049,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "Unstable feature: an agent that announces no cursor passes vacuously."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/prompt-turn.mdx:617,619,622-624,707-708; "
+            "docs/protocol/v1/draft/prompt-turn.mdx:617,619,622-624,688-689; "
             "docs/protocol/v1/draft/session-setup.mdx:154,156; "
             "schema/v1/schema.unstable.json#/$defs/CursorUpdate"
         ),
@@ -2094,7 +2089,8 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "define the agent's answer."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/prompt-turn.mdx:676-680,698-701; "
+            "docs/protocol/v1/draft/prompt-turn.mdx:676-680,682; "
+            "docs/protocol/v1/draft/session-fork.mdx:128; "
             "schema/v1/schema.unstable.json#/$defs/ForkSessionRequest/properties/cursorId"
         ),
     ),
@@ -2124,7 +2120,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "asks no permission or offers no `reject_once` option."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/tool-calls.mdx:247; "
+            "docs/protocol/v1/draft/tool-calls.mdx:246; "
             "docs/protocol/v1/draft/security.mdx:12"
         ),
     ),
@@ -2139,7 +2135,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "as ACP-PERM-001; SKIPs when the agent asks no permission."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/tool-calls.mdx:249; "
+            "docs/protocol/v1/draft/tool-calls.mdx:248; "
             "schema/v1/schema.unstable.json#/$defs/SelectedPermissionOutcome"
         ),
     ),
@@ -2151,11 +2147,11 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "A request to an unknown, `_`-prefixed custom method receives *some* response -- a "
             "result or any error, not necessarily `-32601`. Custom requests must get a response "
             "(ACP follows JSON-RPC 2.0, where every request expects a result or error); only the "
-            "specific `-32601` code is a \"should\", which is ACP-JSONRPC-004's concern."
+            "specific `-32601` code is a \"SHOULD\", which is ACP-JSONRPC-004's concern."
         ),
         citation=_cite(
             "docs/protocol/v1/draft/extensibility.mdx:47,56,69,84; "
-            "docs/protocol/v1/draft/overview.mdx:10-12"
+            "docs/protocol/v1/draft/overview.mdx:12-14"
         ),
     ),
     Requirement(
@@ -2263,7 +2259,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "as the connection's first message) gets error `-32600`. Only SHOULD; nothing is "
             "asserted about the connection afterwards."
         ),
-        citation=_cite("docs/protocol/v1/draft/error.mdx:29,61-63"),
+        citation=_cite("docs/protocol/v1/draft/error.mdx:29,63-65"),
     ),
     Requirement(
         id="ACP-ERROR-006",
@@ -2299,13 +2295,14 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         text=(
             "Every error code the agent returns that lies in a range reserved for JSON-RPC and "
             "ACP (`-32768..-32000` or `-32899..-32800`) is an ACP-defined one (`-32700`, "
-            "`-32600`..`-32603`, `-32800`, `-32000`, `-32002`); implementation-specific errors "
-            "SHOULD use codes outside those ranges. Sampled from the error replies to an "
-            "unrecognised method, an invalid `session/new`, and a `session/prompt` for an "
-            "unknown session; passes vacuously if none is an error."
+            "`-32600`..`-32603`, `-32800`, `-32000`, `-32002`, `-32003`, `-32004`); "
+            "implementation-specific errors SHOULD use codes outside those ranges. Sampled from "
+            "the error replies to an unrecognised method, an invalid `session/new`, and a "
+            "`session/prompt` for an unknown session; passes vacuously if none is an error."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/error.mdx:37; schema/v1/schema.unstable.json#/$defs/ErrorCode"
+            "docs/protocol/v1/draft/error.mdx:37,73-74; "
+            "schema/v1/schema.unstable.json#/$defs/ErrorCode"
         ),
     ),
     Requirement(

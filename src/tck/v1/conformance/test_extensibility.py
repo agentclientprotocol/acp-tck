@@ -19,7 +19,7 @@ from ._helpers import connected_agent, new_session, quiet_period, run_prompt, sk
 async def test_unknown_custom_method_receives_a_response(agent_launch):
     """ACP-EXT-001 (MANDATORY). Custom requests must get a response
     (extensibility.mdx:69, and JSON-RPC 2.0's request/response rule), separate from the
-    "should" on which error *code* an unrecognised method gets (ACP-JSONRPC-004). Only asserts
+    "SHOULD" on which error *code* an unrecognised method gets (ACP-JSONRPC-004). Only asserts
     *some* response arrives for a `_`-prefixed method.
 
     Catches `AgentTimeout`/`AgentExited` explicitly so a non-responding agent fails with a

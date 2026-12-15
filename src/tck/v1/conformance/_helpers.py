@@ -128,7 +128,7 @@ def unusable_auth_method_reason(auth_methods: Any, method_id: str) -> str | None
     """Why `authenticate` must not be called with `method_id` given the agent's advertised
     `authMethods`, or `None` if it may. The id must be one the agent advertised, and clients
     MUST NOT pass a `terminal` method to `authenticate`
-    (`docs/protocol/v1/draft/authentication.mdx:153,187-188`)."""
+    (`docs/protocol/v1/draft/authentication.mdx:154,188-189`)."""
     entries = auth_methods if isinstance(auth_methods, list) else []
     match = next(
         (m for m in entries if isinstance(m, dict) and m.get("id") == method_id), None
@@ -445,7 +445,7 @@ async def run_prompt(
     - `session/request_permission` is answered per `permission` (see `PermissionPolicy`;
       options are picked by `kind`, never by position), or `{"outcome": {"outcome":
       "cancelled"}}` once `session/cancel` has been sent for this turn
-      (`docs/protocol/v1/draft/prompt-turn.mdx:851`).
+      (`docs/protocol/v1/draft/prompt-turn.mdx:832`).
     - any other agent -> client request (`fs/*`, `terminal/*`, `elicitation/create`, ...) gets
       `-32601`, since the mock client advertised `clientCapabilities: {}`; the request is also
       recorded on `PromptTurn.client_requests_seen`.
@@ -565,8 +565,8 @@ async def run_prompt(
                 # Once `session/cancel` (by this turn or by a driver on the same connection) or
                 # the `on_action` request (e.g. `session/close`) has fired for the request's
                 # session, a real client resolves an in-flight permission prompt as cancelled
-                # rather than picking an option on the user's behalf (`prompt-turn.mdx:851`;
-                # `subagents.mdx:466-467`, "Pending requests").
+                # rather than picking an option on the user's behalf (`prompt-turn.mdx:832`;
+                # `subagents.mdx:474-475`, "Pending requests").
                 # Cancelling one session does not resolve another's requests.
                 outcome: dict[str, Any] = {"outcome": "cancelled"}
             else:
@@ -577,7 +577,7 @@ async def run_prompt(
                     permission_fallbacks.append(f"{note}; answered cancelled for session {target!r}")
                 elif note is not None and outcome["outcome"] == "cancelled":
                     # The policy's option kinds were not offered: cancel the turn first, then
-                    # answer `cancelled` (`prompt-turn.mdx:851`).
+                    # answer `cancelled` (`prompt-turn.mdx:832`).
                     await agent.send_notification("session/cancel", {"sessionId": session_id})
                     cancelled_at_index = len(agent.transcript) - 1
                     permission_cancels.append(note)
@@ -695,7 +695,7 @@ async def answer_post_turn_requests(agent: AgentProcess, entry: TranscriptEntry,
             )
 
 
-# --- subagents (`clientCapabilities.subagents`, unstable) ---
+# --- subagents (`clientCapabilities.subagents`) ---
 #
 # Judged over one connection that advertises `subagents` (`test_subagents.py`). v1 has no
 # child-addressed `state_update` stream: a child's work state is only the `state` of the parent's
@@ -738,7 +738,7 @@ def _wire_messages_indexed(
     `replay` is the `[start, end)` transcript range of a `session/load` exchange. Inside it `known`
     starts over from `client_sessions`: a client loading a session on a fresh connection has not
     seen earlier announcements, so only those made within the exchange count for it
-    (`subagents.mdx:517`, "What the Agent sends"). The rule applies again on every load, so once
+    (`subagents.mdx:525`, "What the Agent sends"). The rule applies again on every load, so once
     the load was answered successfully (`load_answered`) the scope carries on after the
     response: announcements made within the load, and after it, are all that count for later
     traffic, not the earlier turn's. A load that failed or never answered attaches no runtime, so
@@ -801,9 +801,9 @@ def child_session_traffic(
     `client_sessions` are the sessions the client created; they start out known. `replay` is the
     transcript range of a `session/load` exchange (`_wire_messages_indexed`). Traffic inside it is
     judged against the announcements made inside it, even if an earlier turn announced the child
-    (`subagents.mdx:517,531`: the rule applies again on every load, and a child's replayed
+    (`subagents.mdx:525,539`: the rule applies again on every load, and a child's replayed
     `subagent_update` precedes its other replayed updates). After a successful load's response
-    only announcements made within the load or later count too (`subagents.mdx:517`: ancestors
+    only announcements made within the load or later count too (`subagents.mdx:525`: ancestors
     are announced "during this load", before live updates or requests for a child). A `session_message`'s `senderSessionId`/`recipientSessionId` inside it are
     historical addresses, not announcements, and are neither judged nor counted as children (a
     recorded directed message may be replayed with its participants when the other participant's
@@ -872,13 +872,13 @@ def session_content_references(
     replay: tuple[int, int] | None = None,
 ) -> tuple[list[str], list[str]]:
     """Replay the agent's traffic in wire order and judge the `session` content rule
-    (`docs/protocol/v1/draft/tool-calls.mdx` "Sessions (unstable)"): a `session` `ToolCallContent`
+    (`docs/protocol/v1/draft/tool-calls.mdx` "Sessions"): a `session` `ToolCallContent`
     item names a session already known, through ordinary session setup (`client_sessions`) or a
     `subagent_update` announcement on a known session.
 
     A reference inside `replay`, the transcript range of a `session/load` exchange, is a
     historical address: a replayed reference to a session that is not available follows the
-    historical replay rules (Preview Subagents RFD; the docs state no such exemption, see
+    historical replay rules (Completed Subagents RFD; the docs state no such exemption, see
     `ACP-SUBAGENT-002`), so it is neither judged nor counted.
 
     Returns `(references, problems)`: the `sessionId` of every `session` item judged, in wire
@@ -1090,7 +1090,7 @@ def session_messages(
     transcript: list[TranscriptEntry], client_sessions: set[str]
 ) -> SessionMessages:
     """Replay the agent's `session_message` upserts in wire order and judge the participant and
-    link consistency rules (Preview Subagents RFD, "Session-directed messages"). A message is the
+    link consistency rules (Completed Subagents RFD, "Session-directed messages"). A message is the
     transcript entry `(params.sessionId, messageId)`, and its participants and references follow
     the patch convention across upserts (omitted keeps, `null` clears, a value replaces).
 
@@ -1136,14 +1136,14 @@ def session_messages(
                 result.same_participants.append(
                     f"session_message {message_id!r} on session {outer!r} has {sender!r} as both "
                     f"senderSessionId and recipientSessionId; they must identify different "
-                    f"sessions (Preview RFD)"
+                    f"sessions (Completed RFD)"
                 )
         elif outer not in (sender, recipient) and ("foreign", outer, message_id) not in seen:
             seen.add(("foreign", outer, message_id))
             result.foreign_outer.append(
                 f"session_message {message_id!r} is sent on session {outer!r}, which is neither "
                 f"its sender {sender!r} nor its recipient {recipient!r}; the outer sessionId "
-                f"must be one of them (Preview RFD)"
+                f"must be one of them (Completed RFD)"
             )
 
     result.participants_judged = len(with_participants)
@@ -1165,7 +1165,7 @@ def session_messages(
             result.unlinked_views.append(
                 f"session_message {message_id!r} on session {outer!r} names {target_id!r} on "
                 f"session {target_session!r} as its other view, but that view's {back_name} "
-                f"is {other[back_ref]!r}; the two views must name each other (Preview RFD)"
+                f"is {other[back_ref]!r}; the two views must name each other (Completed RFD)"
             )
     return result
 
@@ -1187,7 +1187,7 @@ class ChildTasks:
 
 def child_task_reports(transcript: list[TranscriptEntry], client_sessions: set[str]) -> ChildTasks:
     """Replay the agent's traffic in wire order and judge how each announced child is told its
-    task (`docs/protocol/v1/draft/prompt-turn.mdx` "Session-directed messages (unstable)"; `subagents.mdx`
+    task (`docs/protocol/v1/draft/prompt-turn.mdx` "Session-directed messages"; `subagents.mdx`
     "Messages from a parent to a child"). The task starts the child's work, so only what the child's
     transcript holds before its first agent output (`agent_message_chunk` or
     `agent_thought_chunk`) is judged.
@@ -1198,7 +1198,7 @@ def child_task_reports(transcript: list[TranscriptEntry], client_sessions: set[s
     parent being the session that first announced it; the sender is stored across upserts of the
     `messageId`) is `unreported`. An incoming `session_message` that names no sender counts as
     reported: an Agent with no evidence of who sent the message omits `senderSessionId` and does
-    not assume the parent (`subagents.mdx:287`, `prompt-turn.mdx:115-118`). Incoming means its
+    not assume the parent (`subagents.mdx:288`, `prompt-turn.mdx:115-118`). Incoming means its
     recipient, once stored, is the child or absent. A child that never produces output is not judged, and a child
     already in `user_message_tasks` is left out of `judged`."""
     result = ChildTasks()
@@ -1267,7 +1267,7 @@ def session_message_streams(
 ) -> SessionMessageStreams:
     """Replay the agent's `session_message` / `session_message_chunk` updates in wire order and
     judge the participant-ordering rule (`docs/protocol/v1/draft/prompt-turn.mdx`
-    "Session-directed messages (unstable)"): participant IDs go on the first `session_message`
+    "Session-directed messages"): participant IDs go on the first `session_message`
     when available, before the first chunk of a streamed message.
 
     A message is `(params.sessionId, messageId)`. Whether the participants were available
@@ -1306,7 +1306,7 @@ def session_message_streams(
             result.late_participants.append(
                 f"session_message {key[1]!r} on session {key[0]!r} was streamed with "
                 f"`session_message_chunk` before any `session_message` upsert named its participants; "
-                f"participant IDs go on the first message when available (Preview RFD)"
+                f"participant IDs go on the first message when available (Completed RFD)"
             )
     return result
 
@@ -1324,7 +1324,7 @@ def child_config_selects(
     transcript: list[TranscriptEntry], client_sessions: set[str]
 ) -> ChildConfigSelects:
     """Replay the agent's traffic in wire order and judge the child configuration rule
-    (`subagents.mdx:272-273`, "Configuration"): a select option in a `config_option_update` for an
+    (`subagents.mdx:273-274`, "Configuration"): a select option in a `config_option_update` for an
     announced child offers only its current value, because no Client-initiated configuration
     change is permitted on a child. Values are counted across option groups. Updates for a
     session the client created, or for a child not yet announced (`child_session_traffic`'s), are
@@ -1399,7 +1399,7 @@ class ChildStates:
 
 
 def child_state_values(transcript: list[TranscriptEntry]) -> ChildStates:
-    """Judge the values of every `subagent_update.state` snapshot (`subagents.mdx:380`: a value
+    """Judge the values of every `subagent_update.state` snapshot (`subagents.mdx:381`: a value
     that begins with `_` is implementation-specific, and other values are reserved for the
     protocol): `state` is `running`, `idle`, `requires_action`, `unknown` or `_`-prefixed, and an
     `idle` snapshot's `stopReason`, when a string, is a v1 `StopReason`, `error` or

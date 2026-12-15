@@ -10,9 +10,7 @@ probe. Probes are `session/new` requests, repeated by ACP-OPTIONS-004..006 and -
 `sessionCapabilities.fork` is advertised (a fork that fails even without entries is not probed);
 ACP-OPTIONS-006 also repeats its unknown-id probe on `session/load` and `session/resume` when
 advertised. `type: "boolean"` entries are only sent, and boolean options only seen, on a connection
-that advertises `clientCapabilities.session.configOptions.boolean` (the docs and schema
-descriptions call the gate `sessionCapabilities.configOptions.boolean`, a path that does not
-exist).
+that advertises `clientCapabilities.session.configOptions.boolean`.
 """
 
 from __future__ import annotations
