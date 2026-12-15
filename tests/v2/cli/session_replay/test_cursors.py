@@ -12,7 +12,9 @@ def test_cursor_defect_fixtures_fail_only_their_own_row():
     the fixture whose replayed cursors carry no anchor, so none matches across the two replays), apart
     from the cascade into the ADVISORY `ACP-FORK-005` a defect in the cursors themselves causes: a
     cursor that moves keeps its first (`before`) anchor, and a replay that drops the anchors announces
-    no placeable end cursor. The run is scoped with `-k`, so its verdict is not asserted."""
+    no placeable end cursor. `fork_accepts_rewind_only_cursor.py` rejects an unissued `cursorId` but forks
+    at the rewind-only cursors it announces to a client that advertised `session.rewind` (the probe on
+    the rewind connection). The run is scoped with `-k`, so its verdict is not asserted."""
     ids = [f"ACP-CURSOR-00{n}" for n in (1, 2, 3, 4)]
     for fixture, expected in (
         ("cursor_anchor_moves.py", {"ACP-CURSOR-001", "ACP-FORK-005"}),
@@ -20,6 +22,7 @@ def test_cursor_defect_fixtures_fail_only_their_own_row():
         ("cursor_anchor_unknown_entity.py", {"ACP-CURSOR-002"}),
         ("replays_cursor_before_entity.py", {"ACP-CURSOR-002"}),
         ("fork_ignores_cursor_id.py", {"ACP-CURSOR-003"}),
+        ("fork_accepts_rewind_only_cursor.py", {"ACP-CURSOR-003"}),
         ("unstable_cursor_ids.py", {"ACP-CURSOR-004"}),
     ):
         result = _run_cli(FIXTURES_DIR_V2, fixture, protocol_version=2, k="test_cursors")

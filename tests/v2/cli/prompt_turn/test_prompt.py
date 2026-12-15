@@ -98,6 +98,10 @@ _NOT_ADVERTISED_OR_EXERCISED_SKIP_IDS = {
     "ACP-CURSOR-002",
     "ACP-CURSOR-003",  # ... and advertises no `fork`
     "ACP-CURSOR-004",
+    "ACP-REWIND-001",  # ... so it announces no cursor that advertises `capabilities.rewind`
+    "ACP-REWIND-002",
+    "ACP-REWIND-003",
+    "ACP-REWIND-004",
     "ACP-OPTIONS-001",  # the fixture advertises no `session.options`
     "ACP-OPTIONS-002",
     "ACP-OPTIONS-003",
@@ -254,6 +258,8 @@ def test_no_idle_after_running_fails_every_run_prompt_dependent_id():
         "ACP-CLIENTCAP-008",
         "ACP-CLIENTCAP-202",
         "ACP-CLIENTCAP-203",
+        "ACP-CLIENTCAP-010",
+        "ACP-CLIENTCAP-011",
         "ACP-PROMPT-220",
         "ACP-SUGGEST-001",
         "ACP-SUGGEST-002",
@@ -452,6 +458,8 @@ def test_update_wrong_session_fails_every_run_prompt_dependent_id():
         "ACP-CLIENTCAP-008",
         "ACP-CLIENTCAP-202",
         "ACP-CLIENTCAP-203",
+        "ACP-CLIENTCAP-010",
+        "ACP-CLIENTCAP-011",
         "ACP-PROMPT-220",
         "ACP-SUGGEST-001",
         "ACP-SUGGEST-002",

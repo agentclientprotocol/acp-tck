@@ -179,6 +179,10 @@ def test_v2_emits_batch_updates_fails_transport_001_only():
             "ACP-CURSOR-002",
             "ACP-CURSOR-003",
             "ACP-CURSOR-004",
+            "ACP-REWIND-001",  # ... so it announces no cursor that advertises `capabilities.rewind`
+            "ACP-REWIND-002",
+            "ACP-REWIND-003",
+            "ACP-REWIND-004",
             "ACP-OPTIONS-001",
             "ACP-OPTIONS-002",
             "ACP-OPTIONS-003",

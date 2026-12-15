@@ -86,3 +86,17 @@ def test_skill_fixtures_leave_the_client_capability_gate_clean():
         fails, statuses, out = _fails_for(fixture, "client_capabilities")
         assert not fails, f"{fixture}:\n{out}"
         assert statuses.get("ACP-CLIENTCAP-203") == "PASS", f"{fixture}:\n{out}"
+
+
+def test_rewind_unadvertised_fixtures_fail_only_their_own_clientcap_id():
+    """`rewound_without_capability.py` sends `session_rewound` and `rewind_cursor_without_capability.py`
+    announces cursors advertising `capabilities.rewind` to clients that never advertised
+    `session.rewind`; each FAILs exactly its own gate row, and the other rows of the module PASS."""
+    for fixture, expected, other in (
+        ("rewound_without_capability.py", "ACP-CLIENTCAP-010", "ACP-CLIENTCAP-011"),
+        ("rewind_cursor_without_capability.py", "ACP-CLIENTCAP-011", "ACP-CLIENTCAP-010"),
+    ):
+        fails, statuses, out = _fails_for(fixture, "client_capabilities")
+        assert fails == {expected}, f"{fixture}:\n{out}"
+        for req_id in (other, "ACP-CLIENTCAP-003", "ACP-CLIENTCAP-202"):
+            assert statuses.get(req_id) == "PASS", f"{fixture} {req_id}:\n{out}"

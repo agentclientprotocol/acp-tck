@@ -356,16 +356,25 @@ validated against the draft shapes when used. The schema is pinned to the spec c
   with a `cancelled` idle, pending child requests withdrawn when the parent is closed or the child is stopped, and
   children in resume replay (`ACP-SUBAGENT-*`; they SKIP when the agent exposes no child)
 - Agent -> client method rules (including the `_`/`$/`-prefix extensibility rule)
+- Client-capability negatives: the agent must never request `elicitation/create` in a mode the client didn't
+  advertise, or send a prompt suggestion, a `skill` command entry, `session_rewound` or a cursor advertising
+  `capabilities.rewind` when the client didn't advertise the matching `session.*` capability (`ACP-CLIENTCAP-*`)
 - stdio transport and the JSON-RPC envelope (request ids, `id: null` requests rejected with `-32600`, no batching: JSON
   arrays are rejected)
 - Session management: `session/resume` (including replay ordering and `replay_complete`), session cursors,
   `session/list` (most recent first, absolute `additionalDirectories`), `session/set_title` (unknown-session and empty-title errors, stored and listed titles, a rename during a
   turn, a repeated rename), `session/close`/`delete`, `session/fork` (with or without a cursor, `"cursorId": null`
   included; the source session stays unchanged, a fork at a cursor keeps its fork point, and the agent should announce
-  a fork cursor at the end of each turn and replay), `session/archive`/`unarchive`,
+  a fork cursor at the end of each turn and replay; `session/fork` also rejects a cursor that only advertises
+  `rewind`), `session/archive`/`unarchive`,
   `session/set_config_option` (retries, changes during a turn, a `boolean` set with a string)/`configOptions` (unique ids,
   `_`-prefixed custom types), `session/options` (including for an inactive session) and initial `configOptions` values,
   slash commands
+- Session rewind (unstable): `session/rewind` has no agent capability, so an agent that announces a cursor
+  advertising `capabilities.rewind` to a client that advertised `session.rewind` is held to it: a cursor it never
+  issued, or one that lacks `rewind`, gets `-32602`; a successful rewind is preceded by `session_rewound` naming the
+  cursor; repeating it gets `-32602`; and no update follows for a removed entity (`ACP-REWIND-*`, which SKIP when
+  the agent announces no such cursor)
 - Authentication: `authMethods`, `auth/login` (also sent again after a successful one) and `auth/logout`, `auth/status`
   and `auth/status_update` (sent after a login that changes the status, never repeated, `not_required` and
   `authenticated` consistent with `session/new` and `accounts`)

@@ -90,12 +90,20 @@ _CAPABILITY_IDS = {
     "ACP-CLIENTCAP-008",
     "ACP-CLIENTCAP-202",
     "ACP-CLIENTCAP-203",
+    "ACP-CLIENTCAP-010",
+    "ACP-CLIENTCAP-011",
     "ACP-SUGGEST-001",
     "ACP-SUGGEST-002",
     "ACP-SUGGEST-003",
     "ACP-CURSOR-001",
     "ACP-CURSOR-002",
     "ACP-CURSOR-003",
+    # ACP-REWIND-*: CAPABILITY with capability="inferred:cursorRewind" -- each SKIPs itself unless the
+    # agent announced a cursor that advertises `capabilities.rewind` on the rewind connection.
+    "ACP-REWIND-001",
+    "ACP-REWIND-002",
+    "ACP-REWIND-003",
+    "ACP-REWIND-004",
     "ACP-OPTIONS-001",
     "ACP-OPTIONS-002",
     "ACP-OPTIONS-003",
@@ -592,6 +600,10 @@ _CONFORMING_EXPECTED_SKIPS = {
     "ACP-CURSOR-002",
     "ACP-CURSOR-003",  # ... and advertises no `fork`
     "ACP-CURSOR-004",
+    "ACP-REWIND-001",  # ... so it announces no cursor that advertises `capabilities.rewind`
+    "ACP-REWIND-002",
+    "ACP-REWIND-003",
+    "ACP-REWIND-004",
     "ACP-OPTIONS-001",  # the fixture advertises no `session.options`
     "ACP-OPTIONS-002",
     "ACP-OPTIONS-003",
