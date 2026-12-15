@@ -285,10 +285,10 @@ def test_cancel_no_idle_fails_every_cancel_dependent_id():
         "ACP-PATCH-214",
         "ACP-PATCH-215",
         "ACP-PATCH-216",
+        "ACP-PATCH-217",
         "ACP-ENUM-201",
         "ACP-META-001",
         "ACP-META-201",
-        "ACP-META-202",
         "ACP-META-203",
         "ACP-META-204",
     }, result.stdout
@@ -406,7 +406,6 @@ def test_cancel_returns_error_fails_cancel_203_and_208_only():
         "ACP-ENUM-201",
         "ACP-META-001",
         "ACP-META-201",
-        "ACP-META-202",
         "ACP-META-203",
         "ACP-META-204",
         "ACP-PATCH-201",
@@ -432,6 +431,7 @@ def test_cancel_returns_error_fails_cancel_203_and_208_only():
         "ACP-PATCH-214",
         "ACP-PATCH-215",
         "ACP-PATCH-216",
+        "ACP-PATCH-217",
     }, cascade_result.stdout
     for req_id in ("ACP-CANCEL-001", "ACP-CANCEL-002", "ACP-CANCEL-206", "ACP-CANCEL-207"):
         assert cancel_statuses.get(req_id) == "SKIPPED", f"{req_id}: {cancel_result.stdout}"
@@ -541,7 +541,6 @@ def test_cancel_wrong_stop_reason_fails_cancel_001_203_206_207_only():
         "ACP-ENUM-201",
         "ACP-META-001",
         "ACP-META-201",
-        "ACP-META-202",
         "ACP-META-203",
         "ACP-META-204",
         "ACP-PATCH-201",
@@ -567,6 +566,7 @@ def test_cancel_wrong_stop_reason_fails_cancel_001_203_206_207_only():
         "ACP-PATCH-214",
         "ACP-PATCH-215",
         "ACP-PATCH-216",
+        "ACP-PATCH-217",
     }, cascade_result.stdout
     assert cancel_statuses.get("ACP-CANCEL-002") == "SKIPPED", cancel_result.stdout
     assert cancel_statuses.get("ACP-CANCEL-208") == "PASS", cancel_result.stdout

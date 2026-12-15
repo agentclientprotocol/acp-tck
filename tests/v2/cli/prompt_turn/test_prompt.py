@@ -83,6 +83,9 @@ _NOT_ADVERTISED_OR_EXERCISED_SKIP_IDS = {
     "ACP-PATCH-214",
     "ACP-PATCH-215",
     "ACP-PATCH-216",
+    "ACP-PATCH-217",
+    "ACP-CONTENT-201",
+    "ACP-CONTENT-202",
     "ACP-STATE-205",
     "ACP-STATE-211",
     "ACP-CANCEL-209",
@@ -324,10 +327,10 @@ def test_no_idle_after_running_fails_every_run_prompt_dependent_id():
         "ACP-PATCH-214",
         "ACP-PATCH-215",
         "ACP-PATCH-216",
+        "ACP-PATCH-217",
         "ACP-ENUM-201",
         "ACP-META-001",
         "ACP-META-201",
-        "ACP-META-202",
         "ACP-META-203",
         "ACP-META-204",
     }, result.stdout
@@ -407,7 +410,6 @@ def test_missing_message_id_fails_prompt_201_and_schema_001_and_skips_prompt_203
         "ACP-PROMPT-201",
         "ACP-SCHEMA-001",
         "ACP-META-001",
-        "ACP-META-202",
         "ACP-PATCH-203",
     }, result.stdout
     assert statuses.get("ACP-PROMPT-203") == "SKIPPED", result.stdout
@@ -524,10 +526,10 @@ def test_update_wrong_session_fails_every_run_prompt_dependent_id():
         "ACP-PATCH-214",
         "ACP-PATCH-215",
         "ACP-PATCH-216",
+        "ACP-PATCH-217",
         "ACP-ENUM-201",
         "ACP-META-001",
         "ACP-META-201",
-        "ACP-META-202",
         "ACP-META-203",
         "ACP-META-204",
     }, result.stdout

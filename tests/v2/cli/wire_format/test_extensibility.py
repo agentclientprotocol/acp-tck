@@ -75,16 +75,6 @@ def test_answers_unknown_protocol_notification_fails_ext_203_only():
     assert _table_statuses(result.stdout).get("ACP-EXT-002") == "PASS", result.stdout
 
 
-def test_rejects_malformed_meta_fails_meta_202_only():
-    """`rejects_malformed_meta.py` answers a prompt with a non-object `_meta` with `-32602`
-    instead of treating it as omitted: `ACP-META-202` FAILs, `ACP-META-001` (object `_meta`)
-    still PASSes."""
-    result = _extensibility_run("rejects_malformed_meta.py")
-    statuses = _table_statuses(result.stdout)
-    assert _fails(statuses) == {"ACP-META-202"}, result.stdout
-    assert statuses.get("ACP-META-001") == "PASS", result.stdout
-
-
 def test_malformed_traceparent_fails_meta_203_only():
     """`malformed_traceparent.py` emits `_meta: {"traceparent": "not-a-trace-id"}`:
     `ACP-META-203` FAILs. The key itself is a reserved W3C one, so `ACP-META-204` PASSes."""

@@ -98,6 +98,8 @@ _FULL_EXPECTED_SKIPS = {
     "ACP-ERROR-204",
     "ACP-META-203",
     "ACP-META-204",
+    "ACP-CONTENT-201",  # it sends no content hint (`emits_content_hints.py` does)
+    "ACP-CONTENT-202",
     "ACP-FORK-206",  # no listed work at fork time
     "ACP-RESUME-222",  # no agent request during a resume (`requests_before_replay_complete.py` sends one)
     "ACP-STATE-211",  # no turn ends in `error` (`error_idle_with_error.py` exercises it)

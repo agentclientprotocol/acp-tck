@@ -86,8 +86,10 @@ def test_permission_flow_positive_controls_fail_nothing():
         ("advertises_cancel_after_final.py", "ACP-PATCH-212"),
         ("relative_diff_path.py", "ACP-PATCH-213"),
         ("git_patch_ab_prefix.py", "ACP-PATCH-214"),
+        ("git_patch_operation_mismatch.py", "ACP-PATCH-214"),
         ("git_patch_email_envelope.py", "ACP-PATCH-215"),
         ("output_after_exit.py", "ACP-PATCH-216"),
+        ("location_relative_path.py", "ACP-PATCH-217"),
     ],
 )
 def test_tool_call_defect_fails_its_row_only(fixture: str, failing_id: str):

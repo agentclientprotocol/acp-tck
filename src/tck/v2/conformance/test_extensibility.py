@@ -1,5 +1,5 @@
 """Extensibility conformance: `ACP-EXT-001`, `ACP-META-001`, `ACP-SCHEMA-002` (re-cited from v1,
-unchanged) plus new hygiene rows `ACP-META-201`/`202`/`203`/`204`, `ACP-EXT-002`, `ACP-EXT-202`,
+unchanged) plus new hygiene rows `ACP-META-201`/`203`/`204`, `ACP-EXT-002`, `ACP-EXT-202`,
 `ACP-EXT-203`, and the receiver rule `ACP-EXT-204` (unknown `initialize` fields are ignored).
 
 `ACP-EXT-001`/`ACP-META-001` are connection-level rows with `capability=None`, matching their v1
@@ -8,7 +8,7 @@ drives an actual `session/prompt` turn. `ACP-EXT-002`/`ACP-EXT-203` need only on
 exchange to probe, and `ACP-EXT-202` only `initialize`'s own result -- none of the three drive a
 turn, so none carries a capability marker.
 
-`ACP-META-201`, `ACP-META-202`, `ACP-META-204` and `ACP-SCHEMA-002` each drive a full
+`ACP-META-201`, `ACP-META-204` and `ACP-SCHEMA-002` each drive a full
 `session/new` + `session/prompt` exchange, so their tests carry
 `@pytest.mark.capability("capabilities.session")` even though registry `capability` stays `None`
 for them -- the marker only exists so the autouse skip gate doesn't run them against an agent
@@ -125,35 +125,6 @@ async def test_emitted_meta_is_object_or_null(agent_launch, tmp_path):
             _scan(entry.parsed)
 
     assert not violations, f"_meta value(s) that are not an object or null: {violations!r}"
-
-
-@pytest.mark.requirement("ACP-META-202")
-@pytest.mark.capability("capabilities.session")
-async def test_non_object_meta_on_prompt_is_treated_as_omitted(agent_launch, tmp_path):
-    """ACP-META-202 (ADVISORY, `docs/protocol/v2/draft/extensibility.mdx:77`). `_meta` is an
-    object with string keys and "receivers treat any other value as omitted", so a
-    `session/prompt` whose `_meta` is a string is accepted and its turn reaches idle (the
-    schema marks `PromptRequest._meta` `x-deserialize-default-on-error`). A client never sends
-    a non-object `_meta`; the probe breaks that client rule on purpose because the spec defines
-    the receiver's answer, and the value is `_tck`-prefixed to make the intent plain."""
-    async with connected_agent(agent_launch) as agent:
-        session_id = await new_session(agent, tmp_path, timeout=agent_launch.default_timeout)
-        turn = await run_prompt(
-            agent,
-            session_id,
-            [{"type": "text", "text": _PROMPT_TEXT}],
-            extra_params={"_meta": "_tck/not-an-object"},
-            timeout=agent_launch.default_timeout,
-        )
-
-    assert turn.message_id, (
-        "a session/prompt whose _meta is not an object must be treated as if _meta were "
-        f"omitted, but it was not accepted: {turn.response_entry.text!r}"
-    )
-    assert turn.idle_update is not None, (
-        "a session/prompt whose _meta is not an object must still reach a terminating idle "
-        "state_update"
-    )
 
 
 def _meta_objects(node: Any) -> list[dict[str, Any]]:

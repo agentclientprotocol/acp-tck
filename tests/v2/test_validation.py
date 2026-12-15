@@ -294,7 +294,7 @@ def test_enum_sets_match_the_schema():
     """`tck.v2.protocol`'s hand-copied `TOOL_KIND`/`TOOL_CALL_STATUS`/`PLAN_ENTRY_PRIORITY`/
     `PLAN_ENTRY_STATUS`/`SESSION_UPDATE_KIND`/`STATE_UPDATE_STATE`/`TOOL_CALL_CONTENT_TYPE`/
     `PERMISSION_OPTION_KIND`/`STOP_REASONS`/`PLAN_CONTENT_TYPE`/`DIFF_OPERATION`/
-    `DIFF_FILE_TYPE`/`DIFF_PATCH_FORMAT`/`AVAILABLE_COMMAND_TYPE`/`BACKGROUND_WORK_TYPE`/`CURSOR_ANCHOR_TYPE`/`CURSOR_ANCHOR_POSITION`/`PERMISSION_SUBJECT_TYPE` sets must exactly match the defined `const` branches `schema.unstable.json`
+    `DIFF_FILE_TYPE`/`DIFF_PATCH_FORMAT`/`AVAILABLE_COMMAND_TYPE`/`AVAILABLE_COMMAND_INPUT_TYPE`/`BACKGROUND_WORK_TYPE`/`CURSOR_ANCHOR_TYPE`/`CURSOR_ANCHOR_POSITION`/`PERMISSION_SUBJECT_TYPE`/`CONTENT_BLOCK_TYPE`/`ROLE`/`ICON_THEME` sets must exactly match the defined `const` branches `schema.unstable.json`
     itself declares for `ToolKind`/`ToolCallStatus`/`PlanEntryPriority`/`PlanEntryStatus`/
     `SessionUpdate.sessionUpdate`/`StateUpdate.state`/`ToolCallContent.type`/
     `PermissionOptionKind`/`IdleStateUpdate.stopReason` -- so a schema refresh that adds, removes, or renames a branch fails this test instead of
@@ -319,12 +319,51 @@ def test_enum_sets_match_the_schema():
     assert protocol.AVAILABLE_COMMAND_TYPE == _consts_from_schema(
         "AvailableCommand", discriminator="type"
     )
+    assert protocol.AVAILABLE_COMMAND_INPUT_TYPE == _consts_from_schema(
+        "AvailableCommandInput", discriminator="type"
+    )
+    assert protocol.CONTENT_BLOCK_TYPE == _consts_from_schema("ContentBlock", discriminator="type")
+    assert protocol.ROLE == _consts_from_schema("Role")
+    assert protocol.ICON_THEME == _consts_from_schema("IconTheme")
     assert protocol.BACKGROUND_WORK_TYPE == _consts_from_schema("BackgroundWork", discriminator="type")
     assert protocol.CURSOR_ANCHOR_TYPE == _consts_from_schema("CursorAnchor", discriminator="type")
     assert protocol.CURSOR_ANCHOR_POSITION == _consts_from_schema("CursorAnchorPosition")
     assert protocol.PERMISSION_SUBJECT_TYPE == _consts_from_schema(
         "RequestPermissionSubject", discriminator="type"
     )
+
+
+@pytest.mark.parametrize("value", ["48x48", "1x1", "512x256", "any"])
+def test_valid_icon_size(value):
+    assert protocol.is_valid_icon_size(value)
+
+
+@pytest.mark.parametrize("value", ["large", "ANY", "48X48", "48x", "x48", "48x48\n", "48 x 48", "", None, 48])
+def test_invalid_icon_size(value):
+    assert not protocol.is_valid_icon_size(value)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "2025-01-12T15:00:58Z",
+        "2025-01-12T15:00:58.123+02:00",
+        "2025-01-12T15:00:58-0500",
+        "2025-01-12T15:00",
+        "2025-01-12",
+        "20250112T150058Z",
+    ],
+)
+def test_valid_iso8601_timestamp(value):
+    assert protocol.is_iso8601_timestamp(value)
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["yesterday", "", "2025-13-01", "2025-02-30", "2025-01-12T25:00:58Z", "2025-01-12 15:00:58", "12:00", None, 1736694058],
+)
+def test_invalid_iso8601_timestamp(value):
+    assert not protocol.is_iso8601_timestamp(value)
 
 
 def test_error_codes_are_the_ones_error_mdx_lists():

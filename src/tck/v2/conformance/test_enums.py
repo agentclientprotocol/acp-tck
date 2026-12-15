@@ -8,7 +8,7 @@ prose still binds the *emitter*: a value must be a defined constant OR begin wit
 (the schema itself would happily accept `"kind": "sorcery"` via its own `other`-branch
 fallback). The defined-constant sets themselves (`TOOL_KIND`, `TOOL_CALL_STATUS`,
 `PLAN_ENTRY_PRIORITY`, `PLAN_ENTRY_STATUS`, `SESSION_UPDATE_KIND`, `STATE_UPDATE_STATE`,
-`TOOL_CALL_CONTENT_TYPE`, `PERMISSION_OPTION_KIND`, and the plan/diff/command sets) live in
+`TOOL_CALL_CONTENT_TYPE`, `PERMISSION_OPTION_KIND`, and the plan/diff/command/content-block sets) live in
 `tck.v2.protocol` next to `STOP_REASONS`, not here -- see
 `tests/v2/test_validation.py::test_enum_sets_match_the_schema` for the meta-test that keeps them
 honest against `schema.unstable.json`.

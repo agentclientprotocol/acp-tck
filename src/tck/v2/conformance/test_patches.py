@@ -1,11 +1,11 @@
-"""Patch/upsert semantics: ACP-PATCH-201, ACP-PATCH-203..216, and ACP-PLAN-003 (a markdown plan's
+"""Patch/upsert semantics: ACP-PATCH-201, ACP-PATCH-203..217, and ACP-PLAN-003 (a markdown plan's
 `path` is read from the same driven turn as ACP-PATCH-205).
 
 `ACP-PATCH-202` (the `session/prompt` result's `messageId` matches the `user_message`/
 `user_message_chunk` updates' own `messageId`) is deliberately **not** registered here: it is
 already fully covered by `ACP-PROMPT-201` + `ACP-PROMPT-203`.
 
-ACP-PATCH-201/203/204/205/206/207/210/213/214/215 are `Tier.CAPABILITY` (`capabilities.session`);
+ACP-PATCH-201/203/204/205/206/207/210/213/214/215/217 are `Tier.CAPABILITY` (`capabilities.session`);
 ACP-PATCH-208/209/211/212/216 are `Tier.ADVISORY` with only the *test* capability-gated for the SKIP.
 
 The tool-call rows (208, 210..212) judge every report of a tool call in wire order: a
@@ -28,12 +28,14 @@ from typing import Any
 
 import pytest
 
+from ..protocol import DIFF_OPERATION
 from ._helpers import (
     FINAL_TOOL_CALL_STATUSES,
     PatchTracker,
     background_keys,
     connected_agent,
     git_patch_paths,
+    git_patch_section_operations,
     is_absolute_path,
     new_session,
     permission_subject_keys,
@@ -169,7 +171,9 @@ async def test_tool_call_updates_carry_tool_call_id(agent_launch, tmp_path):
 @pytest.mark.capability("capabilities.session")
 async def test_plan_updates_carry_plan_id(agent_launch, tmp_path):
     """ACP-PATCH-205 (CAPABILITY). Every `plan_update.plan`, including an unknown/`_`-prefixed
-    variant, carries `planId` (`agent-plan.mdx:127`; `schema/v2/schema.unstable.json#/$defs/PlanUpdateContent`)."""
+    variant, carries a string `planId` (`agent-plan.mdx:127`;
+    `schema/v2/schema.unstable.json#/$defs/PlanUpdateContent`). `PlanId` has no minimum length, so an
+    empty string is not judged."""
     turn = await _drive_one_turn(agent_launch, tmp_path)
     plan_updates = [u for u in _update_dicts(turn) if u.get("sessionUpdate") == "plan_update"]
     if not plan_updates:
@@ -178,9 +182,7 @@ async def test_plan_updates_carry_plan_id(agent_launch, tmp_path):
         plan = update.get("plan")
         assert isinstance(plan, dict), f"plan_update missing plan object: {update!r}"
         plan_id = plan.get("planId")
-        assert isinstance(plan_id, str) and plan_id, (
-            f"plan_update.plan missing/empty planId: {update!r}"
-        )
+        assert isinstance(plan_id, str), f"plan_update.plan missing a string planId: {update!r}"
 
 
 @pytest.mark.requirement("ACP-PLAN-003")
@@ -481,9 +483,12 @@ async def test_git_patch_paths_are_absolute_and_match_changes(agent_launch, tmp_
     """ACP-PATCH-214 (CAPABILITY). Every path in a `git_patch`'s `---`, `+++`, `rename from/to`
     and `copy from/to` lines, once Git-unquoted, is absolute (`/dev/null` for the missing side of
     an added or deleted file in `---`/`+++`) with no `a/`/`b/` prefix, and is the same string as
-    a `path` or `oldPath` of a `changes` entry (`tool-calls.mdx:631-633,669-676`;
+    a `path` or `oldPath` of a `changes` entry (`tool-calls.mdx:631-633,669-677`;
     `schema/v2/schema.unstable.json#/$defs/DiffPatch`). The `diff --git` line is not read: it is
-    ambiguous when a path has spaces (:688-690)."""
+    ambiguous when a path has spaces (:688-690). The patch must also be "consistent with `changes`"
+    on the operation (:632-633): a section's `new file mode`, `deleted file mode`, `rename` or `copy`
+    headers (none: `modify`) name the operation of the `changes` entry for the section's path
+    (`git_patch_section_operations`, unambiguous sections only; a custom operation is not judged)."""
     turn = await _drive_one_turn(agent_launch, tmp_path)
     patches = _git_patches(turn)
     if not patches:
@@ -503,6 +508,16 @@ async def test_git_patch_paths_are_absolute_and_match_changes(agent_launch, tmp_
                 problems.append(f"{prefix} {path!r} is not an absolute path")
             elif path not in listed:
                 problems.append(f"{prefix} {path!r} matches no changes entry (changes: {sorted(listed)!r})")
+        operations: dict[str, set[str]] = {}
+        for change in _change_entries(diff):
+            if isinstance(change.get("path"), str) and change.get("operation") in DIFF_OPERATION:
+                operations.setdefault(change["path"], set()).add(change["operation"])
+        for path, operation in git_patch_section_operations(text):
+            if path in operations and operation not in operations[path]:
+                problems.append(
+                    f"the patch's headers for {path!r} describe a {operation!r}, but its changes "
+                    f"entry says {sorted(operations[path])!r}"
+                )
     assert not problems, f"ACP-PATCH-214: {'; '.join(problems)}"
 
 
@@ -552,4 +567,37 @@ async def test_no_terminal_output_chunk_after_exit_status(agent_launch, tmp_path
     assert not late, (
         f"terminal_output_chunk arrived after the terminal's concrete exitStatus (terminalId: "
         f"{sorted(set(late))!r})"
+    )
+
+
+@pytest.mark.requirement("ACP-PATCH-217")
+@pytest.mark.capability("capabilities.session")
+async def test_tool_call_location_paths_are_absolute(agent_launch, tmp_path):
+    """ACP-PATCH-217 (CAPABILITY). Every `locations[].path` of a tool call, in a `tool_call_update`
+    or a permission request's `tool_call` subject, is an absolute native path
+    (`overview.mdx:324`: all file paths in the protocol MUST be absolute; `tool-calls.mdx:805`;
+    `schema/v2/schema.unstable.json#/$defs/ToolCallLocation/properties/path`). `AbsolutePath` is a
+    bare string in the schema, so a relative path is only caught here. Passive over one turn."""
+    turn = await _drive_one_turn(agent_launch, tmp_path)
+    paths: list[Any] = []
+    for _, kind, payload in session_events(turn):
+        if kind == "permission":
+            subject = payload.get("subject")
+            fields = subject.get("toolCall") if isinstance(subject, dict) else None
+        elif payload.get("sessionUpdate") == "tool_call_update":
+            fields = payload
+        else:
+            continue
+        locations = fields.get("locations") if isinstance(fields, dict) else None
+        paths.extend(
+            location["path"]
+            for location in (locations if isinstance(locations, list) else [])
+            if isinstance(location, dict) and isinstance(location.get("path"), str)
+        )
+    if not paths:
+        pytest.skip("no tool call location observed during this turn")
+    not_absolute = [path for path in paths if not is_absolute_path(path)]
+    assert not not_absolute, (
+        f"ACP-PATCH-217: locations[].path is not an absolute native path: {not_absolute!r} "
+        "(a relative path or a URI such as `file:///...` is not one)"
     )

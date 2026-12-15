@@ -128,6 +128,56 @@ def test_unprefixed_unknown_value_is_flagged_at_each_site(update, label):
     assert len(scan.violations) == 1 and label in scan.violations[0], scan.violations
 
 
+_MESSAGE_CHUNK = {"sessionUpdate": "agent_message_chunk", "messageId": "m"}
+
+
+def test_defined_and_prefixed_content_block_types_pass():
+    scan = OpenEnumScan()
+    for block_type in ("text", "image", "audio", "resource_link", "resource", "skill", "_tck_block"):
+        scan.scan_update({**_MESSAGE_CHUNK, "content": {"type": block_type}})
+    assert scan.violations == [] and scan.checked == 14  # the discriminator and the block type, each
+
+
+def test_unprefixed_content_block_type_is_flagged_in_every_agent_authored_site():
+    sorcery = {"type": "sorcery"}
+    for update in (
+        {**_MESSAGE_CHUNK, "content": sorcery},
+        {"sessionUpdate": "agent_message", "messageId": "m", "content": [sorcery]},
+        {"sessionUpdate": "tool_call_update", "toolCallId": "t", "content": [{"type": "content", "content": sorcery}]},
+        {"sessionUpdate": "tool_call_content_chunk", "toolCallId": "t", "content": {"type": "content", "content": sorcery}},
+    ):
+        scan = _scan_update(update)
+        assert len(scan.violations) == 1 and "content block type='sorcery'" in scan.violations[0], (
+            update, scan.violations
+        )
+    scan = OpenEnumScan()
+    scan.scan_permission_request(
+        {"options": [], "subject": {"type": "tool_call", "toolCall": {
+            "toolCallId": "t", "content": [{"type": "content", "content": sorcery}]}}}
+    )
+    assert len(scan.violations) == 1 and "content block type='sorcery'" in scan.violations[0]
+
+
+def test_user_messages_are_not_scanned_for_content_block_types():
+    """A user's message is not agent-authored content, and custom user content is the client's."""
+    scan = _scan_update({"sessionUpdate": "user_message_chunk", "messageId": "m", "content": {"type": "sorcery"}})
+    assert scan.violations == []
+
+
+def test_content_block_role_and_icon_theme_are_checked():
+    ok = {"type": "resource_link", "name": "n", "uri": "u",
+          "annotations": {"audience": ["user", "assistant", "_tck_role"]},
+          "icons": [{"src": "s", "theme": "dark"}, {"src": "s", "theme": "_tck_theme"}, {"src": "s", "theme": None}]}
+    assert _scan_update({**_MESSAGE_CHUNK, "content": ok}).violations == []
+    bad = {"type": "resource_link", "name": "n", "uri": "u",
+           "annotations": {"audience": ["user", "robot"]}, "icons": [{"src": "s", "theme": "sepia"}]}
+    scan = _scan_update({**_MESSAGE_CHUNK, "content": bad})
+    assert scan.violations == [
+        "session/update agent_message_chunk annotations.audience='robot'",
+        "session/update agent_message_chunk icon theme='sepia'",
+    ]
+
+
 def test_chunk_content_object_is_not_iterated_as_a_list():
     """The chunk's `content` is one object: iterating it would yield key strings, so an unknown
     `type` there used to pass unnoticed."""

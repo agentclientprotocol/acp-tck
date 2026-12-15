@@ -105,3 +105,14 @@ def test_accepts_contentless_embedded_resource_fails_enum_204_only():
     statuses = _table_statuses(result.stdout)
     assert _fails(statuses) == {"ACP-ENUM-204"}, result.stdout
     assert statuses.get("ACP-PROMPTCAP-003") == "PASS", result.stdout
+
+
+def test_content_block_unprefixed_type_fails_enum_201_only(tmp_path):
+    """`content_block_unprefixed_type.py` sends an agent message chunk whose content block has
+    `type: "hologram"`: the `ContentBlock` `other` branch accepts it, so no `ACP-SCHEMA-001` or
+    `ACP-PROMPT-002` cascade, and only the open-enum sweep objects (content.mdx:38)."""
+    statuses, _by_id, stdout = _full_run("content_block_unprefixed_type.py", tmp_path)
+    assert _fails(statuses) == {"ACP-ENUM-201"}, stdout
+    assert statuses["ACP-SCHEMA-001"] == "PASS", stdout
+    assert statuses["ACP-PROMPT-002"] == "PASS", stdout
+    assert "content block type='hologram'" in stdout, stdout

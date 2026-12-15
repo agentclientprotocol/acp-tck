@@ -369,7 +369,7 @@ validated against the draft shapes when used. The schema is pinned to the spec c
   `rewind`), `session/archive`/`unarchive`,
   `session/set_config_option` (retries, changes during a turn, a `boolean` set with a string)/`configOptions` (unique ids,
   `_`-prefixed custom types), `session/options` (including for an inactive session) and initial `configOptions` values,
-  slash commands
+  slash commands (custom command and input types must be `_`-prefixed)
 - Session rewind (unstable): `session/rewind` has no agent capability, so an agent that announces a cursor
   advertising `capabilities.rewind` to a client that advertised `session.rewind` is held to it: a cursor it never
   issued, or one that lacks `rewind`, gets `-32602`; a successful rewind is preceded by `session_rewound` naming the
@@ -381,9 +381,10 @@ validated against the draft shapes when used. The schema is pinned to the spec c
 - Quota (unstable): an agent that advertises `quota` must answer `quota/status` after `initialize` with a valid
   snapshot, not `-32601` (`ACP-QUOTA-001`), and should not send a `quota/status_update` equal to the previous update
   (`ACP-QUOTA-003`, which SKIPs with fewer than two updates; a `quota/status` response is not an update)
-- Keyed upsert/patch semantics (messages, tool calls, terminals), diff and `git_patch` paths, markdown plan paths,
-  open-enum emitter rules (custom values must be `_`
-  -prefixed)
+- Keyed upsert/patch semantics (messages, tool calls, terminals), diff and `git_patch` paths and operations (a patch's
+  Git headers must agree with its `changes`), tool-call location paths, markdown plan paths, open-enum emitter rules
+  (custom values must be `_`-prefixed, including content block types, `Role` and `IconTheme`), and content hints
+  (an icon's `sizes`, `annotations.lastModified`; `ADVISORY`)
 - Error codes (unknown sessions, `session/status` of an unknown session included, unadvertised methods such as
   `auth/status`, `session/set_title`, `quota/status` and `session/status`, reserved ranges), extensibility/`_meta` (including trace
   context keys), schema hygiene, error shape, shutdown promptness

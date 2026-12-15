@@ -14,6 +14,8 @@ as v2 evolves.
 from __future__ import annotations
 
 import json
+import re
+from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -123,6 +125,15 @@ DIFF_OPERATION = frozenset({"add", "delete", "modify", "move", "copy"})
 DIFF_FILE_TYPE = frozenset({"text", "binary", "directory", "symlink"})
 DIFF_PATCH_FORMAT = frozenset({"git_patch"})
 AVAILABLE_COMMAND_TYPE = frozenset({"command", "skill"})
+# `AvailableCommandInput.type` (a command's `input`); `slash-commands.mdx:124` says custom input types
+# begin with `_`.
+AVAILABLE_COMMAND_INPUT_TYPE = frozenset({"text"})
+# `ContentBlock.type`, `Role` (`annotations.audience`) and `IconTheme` (`icons[].theme`); the schema's
+# `other` branches accept any string, and `content.mdx:38` and `extensibility.mdx:242` say custom values
+# begin with `_`.
+CONTENT_BLOCK_TYPE = frozenset({"text", "image", "audio", "resource_link", "resource", "skill"})
+ROLE = frozenset({"assistant", "user"})
+ICON_THEME = frozenset({"light", "dark"})
 # `BackgroundWork.type` (a `state_update`'s `background` items); the schema's `other` branch accepts
 # any string, and says values that do not begin with `_` are reserved for future ACP variants.
 BACKGROUND_WORK_TYPE = frozenset({"terminal", "tool_call", "subagent"})
@@ -151,6 +162,37 @@ def is_valid_open_enum_value(value: Any, defined: frozenset[str]) -> bool:
     if not isinstance(value, str):
         return False
     return value in defined or value.startswith("_")
+
+
+_ICON_SIZE = re.compile(r"[0-9]+x[0-9]+")
+
+
+def is_valid_icon_size(value: Any) -> bool:
+    """An `Icon.sizes` entry is `WxH` (digits, e.g. `48x48`) or `any` (the `Icon` schema description,
+    `content.mdx:236-240`)."""
+    return isinstance(value, str) and (value == "any" or _ICON_SIZE.fullmatch(value) is not None)
+
+
+# ISO 8601 calendar date, optionally with a time and a UTC offset, in the extended
+# (`2025-01-12T15:00:58Z`) or the basic (`20250112T150058Z`) form.
+_ISO_8601 = re.compile(
+    r"(?:[0-9]{4}-[0-9]{2}-[0-9]{2}(?:T[0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:[.,][0-9]+)?)?"
+    r"(?:Z|[+-][0-9]{2}(?::?[0-9]{2})?)?)?"
+    r"|[0-9]{8}(?:T[0-9]{2}(?:[0-9]{2}(?:[0-9]{2}(?:[.,][0-9]+)?)?)?"
+    r"(?:Z|[+-][0-9]{2}(?:[0-9]{2})?)?)?)"
+)
+
+
+def is_iso8601_timestamp(value: Any) -> bool:
+    """A string that is an ISO 8601 date or date-time (`content.mdx:42`: `lastModified` is an ISO 8601
+    string such as `2025-01-12T15:00:58Z`): the shape of `_ISO_8601` and a real calendar date and time."""
+    if not isinstance(value, str) or _ISO_8601.fullmatch(value) is None:
+        return False
+    try:
+        datetime.fromisoformat(value.replace(",", "."))
+    except ValueError:
+        return False
+    return True
 
 
 def agent_content_blocks(method: Any, params: Any) -> list[tuple[str, Any]]:

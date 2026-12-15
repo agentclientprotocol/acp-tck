@@ -896,14 +896,10 @@ def git_unquote(token: str) -> str:
     return out.decode("utf-8", errors="replace")
 
 
-def git_patch_paths(text: str) -> list[tuple[str, str]]:
-    """`(header line prefix, unquoted path)` for the path-bearing header lines of a `git_patch`
-    (`---`, `+++`, `rename from/to`, `copy from/to`), in order (tool-calls.mdx:669-676). The
-    `diff --git` line is left out (ambiguous when a path has spaces, :688-690), and so are hunk
-    bodies, so a removed line that reads `-- x` is not mistaken for a header. A trailing TAB, which
-    Git writes after a path with spaces, is dropped, and so is the `\r` of a CRLF line ending (Git
-    quotes a path that contains one)."""
-    found: list[tuple[str, str]] = []
+def _git_header_lines(text: str) -> Iterator[str]:
+    """The lines of a `git_patch` outside hunk bodies, so a removed line that reads `-- x` is not
+    mistaken for a header. A hunk's extent comes from its `@@ -a,b +c,d @@` counts, and the `\r` of
+    a CRLF line ending is dropped (Git quotes a path that contains one)."""
     old_left = new_left = 0
     for line in text.split("\n"):
         line = line.removesuffix("\r")
@@ -919,11 +915,73 @@ def git_patch_paths(text: str) -> list[tuple[str, str]]:
             old_left = int(hunk.group(1)) if hunk.group(1) is not None else 1
             new_left = int(hunk.group(2)) if hunk.group(2) is not None else 1
             continue
-        for prefix in _GIT_PATH_LINES:
-            if line.startswith(prefix):
-                found.append((prefix.rstrip(), git_unquote(line[len(prefix) :].removesuffix("\t"))))
-                break
-    return found
+        yield line
+
+
+def _git_path_line(line: str) -> tuple[str, str] | None:
+    """`(prefix, unquoted path)` if `line` is a path-bearing header line. A trailing TAB, which Git
+    writes after a path with spaces, is dropped."""
+    for prefix in _GIT_PATH_LINES:
+        if line.startswith(prefix):
+            return prefix.rstrip(), git_unquote(line[len(prefix) :].removesuffix("\t"))
+    return None
+
+
+def git_patch_paths(text: str) -> list[tuple[str, str]]:
+    """`(header line prefix, unquoted path)` for the path-bearing header lines of a `git_patch`
+    (`---`, `+++`, `rename from/to`, `copy from/to`), in order (tool-calls.mdx:669-676). The
+    `diff --git` line is left out (ambiguous when a path has spaces, :688-690)."""
+    return [found for line in _git_header_lines(text) if (found := _git_path_line(line))]
+
+
+_GIT_OPERATION_LINES = {
+    "new file mode ": "add",
+    "deleted file mode ": "delete",
+    "rename from ": "move",
+    "rename to ": "move",
+    "copy from ": "copy",
+    "copy to ": "copy",
+}
+
+
+def git_patch_section_operations(text: str) -> list[tuple[str, str]]:
+    """`(path, operation)` for each `diff --git` section of a `git_patch` whose Git headers name its
+    operation and its (new) path unambiguously (tool-calls.mdx:631-633,669-677): `new file mode` is
+    `add` (path of `+++`), `deleted file mode` `delete` (path of `---`), `rename from/to` `move` and
+    `copy from/to` `copy` (path of `rename to`/`copy to`); a section with none of these is `modify`
+    (path of `+++`) only when both `---` and `+++` name a real file. A section with conflicting
+    headers or no path to read is left out, and so is the `diff --git` line itself."""
+    sections: list[tuple[set[str], dict[str, str]]] = []
+    for line in _git_header_lines(text):
+        if line.startswith("diff --git "):
+            sections.append((set(), {}))
+        elif sections:
+            operations, paths = sections[-1]
+            for prefix, operation in _GIT_OPERATION_LINES.items():
+                if line.startswith(prefix):
+                    operations.add(operation)
+            if found := _git_path_line(line):
+                paths.setdefault(*found)
+    result: list[tuple[str, str]] = []
+    for operations, paths in sections:
+        old, new = paths.get("---"), paths.get("+++")
+        if len(operations) > 1:
+            continue
+        if not operations:
+            path, operation = new, "modify"
+            if old in (None, "/dev/null") or new in (None, "/dev/null"):
+                continue
+        else:
+            (operation,) = operations
+            path = {
+                "add": new,
+                "delete": old,
+                "move": paths.get("rename to"),
+                "copy": paths.get("copy to"),
+            }[operation]
+        if path is not None and path != "/dev/null":
+            result.append((path, operation))
+    return result
 
 
 @dataclass

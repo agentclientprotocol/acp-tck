@@ -4783,7 +4783,9 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "Every command the agent advertises (in a setup response's `availableCommands`, "
             "an `available_commands_update` or, when `session.options` is advertised, a "
             "`session/options` result's `availableCommands`) validates as `AvailableCommand` -- it carries a "
-            "`type` discriminator (`command`, `skill` (unstable) or a `_`-prefixed custom type) -- "
+            "`type` discriminator (`command`, `skill` (unstable) or a `_`-prefixed custom type; a "
+            "custom type that does not begin with `_` is reserved for future ACP variants) -- a "
+            "non-null `input`'s `type` is `text` or begins with `_` too -- "
             "and within each list every `name` contains no whitespace and is unique across "
             "commands and skills. Judged on the default connection and on one advertising "
             "`session.commands.skill: {}`, the only one where a `skill` entry may appear. Only the "
@@ -4796,9 +4798,10 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "`slash-commands.mdx:100` and `Command.name` keep (an upstream discrepancy)."
         ),
         citation=_cite(
-            "docs/protocol/v2/draft/slash-commands.mdx:12,37-42,90-113,187-193; "
+            "docs/protocol/v2/draft/slash-commands.mdx:12,37-42,90-113,124,187-193; "
             "docs/protocol/v2/draft/session-config-options.mdx:553; "
             "schema/v2/schema.unstable.json#/$defs/AvailableCommand; "
+            "schema/v2/schema.unstable.json#/$defs/AvailableCommandInput; "
             "schema/v2/schema.unstable.json#/$defs/Command; "
             "schema/v2/schema.unstable.json#/$defs/Skill; "
             "schema/v2/schema.unstable.json#/$defs/AvailableCommandsUpdate"
@@ -5202,7 +5205,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         capability="capabilities.session",
         text=(
             "Every `plan_update.plan` -- including an unknown/`_`-prefixed `type` variant -- "
-            "carries a non-empty `planId`. Conditional on at least one `plan_update` being "
+            "carries a string `planId`. Conditional on at least one `plan_update` being "
             "observed, else SKIP."
         ),
         citation=_cite(
@@ -5358,6 +5361,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         ),
         citation=_cite(
             "docs/protocol/v2/draft/tool-calls.mdx:631,638,704-710; "
+            "schema/v2/schema.unstable.json#/$defs/Diff/properties/changes; "
             "schema/v2/schema.unstable.json#/$defs/DiffChange"
         ),
     ),
@@ -5371,11 +5375,17 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "absolute and unprefixed (no `a/` or `b/`; `/dev/null` names the missing side of an "
             "added or deleted file in `---`/`+++`), and equals the `path` or `oldPath` of a "
             "`changes` entry of the same diff. The `diff --git` line is not read, since it is "
-            "ambiguous when a path has spaces. SKIPPED when the agent reported no `git_patch`."
+            "ambiguous when a path has spaces. The patch also agrees with the `changes` entry "
+            "whose `path` a section's header paths name, on the operation: `new file mode` is "
+            "`add`, `deleted file mode` is `delete`, `rename from`/`rename to` is `move`, "
+            "`copy from`/`copy to` is `copy`, and none of these (with a real file on both the "
+            "`---` and `+++` side) is `modify`. Only such unambiguous sections are judged, and a "
+            "custom `_`-prefixed operation is not. SKIPPED when the agent reported no `git_patch`."
         ),
         citation=_cite(
-            "docs/protocol/v2/draft/tool-calls.mdx:631-633,669-676; "
-            "schema/v2/schema.unstable.json#/$defs/DiffPatch"
+            "docs/protocol/v2/draft/tool-calls.mdx:631-633,669-677; "
+            "schema/v2/schema.unstable.json#/$defs/DiffPatch; "
+            "schema/v2/schema.unstable.json#/$defs/DiffPatchFormat"
         ),
     ),
     Requirement(
@@ -5404,6 +5414,25 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "`capabilities.session`."
         ),
         citation=_cite("docs/protocol/v2/draft/tool-calls.mdx:582-583"),
+    ),
+    Requirement(
+        id="ACP-PATCH-217",
+        tier=Tier.CAPABILITY,
+        capability="capabilities.session",
+        text=(
+            "Every `locations[].path` a tool call reports (in a `tool_call_update` or a permission "
+            "request's `tool_call` subject) is an absolute native path in the syntax of the "
+            "agent's machine (POSIX `/...`, a Windows drive path or a UNC path) and not a URI: "
+            "all file paths in the protocol MUST be absolute. `AbsolutePath` is a bare string in "
+            "the schema, so a relative path is only caught here. Passive over the driven turn; "
+            "SKIPPED when the agent reported no location."
+        ),
+        citation=_cite(
+            "docs/protocol/v2/draft/overview.mdx:324; "
+            "docs/protocol/v2/draft/tool-calls.mdx:805; "
+            "schema/v2/schema.unstable.json#/$defs/ToolCallLocation/properties/path; "
+            "schema/v2/schema.unstable.json#/$defs/AbsolutePath"
+        ),
     ),
     Requirement(
         id="ACP-TOOLCANCEL-201",
@@ -5878,6 +5907,40 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         ),
     ),
     Requirement(
+        id="ACP-CONTENT-201",
+        tier=Tier.ADVISORY,
+        capability=None,
+        text=(
+            "Each `sizes` entry of an icon in an agent-authored `resource_link` block (agent "
+            "message and thought, tool-call content, compaction summary, prompt suggestion; not "
+            "user messages) is `WxH` (digits, e.g. `48x48`) or `any`. ADVISORY: the schema says "
+            "\"SHOULD\". Passive over a driven turn; SKIPs when the agent sent no icon with "
+            "`sizes`, and on a `-32000` or login that never answers, without `AUTH-GATED:`. "
+            "v2-only (`2xx`)."
+        ),
+        citation=_cite(
+            "schema/v2/schema.unstable.json#/$defs/Icon/properties/sizes; "
+            "docs/protocol/v2/draft/content.mdx:236-240"
+        ),
+    ),
+    Requirement(
+        id="ACP-CONTENT-202",
+        tier=Tier.ADVISORY,
+        capability=None,
+        text=(
+            "A string `annotations.lastModified` on an agent-authored content block (as above) "
+            "is an ISO 8601 date or date-time such as `2025-01-12T15:00:58Z`. ADVISORY: the "
+            "statement carries no RFC keyword (tiered case by case, `docs/requirements.md`). "
+            "`null` or an omitted value is not judged. Passive over a driven turn; SKIPs when the "
+            "agent sent none, and on a `-32000` or login that never answers, without "
+            "`AUTH-GATED:`. v2-only (`2xx`)."
+        ),
+        citation=_cite(
+            "docs/protocol/v2/draft/content.mdx:42; "
+            "schema/v2/schema.unstable.json#/$defs/Annotations/properties/lastModified"
+        ),
+    ),
+    Requirement(
         id="ACP-ENUM-201",
         tier=Tier.CAPABILITY,
         capability="capabilities.session",
@@ -5892,18 +5955,25 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "`diff` content's `changes[].operation`/`changes[].fileType`/`patch.format`, "
             "`plan_update`'s `plan.type` and plan entries' `priority`/`status`, "
             "`available_commands_update` commands' `type`, a defined state's `background[].type`, "
-            "`cursor_update`'s `anchor.type`/`anchor.position`, and `session/request_permission` "
+            "`cursor_update`'s `anchor.type`/`anchor.position`, `session/request_permission` "
             "options' `kind` and `subject.type` (the permission sites are only observable if "
-            "the agent asks for permission). A curated, non-exhaustive subset of the schema's "
-            "open-enum sites."
+            "the agent asks for permission), and on every agent-authored content block (agent "
+            "message and thought, tool-call content, compaction summary, prompt suggestion; not "
+            "user messages) its `type`, the `Role`s of `annotations.audience` and the "
+            "`IconTheme` of each `icons[].theme`. A curated, non-exhaustive subset of the "
+            "schema's open-enum sites."
         ),
         citation=_cite(
             "docs/protocol/v2/draft/extensibility.mdx:238-243; "
+            "docs/protocol/v2/draft/content.mdx:32,38; "
             "docs/protocol/v2/draft/tool-calls.mdx:77,263-269,377,425,678,699-700,714-715; "
             "docs/protocol/v2/draft/agent-plan.mdx:125,146,158; "
             "docs/protocol/v2/draft/slash-commands.mdx:113; "
             "docs/protocol/v2/draft/prompt-lifecycle.mdx:223,1008; "
             "schema/v2/schema.unstable.json#/$defs/BackgroundWork; "
+            "schema/v2/schema.unstable.json#/$defs/ContentBlock; "
+            "schema/v2/schema.unstable.json#/$defs/Role; "
+            "schema/v2/schema.unstable.json#/$defs/IconTheme; "
             "schema/v2/schema.unstable.json#/$defs/CursorAnchor; "
             "schema/v2/schema.unstable.json#/$defs/CursorAnchorPosition; "
             "schema/v2/schema.unstable.json#/$defs/PermissionOptionKind; "
@@ -5978,21 +6048,6 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         ),
         citation=_cite(
             "schema/v2/schema.unstable.json#/$defs/UpdateSessionNotification/properties/_meta"
-        ),
-    ),
-    Requirement(
-        id="ACP-META-202",
-        tier=Tier.ADVISORY,
-        capability=None,
-        text=(
-            "A `session/prompt` whose `_meta` is not an object (probed with a string) is "
-            "treated as if `_meta` were omitted: it is accepted and the turn reaches idle, "
-            "not rejected. ADVISORY because the rule has no RFC keyword. The test is gated "
-            "on `capabilities.session`."
-        ),
-        citation=_cite(
-            "docs/protocol/v2/draft/extensibility.mdx:77; "
-            "schema/v2/schema.unstable.json#/$defs/PromptRequest/properties/_meta"
         ),
     ),
     Requirement(

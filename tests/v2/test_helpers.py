@@ -41,6 +41,7 @@ from tck.v2.conformance._helpers import (
     _RepeatProbe,
     _StaleProbe,
     git_patch_paths,
+    git_patch_section_operations,
     git_unquote,
     is_absolute_path,
     is_agent_initiated,
@@ -608,6 +609,45 @@ def test_git_patch_paths_reads_header_lines_and_skips_diff_git_and_hunk_bodies()
 def test_git_patch_paths_reports_default_ab_prefixes_as_given():
     text = "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-1\n+2\n"
     assert git_patch_paths(text) == [("---", "a/x"), ("+++", "b/x")]
+
+
+def test_git_patch_section_operations_reads_the_unambiguous_headers():
+    text = (
+        "diff --git /r/a /r/a\n--- /r/a\n+++ /r/a\n@@ -1 +1 @@\n-1\n+2\n"
+        "diff --git /r/new /r/new\nnew file mode 100644\n--- /dev/null\n+++ /r/new\n@@ -0,0 +1 @@\n+x\n"
+        "diff --git /r/gone /r/gone\ndeleted file mode 100644\n--- /r/gone\n+++ /dev/null\n@@ -1 +0,0 @@\n-x\n"
+        "diff --git /r/old /r/moved\nsimilarity index 100%\nrename from /r/old\nrename to /r/moved\n"
+        "diff --git /r/src /r/dup\nsimilarity index 100%\ncopy from /r/src\ncopy to /r/dup\n"
+    )
+    assert git_patch_section_operations(text) == [
+        ("/r/a", "modify"),
+        ("/r/new", "add"),
+        ("/r/gone", "delete"),
+        ("/r/moved", "move"),
+        ("/r/dup", "copy"),
+    ]
+
+
+def test_git_patch_section_operations_leaves_ambiguous_sections_out():
+    text = (
+        # no operation header and a `/dev/null` side: not unambiguously a modify
+        "diff --git /r/x /r/x\n--- /dev/null\n+++ /r/x\n@@ -0,0 +1 @@\n+x\n"
+        # an empty new file has no `---`/`+++` path to read (the `diff --git` line is not read)
+        "diff --git /r/empty /r/empty\nnew file mode 100644\n"
+        # conflicting headers
+        "diff --git /r/y /r/z\nnew file mode 100644\nrename from /r/y\nrename to /r/z\n"
+        # a mode change only
+        "diff --git /r/m /r/m\nold mode 100644\nnew mode 100755\n"
+    )
+    assert git_patch_section_operations(text) == []
+
+
+def test_git_patch_section_operations_ignores_header_lookalikes_in_hunks_and_before_a_section():
+    text = (
+        "new file mode 100644\n"
+        "diff --git /r/a /r/a\n--- /r/a\n+++ /r/a\n@@ -1,2 +1,2 @@\n-new file mode 100644\n+x\n keep\n"
+    )
+    assert git_patch_section_operations(text) == [("/r/a", "modify")]
 
 
 def test_repeat_probe_skips_an_item_the_stale_probe_already_asked():
