@@ -303,6 +303,9 @@ spec commit recorded in `src/tck/v1/schema/VENDORED.md`.
 - Authentication surface: `authMethods` (including `terminal` methods when the client enables them), `authenticate`,
   `logout`, `auth/status` (also after `session/new`) and `auth/status_update` (sent after a login that changes the
   status, never repeated, `not_required` and `authenticated` consistent with `session/new` and `accounts`)
+- Quota (unstable): an agent that advertises `quota` must answer `quota/status` after `initialize` with a valid
+  snapshot, not `-32601` (`ACP-QUOTA-001`), and should not send a `quota/status_update` equal to the last snapshot it
+  sent (`ACP-QUOTA-003`, which SKIPs when the agent sends no update)
 - Client-capability negatives: the agent must never call `fs/*`, `terminal/*`, or `elicitation/create`, or send
   notice, compaction, plan, subagent, prompt-suggestion, cursor or `session_rewound` updates (or a cursor advertising
   `capabilities.rewind`), when the client didn't advertise the matching capability (`ACP-CLIENTCAP-001`..`011`; a
@@ -311,7 +314,7 @@ spec commit recorded in `src/tck/v1/schema/VENDORED.md`.
   child must announce it before any traffic for it, keep the association and `session` references consistent, report
   absolute directories and schema-valid state, reject requests that name a child, and never list one in `session/list`
   (`ACP-SUBAGENT-*`, `ACP-LIST-004`; they SKIP when the agent exposes no child)
-- Error codes: unknown sessions (`session/set_title` included, and an empty title), requests before `initialize`,
+- Error codes: unknown sessions (`session/set_title` and `session/status` included, and an empty title), requests before `initialize`,
   unadvertised methods, unknown modes and config values, reserved-range codes
 - Extensibility and hygiene: `_`-prefixed custom methods must get a response (`ACP-EXT-001`), custom notifications
   are ignored, `_meta` passthrough, agent-sent W3C trace-context `_meta` keys (`traceparent`, `tracestate`,

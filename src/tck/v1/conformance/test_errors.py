@@ -8,6 +8,8 @@
 - ACP-ERROR-006: an unadvertised stable capability-gated method gets `-32601`.
 - ACP-ERROR-007: an unknown `modeId`, `configId` or select value gets `-32602`.
 - ACP-ERROR-008: codes in the reserved ranges are ACP-defined ones.
+- ACP-STATUS-001: `session/status` for an unknown session gets the same `-32002` error. Unstable, so
+  gated on `sessionCapabilities.status`.
 
 A `-32000` reply (authentication required) SKIPs rather than fails where the agent may check
 authentication first. Per-method gates follow the other suites: `loadSession`/`resume` by
@@ -36,7 +38,13 @@ from tck.v1.protocol import (
     RESOURCE_NOT_FOUND,
 )
 
-from ._helpers import connected_agent, new_session, skip_if_auth_gated, skip_if_version_mismatch
+from ._helpers import (
+    connected_agent,
+    new_session,
+    session_status,
+    skip_if_auth_gated,
+    skip_if_version_mismatch,
+)
 
 _UNKNOWN_SESSION_ID = "tck-never-created-session"
 
@@ -480,3 +488,18 @@ async def test_reserved_range_codes_are_acp_defined(agent_launch, agent_initiali
         "error codes in a range reserved for JSON-RPC and ACP must be ACP-defined; "
         "implementation-specific errors should use codes outside it: " + "; ".join(offenders)
     )
+
+
+# --- ACP-STATUS-001: session/status ---
+
+
+@pytest.mark.requirement("ACP-STATUS-001")
+@pytest.mark.capability("agentCapabilities.sessionCapabilities.status")
+async def test_status_unknown_session_gets_resource_not_found(agent_launch, agent_initialize_result):
+    """ACP-STATUS-001 (ADVISORY). `session/status` for a `sessionId` the agent never issued gets `-32002`
+    with `data.sessionId` set to that id. The request needs no session, so none is created; a `-32000`
+    reply SKIPs without `AUTH-GATED:`."""
+    _skip_on_version_mismatch(agent_initialize_result)
+    async with connected_agent(agent_launch) as agent:
+        reply = await session_status(agent, _UNKNOWN_SESSION_ID, timeout=agent_launch.default_timeout)
+    _assert_unknown_session_error(reply.entry, "session/status", _UNKNOWN_SESSION_ID)

@@ -99,6 +99,8 @@ def test_v2_only_agent_under_protocol_version_1_is_blocked_by_version_mismatch()
         "ACP-AUTH-010",
         "ACP-AUTH-011",
         "ACP-AUTH-012",
+        "ACP-QUOTA-003",
+        "ACP-STATUS-001",
         "ACP-PLAN-002",
         "ACP-PLAN-003",
         "ACP-PLAN-004",

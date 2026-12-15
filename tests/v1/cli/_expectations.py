@@ -116,6 +116,8 @@ _ADVISORY_IDS = _SUBAGENT_ADVISORY_IDS | _SUBAGENT_STATE_IDS | _PASSIVE_IDS | {
     "ACP-OPTIONS-009",
     "ACP-OPTIONS-013",
     "ACP-SYSPROMPT-004",
+    "ACP-QUOTA-003",
+    "ACP-STATUS-001",
     # ACP-AUTH-001: its only assertion, AUTH-A5 (auth method ids are unique), is advisory in
     # the auth research -- not in _MANDATORY_IDS.
     "ACP-AUTH-001",
@@ -163,6 +165,7 @@ _CAPABILITY_IDS = _SUBAGENT_CAPABILITY_IDS | _SUBAGENT_CANCEL_IDS | {
     "ACP-PROMPTCAP-003",
     "ACP-AUTH-004",
     "ACP-AUTH-007",
+    "ACP-QUOTA-001",
     # ACP-SUGGEST-003: CAPABILITY with capability="inferred:promptSuggestions" -- SKIPs itself
     # unless the agent sent a non-empty suggestion list before the second prompt.
     "ACP-SUGGEST-003",
@@ -229,13 +232,15 @@ _CAPABILITY_GATED_IDS = _CAPABILITY_IDS | _SUBAGENT_ADVISORY_IDS | _SUBAGENT_STA
     "ACP-OPTIONS-010",
     "ACP-OPTIONS-013",
     "ACP-SYSPROMPT-004",
+    "ACP-QUOTA-003",
+    "ACP-STATUS-001",
 }
 """Every id that SKIPs (rather than PASSes) against `conforming.py`, which advertises
 `agentCapabilities: {}` and no modes/configOptions/authMethods -- every CAPABILITY-tier id
 (including `ACP-AUTH-003`, `capability="inferred:authMethods"` and the `inferred:subagents` rows),
-plus the ADVISORY `ACP-SUBAGENT-011..014`, the passive ADVISORY `_PASSIVE_IDS`, the INFORMATIONAL `ACP-OPTIONS-010` and the twenty-seven ADVISORY ids
+plus the ADVISORY `ACP-SUBAGENT-011..014`, the passive ADVISORY `_PASSIVE_IDS`, the INFORMATIONAL `ACP-OPTIONS-010` and the twenty-nine ADVISORY ids
 (`ACP-LOAD-003`, `ACP-LIST-003`, `ACP-DELETE-002`, `ACP-CLOSE-003`, `ACP-TITLE-001`, `ACP-TITLE-002`, `ACP-TITLE-006`, `ACP-TITLE-007`, `ACP-AUTH-008`..`012`, `ACP-ERROR-004`, `ACP-ERROR-007`,
-`ACP-PERM-001`, `ACP-PERM-002`, `ACP-SUGGEST-004`, `ACP-CURSOR-004`, `ACP-FORK-003`..`005`, `ACP-OPTIONS-007`, `ACP-OPTIONS-008`, `ACP-OPTIONS-009`, `ACP-OPTIONS-013`, `ACP-SYSPROMPT-004`) whose tests are still gated (by a `@pytest.mark.capability(...)`
+`ACP-PERM-001`, `ACP-PERM-002`, `ACP-SUGGEST-004`, `ACP-CURSOR-004`, `ACP-FORK-003`..`005`, `ACP-OPTIONS-007`, `ACP-OPTIONS-008`, `ACP-OPTIONS-009`, `ACP-OPTIONS-013`, `ACP-SYSPROMPT-004`, `ACP-QUOTA-003`, `ACP-STATUS-001`) whose tests are still gated (by a `@pytest.mark.capability(...)`
 marker, for `ACP-ERROR-004`/`007` by what `session/new` returned, for `ACP-PERM-*` by the agent
 never sending `session/request_permission`) even though their `Requirement.tier` itself is
 ADVISORY, not CAPABILITY (see `test_session_capabilities.py` module docstring)."""

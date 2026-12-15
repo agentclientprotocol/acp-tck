@@ -95,3 +95,21 @@ def test_legacy_server_error_code_fails_error_008_and_jsonrpc_004_advisory_only(
 
     statuses = _table_statuses(result.stdout)
     assert _fail_ids(statuses) == {"ACP-ERROR-008", "ACP-JSONRPC-004"}, result.stdout
+
+
+def test_status_unknown_session_wrong_code_fails_status_001_advisory_only():
+    """`status_unknown_session_wrong_code.py` advertises `sessionCapabilities.status` but answers
+    `session/status` for an unknown session with `-32602` instead of `-32002` + `data.sessionId`."""
+    result = _run_cli("status_unknown_session_wrong_code.py")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "VERDICT: CONFORMANT" in result.stdout, result.stdout
+
+    statuses = _table_statuses(result.stdout)
+    assert _fail_ids(statuses) == {"ACP-STATUS-001"}, result.stdout
+    assert statuses["ACP-ERROR-003"] == "PASS", result.stdout
+
+
+def test_agent_without_session_status_skips_status_001():
+    """`conforming.py` advertises no `status`: ACP-STATUS-001 SKIPs (the method is not called)."""
+    result = _run_cli("conforming.py", k="test_errors")
+    assert _table_statuses(result.stdout)["ACP-STATUS-001"] == "SKIPPED", result.stdout

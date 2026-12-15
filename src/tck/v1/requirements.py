@@ -2551,9 +2551,11 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "each successful `session/load` (a cursor replayed before the load response). The "
             "last entity is the one a message, tool call, `session_message` or compaction update "
             "reported last, in the order each entity was first reported. A window whose last "
-            "entity has no ID to anchor to is not judged. SKIPs without `fork`, when the agent "
-            "announced no cursor on the connection (an optional unstable feature), and when no "
-            "window was judged. Unstable feature."
+            "entity has no ID to anchor to is not judged. A connection on which a prompt turn "
+            "ended with a result and the agent announced no `after` cursor with "
+            "`capabilities.fork` at all is an ADVISORY FAIL: the SHOULD is conditioned only on "
+            "`fork`, and the client advertised `session.cursors`. SKIPs without `fork` and when "
+            "no window was judged. Unstable feature."
         ),
         citation=_cite(
             "docs/protocol/v1/draft/session-fork.mdx:115; "
@@ -2685,6 +2687,57 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "not report). Unstable feature."
         ),
         citation=_cite("schema/v1/schema.unstable.json#/$defs/SessionRewound"),
+    ),
+    Requirement(
+        id="ACP-QUOTA-001",
+        tier=Tier.CAPABILITY,
+        capability="agentCapabilities.quota",
+        text=(
+            "When `quota` is advertised (object marker), `quota/status` sent with `{}` params "
+            "after `initialize` is not answered `-32601`, and a result validates as "
+            "`QuotaStatusResponse` (a `pools` array). The request needs no session. Any other "
+            "error is allowed, because the agent MAY be unable to get quota data, so it SKIPs; a "
+            "`-32000` reply (authentication required) SKIPs too, with the `AUTH-GATED:` marker as "
+            "for any CAPABILITY row. Unstable feature."
+        ),
+        citation=_cite(
+            "docs/protocol/v1/draft/initialization.mdx:369-371; "
+            "schema/v1/schema.unstable.json#/$defs/QuotaStatusRequest; "
+            "schema/v1/schema.unstable.json#/$defs/QuotaStatusResponse"
+        ),
+    ),
+    Requirement(
+        id="ACP-QUOTA-003",
+        tier=Tier.ADVISORY,
+        capability=None,
+        text=(
+            "The agent SHOULD NOT send a `quota/status_update` whose snapshot equals the last "
+            "snapshot it sent on the connection, an earlier `quota/status_update` or a "
+            "`quota/status` result (`_meta` is ignored). Judged over one connection with a "
+            "`quota/status` request, one prompt turn and a quiet period; SKIPs when no "
+            "`quota/status_update` arrives, and on a `-32000` reply, never with `AUTH-GATED:`, "
+            "since an ADVISORY row must not block the verdict. The test is gated on `quota`. "
+            "Unstable feature."
+        ),
+        citation=_cite("schema/v1/schema.unstable.json#/$defs/QuotaStatusUpdateNotification"),
+    ),
+    Requirement(
+        id="ACP-STATUS-001",
+        tier=Tier.ADVISORY,
+        capability=None,
+        text=(
+            "`session/status` for a `sessionId` the agent does not know gets error `-32002` with "
+            "`data.sessionId` set to the requested id. A session that exists but is not loaded is "
+            "not an error. The sentence has no RFC 2119 keyword, so the row is ADVISORY. Only "
+            "callable when the agent advertises `session/status`; the test is gated on it. A "
+            "`-32000` reply SKIPs, never with `AUTH-GATED:`, since an ADVISORY row must not block "
+            "the verdict. Unstable feature."
+        ),
+        citation=_cite(
+            "docs/protocol/v1/draft/error.mdx:70; "
+            "docs/protocol/v1/draft/initialization.mdx:487-490; "
+            "schema/v1/schema.unstable.json#/$defs/SessionStatusRequest"
+        ),
     ),
     Requirement(
         id="ACP-PERM-001",

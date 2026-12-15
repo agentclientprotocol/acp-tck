@@ -13,7 +13,7 @@ rewind connection (`_rewind_connection.py`), `session/fork` at an announced curs
 `rewind` but not `fork` when the agent announced one. A turn
 that outlasts `--timeout` FAILs every row, like any broken setup. ACP-FORK-005 (ADVISORY, gated on
 `fork`) judges the same traffic: each prompt turn's end and each replay's end must have announced a
-fork-capable cursor `after` the last entity.
+fork-capable cursor `after` the last entity, and an agent that announced no such cursor at all fails.
 """
 
 from __future__ import annotations
@@ -455,17 +455,43 @@ def end_cursor_findings(connection: CursorsConnection) -> tuple[int, list[str]]:
     return judged, problems
 
 
+def missing_fork_end_cursor(connection: CursorsConnection) -> str | None:
+    """ACP-FORK-005's outright finding: a prompt turn of the TCK's session ended with a result, yet the
+    agent announced no cursor with `capabilities.fork` anchored `after` an entity at all, whether or not
+    the turn reported an entity ID. `None` when none ended, or one was announced."""
+    if not _turn_windows(connection):
+        return None
+    announced = announced_cursors(connection.transcript, connection.session_id)
+    if any(
+        cursor.can_fork and cursor.anchor is not None and cursor.anchor.get("position") == "after"
+        for cursor in announced
+    ):
+        return None
+    seen = (
+        f"cursors announced: {[(c.cursor_id, c.capabilities, c.anchor) for c in announced]!r}"
+        if announced
+        else "no cursor_update at all"
+    )
+    return (
+        "the agent advertises `sessionCapabilities.fork` and a prompt turn ended with a result, but it "
+        "announced no cursor with `capabilities.fork` anchored `after` an entity, to a client that "
+        f"advertised `session.cursors` ({seen})"
+    )
+
+
 @pytest.mark.requirement("ACP-FORK-005")
 @pytest.mark.capability("agentCapabilities.sessionCapabilities.fork")
 async def test_turn_and_replay_ends_announce_a_fork_cursor(
     request, agent_launch, agent_initialize_result, tmp_path
 ):
-    """ACP-FORK-005 (ADVISORY). See module docstring and `end_cursor_findings`. SKIPs when the agent
-    announced no cursor at all on the connection, or when no turn or replay ended with an entity
-    that carries an ID."""
+    """ACP-FORK-005 (ADVISORY). See module docstring and `end_cursor_findings`. The connection
+    advertises `session.cursors`, so a prompt turn that ended with a result while the agent announced
+    no fork-capable `after` cursor at all fails the SHOULD outright (`missing_fork_end_cursor`)
+    (`session-fork.mdx:115`). Otherwise SKIPs when no turn or replay ended with an entity that carries
+    an ID."""
     connection = await cursors_connection(request, agent_launch, agent_initialize_result, tmp_path)
-    if not any(kind == "cursor_update" for _, kind, _ in _session_events(connection)):
-        pytest.skip("the agent announced no cursor on the connection (cursors are an optional unstable feature)")
+    missing = missing_fork_end_cursor(connection)
+    assert missing is None, f"ACP-FORK-005: {missing}"
     judged, problems = end_cursor_findings(connection)
     if judged == 0:
         pytest.skip("no prompt turn or replay ended with an entity that has an ID to anchor a cursor to")

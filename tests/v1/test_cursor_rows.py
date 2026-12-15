@@ -14,6 +14,7 @@ from tck.v1.conformance.test_cursors import (
     end_cursor_findings,
     end_cursors,
     last_entity,
+    missing_fork_end_cursor,
     unreported_anchor_problems,
 )
 
@@ -247,3 +248,25 @@ def test_replay_end_needs_the_cursor_inside_the_load_and_a_failed_load_is_not_ju
     assert len(end_cursor_findings(earlier_cursor_only)[1]) == 1  # the replay must announce it again
     failed = _connection(_load(5), _MESSAGE, _reply(5, ok=False))
     assert end_cursor_findings(failed) == (0, [])
+
+
+def test_a_turn_with_no_fork_cursor_after_an_entity_announced_at_all_is_a_finding():
+    """ACP-FORK-005's outright finding: no cursor, or none that forks `after`, whether or not the turn
+    reported an entity ID."""
+    anonymous = _update({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "x"}})
+    for lines in (
+        (_prompt(1), _MESSAGE, _reply(1)),
+        (_prompt(1), anonymous, _reply(1)),
+        (_prompt(1), _MESSAGE, _cursor("c1", _MESSAGE_AFTER, capabilities={"rewind": {}}), _reply(1)),
+        (_prompt(1), _MESSAGE, _cursor("c1", {**_MESSAGE_AFTER, "position": "before"}, capabilities={"fork": {}}), _reply(1)),
+    ):
+        assert missing_fork_end_cursor(_connection(*lines)) is not None, lines
+    assert "no cursor_update at all" in missing_fork_end_cursor(_connection(_prompt(1), _MESSAGE, _reply(1)))
+
+
+def test_no_finding_when_a_fork_cursor_was_announced_or_no_turn_ended_with_a_result():
+    announced = _connection(_prompt(1), _MESSAGE, _cursor("c1", _MESSAGE_AFTER, capabilities={"fork": {}}), _reply(1))
+    assert missing_fork_end_cursor(announced) is None
+    errored = _connection(_prompt(1), _MESSAGE, _reply(1, ok=False))
+    assert missing_fork_end_cursor(errored) is None
+    assert missing_fork_end_cursor(_connection(_load(5), _MESSAGE, _reply(5))) is None  # a replay is not a turn

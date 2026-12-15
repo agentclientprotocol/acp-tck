@@ -31,6 +31,11 @@ def _run(fixture: str):
             {"ACP-TITLE-005", "ACP-TITLE-006", "ACP-TITLE-007"},
         ),
         ("set_title_list_keeps_old_title.py", {"ACP-TITLE-005"}, {"ACP-TITLE-006", "ACP-TITLE-007"}),
+        (
+            "set_title_second_rename_empty_result.py",
+            set(),
+            {"ACP-TITLE-005", "ACP-TITLE-006", "ACP-TITLE-007"},
+        ),
         ("set_title_generated_title_replaces.py", {"ACP-TITLE-006"}, set()),
         ("set_title_mid_turn_cancels_turn.py", {"ACP-TITLE-007"}, set()),
     ],
@@ -38,7 +43,8 @@ def _run(fixture: str):
 def test_defect_fixture_fails_only_its_title_row(fixture, failing, skipped):
     """Each defect fixture FAILs exactly its row; the other title rows PASS, except those that
     need a turn the fixture does not hold (`ACP-TITLE-006`/`007`, which SKIP) or a stored title
-    the fixture never reports (`ACP-TITLE-005` for `set_title_empty_result.py`). The held turn
+    the fixture never reports (`ACP-TITLE-005` for `set_title_empty_result.py` and, for its second
+    rename, `set_title_second_rename_empty_result.py`, which FAILs nothing). The held turn
     ends once the rename arrives, so a fixture that holds one passes the other of the two rows."""
     result = _run(fixture)
     assert _output_fail_ids(result.stdout) == failing, result.stdout

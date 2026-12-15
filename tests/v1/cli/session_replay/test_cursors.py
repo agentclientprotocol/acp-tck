@@ -38,7 +38,7 @@ def test_conforming_cursors_pass_non_vacuously_and_conforming_skips():
     """`conforming_full.py` announces cursors, replays them stably on `session/load` and rejects an
     unissued `cursorId` on `session/fork`, so all four ACP-CURSOR rows PASS (none SKIPs);
     `conforming.py` announces none and has no `fork`: 001/002 pass vacuously, 003 and 004 SKIP.
-    `ACP-FORK-005` (ADVISORY, same connection) PASSes on `conforming_full.py` and SKIPs on the other two."""
+    `ACP-FORK-005` (ADVISORY, same connection) PASSes on `conforming_full.py`, SKIPs on `conforming.py` (no `fork`) and FAILs on `forks_without_cursors.py`."""
     scope = "test_cursors"
     full = _table_statuses(_run_cli("conforming_full.py", k=scope).stdout)
     assert {full[f"ACP-CURSOR-00{n}"] for n in (1, 2, 3, 4)} == {"PASS"}, full
@@ -50,7 +50,18 @@ def test_conforming_cursors_pass_non_vacuously_and_conforming_skips():
     # rejection is all it takes to PASS.
     unaware = _table_statuses(_run_cli("forks_without_cursors.py", k=scope).stdout)
     assert [unaware[f"ACP-CURSOR-00{n}"] for n in (1, 2, 3, 4)] == ["PASS", "PASS", "PASS", "SKIPPED"], unaware
-    assert unaware["ACP-FORK-005"] == "SKIPPED", unaware  # no cursor announced on the connection
+    # ... but a turn ended with a result and it announced no fork cursor at all: the ADVISORY SHOULD
+    # (`session-fork.mdx:115`) fails, so it WARNs.
+    assert unaware["ACP-FORK-005"] == "FAIL", unaware
+
+
+def test_fork_without_any_cursor_warns_only_fork_005():
+    """`forks_without_cursors.py` advertises `fork` but announces no cursor to a client that advertised
+    `session.cursors`: only the ADVISORY `ACP-FORK-005` FAILs (a WARN), so the verdict stays CONFORMANT."""
+    result = _run_cli("forks_without_cursors.py")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "VERDICT: CONFORMANT" in result.stdout, result.stdout
+    assert _output_fail_ids(result.stdout) == {"ACP-FORK-005"}, result.stdout
 
 
 def test_end_cursor_sent_after_the_response_warns_only_fork_005():

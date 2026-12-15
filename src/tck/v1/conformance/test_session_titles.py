@@ -240,8 +240,9 @@ async def test_list_reports_the_last_stored_title(agent_launch, agent_initialize
     """ACP-TITLE-005. After two renames, the session's `session/list` entry carries the title the
     last successful response reported (`session-titles.mdx:111,117`). No prompt is sent, so nothing
     can generate a title. SKIPs without `list`, when the first rename fails or reports no stored
-    title (ACP-TITLE-004 judges that), or when the session is not listed; a second rename that
-    errors leaves the first stored title as the expected one."""
+    title (ACP-TITLE-004 judges that), or when the session is not listed. A second rename that errors
+    leaves the first stored title as the expected one; one that succeeds without a title SKIPs, since
+    the title the agent stored is unknown."""
     _require_sibling_capabilities(agent_initialize_result.result, "list")
     async with connected_agent(agent_launch) as agent:
         session_id = await new_session(agent, tmp_path, timeout=agent_launch.default_timeout)
@@ -253,6 +254,8 @@ async def test_list_reports_the_last_stored_title(agent_launch, agent_initialize
         second = await set_title(agent, session_id, _nonce_title(), timeout=timeout)
         if second.stored is not None:
             expected = second.stored
+        elif second.reply.result is not None:
+            _stored_or_skip(second)
         info = await _list_entry(agent, session_id, tmp_path, timeout=timeout)
         if info is None:
             pytest.skip("the session is not listed by session/list, so its title cannot be read")
