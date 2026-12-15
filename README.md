@@ -378,11 +378,14 @@ validated against the draft shapes when used. The schema is pinned to the spec c
 - Authentication: `authMethods`, `auth/login` (also sent again after a successful one) and `auth/logout`, `auth/status`
   and `auth/status_update` (sent after a login that changes the status, never repeated, `not_required` and
   `authenticated` consistent with `session/new` and `accounts`)
+- Quota (unstable): an agent that advertises `quota` must answer `quota/status` after `initialize` with a valid
+  snapshot, not `-32601` (`ACP-QUOTA-001`), and should not send a `quota/status_update` equal to the previous update
+  (`ACP-QUOTA-003`, which SKIPs with fewer than two updates; a `quota/status` response is not an update)
 - Keyed upsert/patch semantics (messages, tool calls, terminals), diff and `git_patch` paths, markdown plan paths,
   open-enum emitter rules (custom values must be `_`
   -prefixed)
-- Error codes (unknown sessions, unadvertised methods such as `auth/status`, `session/set_title`, `quota/status` and
-  `session/status`, reserved ranges), extensibility/`_meta` (including trace
+- Error codes (unknown sessions, `session/status` of an unknown session included, unadvertised methods such as
+  `auth/status`, `session/set_title`, `quota/status` and `session/status`, reserved ranges), extensibility/`_meta` (including trace
   context keys), schema hygiene, error shape, shutdown promptness
 - `INFORMATIONAL` probes: malformed JSON, structurally-invalid requests, stderr volume, how a prompt sent during active
   work is handled, and `session/cancel` with no foreground work

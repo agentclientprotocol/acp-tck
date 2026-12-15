@@ -127,7 +127,7 @@ versions have the same domains, and CI runs each domain as its own job:
 
 | Domain | Conformance modules |
 |---|---|
-| `connection_setup` | `transport`, `initialize`, `authentication` |
+| `connection_setup` | `transport`, `initialize`, `authentication`, `quota` |
 | `wire_format` | `jsonrpc`, `batch`, `errors`, `extensibility`, `enums`, `diagnostics`, `informational` |
 | `session_lifecycle` | `session`, `session_capabilities` (except replay) |
 | `session_replay` | `session/load` and `session/resume` replay (`test_load.py`, `test_resume.py`), `cursors`, `rewind` |

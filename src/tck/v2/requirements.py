@@ -2021,6 +2021,57 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         citation=_cite("schema/v2/schema.unstable.json#/$defs/SessionRewound"),
     ),
     Requirement(
+        id="ACP-QUOTA-001",
+        tier=Tier.CAPABILITY,
+        capability="capabilities.quota",
+        text=(
+            "When `quota` is advertised (object marker), `quota/status` sent with `{}` params "
+            "after `initialize` is not answered `-32601`, and a result validates as "
+            "`QuotaStatusResponse` (a `pools` array). The request needs no session. Any other "
+            "error is allowed, because the agent MAY be unable to get quota data, so it SKIPs; a "
+            "`-32000` reply (authentication required) SKIPs too, with the `AUTH-GATED:` marker as "
+            "for any CAPABILITY row. Unstable feature."
+        ),
+        citation=_cite(
+            "docs/protocol/v2/draft/initialization.mdx:314-319; "
+            "docs/protocol/v2/draft/overview.mdx:367; "
+            "schema/v2/schema.unstable.json#/$defs/QuotaStatusRequest; "
+            "schema/v2/schema.unstable.json#/$defs/QuotaStatusResponse"
+        ),
+    ),
+    Requirement(
+        id="ACP-QUOTA-003",
+        tier=Tier.ADVISORY,
+        capability=None,
+        text=(
+            "The agent SHOULD NOT send a `quota/status_update` whose snapshot equals the "
+            "previous `quota/status_update` on the connection (`_meta` is ignored). A "
+            "`quota/status` response is not counted as a sent update, as for `ACP-AUTH-010`. "
+            "Judged over one connection with a `quota/status` request, one prompt turn and a "
+            "quiet period; SKIPs with fewer than two `quota/status_update` notifications, and "
+            "on a `-32000` reply, never with `AUTH-GATED:`, since an ADVISORY row must not block "
+            "the verdict. The test is gated on `quota`. Unstable feature."
+        ),
+        citation=_cite("schema/v2/schema.unstable.json#/$defs/QuotaStatusUpdateNotification"),
+    ),
+    Requirement(
+        id="ACP-STATUS-001",
+        tier=Tier.CAPABILITY,
+        capability="capabilities.session.status",
+        text=(
+            "`session/status` for a `sessionId` the agent does not know gets error `-32002` with "
+            "`data.sessionId` set to the requested id. A session that exists but is not active on "
+            "the connection is not an error. Only callable when the agent advertises "
+            "`session.status`; the test is gated on it. The request needs no session. A `-32000` "
+            "reply SKIPs with the `AUTH-GATED:` marker as for any CAPABILITY row. Unstable feature."
+        ),
+        citation=_cite(
+            "docs/protocol/v2/draft/error.mdx:71; "
+            "docs/protocol/v2/draft/initialization.mdx:383-386; "
+            "schema/v2/schema.unstable.json#/$defs/SessionStatusRequest"
+        ),
+    ),
+    Requirement(
         id="ACP-INFO-CONCURRENT-201",
         tier=Tier.INFORMATIONAL,
         capability=None,

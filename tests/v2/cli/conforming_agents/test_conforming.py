@@ -89,6 +89,7 @@ _FULL_EXPECTED_SKIPS = {
     "ACP-AUTH-009",  # it reports `not_required`, so a login does not start from `unauthenticated`
     "ACP-AUTH-010",  # one update only (after the login), nothing to compare
     "ACP-AUTH-012",  # never `authenticated` on a fresh connection
+    "ACP-QUOTA-003",  # it advertises `quota` but sends no update to compare (`quota_updates_distinct.py` does)
     "ACP-PROMPT-207",
     "ACP-PROMPTCAP-201",  # every prompt capability is advertised, so no negative case applies
     "ACP-CANCEL-209",

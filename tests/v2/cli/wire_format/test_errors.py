@@ -123,3 +123,25 @@ def test_no_session_capability_agent_passes_unadvertised_probes():
     assert statuses.get("ACP-ERROR-006") == "PASS", out
     assert statuses.get("ACP-ERROR-003") == "SKIPPED", out
     assert statuses.get("ACP-ERROR-004") == "SKIPPED", out
+
+
+def test_status_unknown_session_wrong_code_fails_status_001_only():
+    """`status_unknown_session_wrong_code.py` advertises `session.status` but answers `session/status`
+    for an unknown session with `-32602` instead of `-32002` + `data.sessionId`. ACP-STATUS-001 is
+    CAPABILITY, so the verdict is NOT CONFORMANT."""
+    result = _run_cli(FIXTURES_DIR_V2, "status_unknown_session_wrong_code.py", protocol_version=2)
+    statuses = _table_statuses(result.stdout)
+    fails = {r for r, status in statuses.items() if status == "FAIL"}
+    assert fails == {"ACP-STATUS-001"}, result.stdout
+    assert statuses["ACP-ERROR-003"] == "PASS", result.stdout
+    assert "VERDICT: NOT CONFORMANT" in result.stdout, result.stdout
+
+
+def test_agent_with_session_status_passes_status_001_and_without_it_skips():
+    """`conforming_full.py` answers `session/status` for an unknown session `-32002` with `data.sessionId`:
+    ACP-STATUS-001 PASSes. `conforming.py` advertises no `session.status`: it SKIPs (the method is not
+    called)."""
+    _fails, statuses, out = _fails_for("conforming_full.py", "test_errors")
+    assert statuses["ACP-STATUS-001"] == "PASS", out
+    _fails, statuses, out = _fails_for("conforming.py", "test_errors")
+    assert statuses["ACP-STATUS-001"] == "SKIPPED", out

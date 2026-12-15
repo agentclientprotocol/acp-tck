@@ -10,6 +10,9 @@
   gets `-32601`.
 - ACP-ERROR-008 (ADVISORY): codes in the reserved ranges are ACP-defined ones.
 - ACP-ERROR-204 (ADVISORY): if a non-JSON line is answered, the answer is `-32700` with `id: null`.
+- ACP-STATUS-001 (CAPABILITY, `capabilities.session.status`, unstable): `session/status` for an unknown
+  session gets the same `-32002` error. Unlike the probes above it sends no `session/new`, so a `-32000`
+  reply SKIPs, with `AUTH-GATED:` as for any CAPABILITY row.
 
 The MUSTs name their codes, so they are asserted. A `-32000` reply to an unknown-session probe is
 not excused: the probes run after `session/new` (and `auth/login`, if `--auth-method` was given),
@@ -44,8 +47,10 @@ from ._helpers import (
     new_session,
     next_reply_line,
     quiet_period,
+    session_status,
     set_config_option,
     skip_if_auth_gated,
+    skip_if_auth_required,
     skip_if_version_mismatch,
 )
 
@@ -310,3 +315,20 @@ async def test_parse_error_reply_is_minus_32700_with_null_id(agent_launch, agent
     if msg.get("id", "<absent>") is not None:
         problems.append(f"expected id null, got {msg.get('id', '<absent>')!r}")
     assert not problems, f"answer to a non-JSON line: {'; '.join(problems)} ({entry.text!r})"
+
+
+# --- ACP-STATUS-001: session/status ---
+
+
+@pytest.mark.requirement("ACP-STATUS-001")
+@pytest.mark.capability("capabilities.session.status")
+async def test_status_unknown_session_gets_resource_not_found(agent_launch, agent_initialize_result):
+    """ACP-STATUS-001 (`error.mdx:71`). `session/status` for a `sessionId` the agent never issued gets
+    `-32002` with `data.sessionId` set to that id. The request needs no session, so none is created; a
+    `-32000` reply SKIPs (`skip_if_auth_required`)."""
+    if agent_initialize_result.result is not None:
+        skip_if_version_mismatch(agent_initialize_result.result)
+    async with connected_agent(agent_launch) as agent:
+        reply = await session_status(agent, _UNKNOWN_SESSION_ID, timeout=agent_launch.default_timeout)
+    skip_if_auth_required(reply.entry, "session/status")
+    assert_unknown_session_error(reply.entry, "session/status", _UNKNOWN_SESSION_ID)

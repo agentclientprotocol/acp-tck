@@ -183,6 +183,9 @@ def test_v2_emits_batch_updates_fails_transport_001_only():
             "ACP-REWIND-002",
             "ACP-REWIND-003",
             "ACP-REWIND-004",
+            "ACP-QUOTA-001",  # the fixture advertises no `quota` ...
+            "ACP-QUOTA-003",
+            "ACP-STATUS-001",  # ... and no `session.status`
             "ACP-OPTIONS-001",
             "ACP-OPTIONS-002",
             "ACP-OPTIONS-003",

@@ -102,6 +102,9 @@ _NOT_ADVERTISED_OR_EXERCISED_SKIP_IDS = {
     "ACP-REWIND-002",
     "ACP-REWIND-003",
     "ACP-REWIND-004",
+    "ACP-QUOTA-001",  # the fixture advertises no `quota` ...
+    "ACP-QUOTA-003",
+    "ACP-STATUS-001",  # ... and no `session.status`
     "ACP-OPTIONS-001",  # the fixture advertises no `session.options`
     "ACP-OPTIONS-002",
     "ACP-OPTIONS-003",

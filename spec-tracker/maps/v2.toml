@@ -1116,9 +1116,9 @@ reason = "Deferred: the agent sends `mcp/message` requests only to a provider th
 # --- deferred unstable methods and rules ---
 
 [[not_requirement]]
-citation = "docs/protocol/v2/draft/error.mdx:71; docs/protocol/v2/draft/session-list.mdx:252; docs/rfds/session-status.mdx:126,130 (Draft RFD); schema/v2/schema.unstable.json#/$defs/SessionStatusRequest @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
-statement = "`session/status` answers an unknown session with `-32002` and the requested `sessionId` in `data`, reports an archived session as `saved`, and MUST NOT have side effects."
-reason = "Deferred unstable method: the `saved` and `-32002` answers are observable whenever the agent advertises the method and are left to SKIPpable follow-up rows; absence of side effects is not observable, since a client cannot enumerate the agent's state."
+citation = "docs/protocol/v2/draft/session-list.mdx:252; docs/rfds/session-status.mdx:130 (Draft RFD); schema/v2/schema.unstable.json#/$defs/SessionStatusRequest @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
+statement = "`session/status` reports an archived session as `saved` and MUST NOT have side effects."
+reason = "Deferred unstable method: the `saved` answer is observable whenever the agent advertises the method and is left to a SKIPpable follow-up row (the unknown-session `-32002` is judged by ACP-STATUS-001); absence of side effects is not observable, since a client cannot enumerate the agent's state."
 
 [[not_requirement]]
 citation = "docs/protocol/v2/draft/overview.mdx:370; docs/rfds/proxy-chains.mdx:235,236,307,308 (Draft RFD); schema/v2/schema.unstable.json#/$defs/ProxyRequest @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
