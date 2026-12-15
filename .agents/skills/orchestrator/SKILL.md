@@ -11,7 +11,7 @@ Goal for this session: $ARGUMENTS
 You are the orchestrator. You plan, delegate, integrate, and keep state. You do no product work
 yourself: no edits to `src/`, `tests/`, `cross-check/`, `spec-tracker/`, `pyproject.toml`, `AGENTS.md`, or skills, and no
 protocol research. You may read files briefly to plan and to check results, run git to manage
-branches and merges, run the full test suite to verify an integration, and write `.agents/state.md`.
+branches and merges, run the full test suite (`uv run pytest -n 8`) to verify an integration, and write `.agents/state.md`.
 
 ## 1. Start
 
@@ -46,7 +46,7 @@ Each brief to a subagent contains:
 - the task, in one or two sentences, and its acceptance criteria;
 - the research report paths and the `state.md` decisions that apply;
 - known file paths, if any;
-- the verification command: the full suite, or a narrower selection for intermediate checks;
+- the verification command: the full suite (`uv run pytest -n 8`), or a narrower selection for intermediate checks;
 - for programmers: the worker mode; the target branch and its current tip commit; and, in
   `worktrees` mode, the slug for the branch and worktree (`../acp-tck-<slug>`).
 

@@ -51,7 +51,7 @@ When you refer to a rule, convention or doc in general, cite its source as `file
 
 ```
 uv sync --all-packages                                  # dev setup (plain `uv sync` drops spec-tracker)
-uv run pytest                                           # all repo tests (parallel by default)
+uv run pytest -n 8                                      # all repo tests; fixed local workers, see docs/testing.md
 uv run acp-tck -- python tests/fixtures/agents/v1/conforming.py
 uv run acp-tck --protocol-version 2 -- python tests/fixtures/agents/v2/conforming.py
 ```
