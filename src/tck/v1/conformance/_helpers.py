@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -693,6 +694,233 @@ async def answer_post_turn_requests(agent: AgentProcess, entry: TranscriptEntry,
                     "error": {"code": METHOD_NOT_FOUND, "message": "Method not found"},
                 }
             )
+
+
+async def read_answering(
+    agent: AgentProcess,
+    seconds: float,
+    *,
+    since: int,
+    until: Callable[[TranscriptEntry], bool] | None = None,
+) -> TranscriptEntry | None:
+    """Read lines for up to `seconds`, answering each agent -> client request as `run_prompt`
+    would (`answer_post_turn_requests`, `since` as there). Returns the first line `until` accepts,
+    or `None` when the time ran out or the agent exited. Without `until` it is a drain that keeps
+    the mock client answering."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + seconds
+    while (remaining := deadline - loop.time()) > 0:
+        try:
+            entry = await agent.read_line(timeout=remaining)
+        except (AgentTimeout, AgentExited):
+            return None
+        await answer_post_turn_requests(agent, entry, since=since)
+        if until is not None and until(entry):
+            return entry
+    return None
+
+
+# --- session metadata and status: titles, `session/status`, `quota/status`, `auth/status_update` ---
+
+
+@dataclass(frozen=True)
+class Reply:
+    """The response to one request, with the parts a judgement reads."""
+
+    entry: TranscriptEntry
+
+    @property
+    def result(self) -> dict[str, Any] | None:
+        """The `result` object of a success reply, else `None`."""
+        message = self.entry.parsed
+        result = message.get("result") if isinstance(message, dict) else None
+        return result if isinstance(result, dict) else None
+
+    @property
+    def error(self) -> dict[str, Any] | None:
+        """The `error` object of an error reply, else `None`."""
+        message = self.entry.parsed
+        error = message.get("error") if isinstance(message, dict) else None
+        return error if isinstance(error, dict) else None
+
+    @property
+    def error_code(self) -> Any:
+        error = self.error
+        return error.get("code") if error is not None else None
+
+    @property
+    def error_data(self) -> Any:
+        error = self.error
+        return error.get("data") if error is not None else None
+
+
+async def request_reply(
+    agent: AgentProcess, method: str, params: dict[str, Any], *, timeout: float
+) -> Reply:
+    """Send one request and wait for its response (`AgentTimeout`/`AgentExited` propagate)."""
+    request_id = await agent.send_request(method, params)
+    return Reply(await agent.wait_for_response(request_id, timeout=timeout))
+
+
+async def session_status(agent: AgentProcess, session_id: str, *, timeout: float) -> Reply:
+    """`session/status` for `session_id`. Send it only when
+    `agentCapabilities.sessionCapabilities.status` is advertised
+    (`schema/v1/schema.unstable.json#/$defs/SessionStatusRequest`)."""
+    return await request_reply(agent, "session/status", {"sessionId": session_id}, timeout=timeout)
+
+
+async def quota_status(agent: AgentProcess, *, timeout: float) -> Reply:
+    """`quota/status` (no params). Send it only when `agentCapabilities.quota` is advertised
+    (`schema/v1/schema.unstable.json#/$defs/QuotaStatusRequest`)."""
+    return await request_reply(agent, "quota/status", {}, timeout=timeout)
+
+
+def session_info_updates(
+    transcript: list[TranscriptEntry], session_id: str, *, start: int = 0
+) -> list[tuple[int, dict[str, Any]]]:
+    """`(transcript_index, update)` for every `session_info_update` the agent sent for
+    `session_id` at or after transcript index `start`, in wire order."""
+    found: list[tuple[int, dict[str, Any]]] = []
+    for index in range(start, len(transcript)):
+        entry = transcript[index]
+        if entry.direction is Direction.RECEIVED and session_update_kind(entry, session_id) == "session_info_update":
+            found.append((index, entry.parsed["params"]["update"]))
+    return found
+
+
+@dataclass(frozen=True)
+class TitleSet:
+    """The outcome of one `set_title` call."""
+
+    reply: Reply
+    response_index: int
+    """The transcript index of the `session/set_title` response."""
+    updates: list[tuple[int, dict[str, Any]]]
+    """The `session_info_update`s for the session read from the request on (`session_info_updates`)."""
+
+    @property
+    def stored(self) -> str | None:
+        """The title the response reports, `None` unless it is a success with a string `title`."""
+        result = self.reply.result
+        title = result.get("title") if result is not None else None
+        return title if isinstance(title, str) else None
+
+    @property
+    def after_response(self) -> list[tuple[int, dict[str, Any]]]:
+        """The updates that arrived after the response."""
+        return [(index, update) for index, update in self.updates if index > self.response_index]
+
+
+def _index_of(transcript: list[TranscriptEntry], entry: TranscriptEntry) -> int:
+    return next(index for index, candidate in enumerate(transcript) if candidate is entry)
+
+
+async def set_title(
+    agent: AgentProcess, session_id: str, title: str, *, timeout: float, quiet: float | None = None
+) -> TitleSet:
+    """`session/set_title`, then, when `quiet` is given, a drain of that many seconds (the mock
+    client keeps answering requests), so `TitleSet.updates` covers what trails the response. Send
+    it only when `agentCapabilities.sessionCapabilities.title` is advertised. Only
+    `session_info_update`s for `session_id` are collected: every other line is left in the
+    transcript for the caller."""
+    start = len(agent.transcript)
+    reply = await request_reply(agent, "session/set_title", {"sessionId": session_id, "title": title}, timeout=timeout)
+    if quiet is not None:
+        await read_answering(agent, quiet, since=len(agent.transcript))
+    return TitleSet(
+        reply,
+        _index_of(agent.transcript, reply.entry),
+        session_info_updates(agent.transcript, session_id, start=start),
+    )
+
+
+@dataclass(frozen=True)
+class AuthStatusUpdate:
+    """One `auth/status_update` notification the agent sent."""
+
+    index: int
+    """Its transcript index."""
+    params: dict[str, Any]
+
+    @property
+    def snapshot(self) -> tuple[Any, str]:
+        """What the notification reports, for comparing two: `state` and the `accounts` (omitted,
+        `null` and empty are equivalent), without `_meta`."""
+        return self.params.get("state"), json.dumps(self.params.get("accounts") or [], sort_keys=True)
+
+
+def auth_status_updates(transcript: list[TranscriptEntry], *, start: int = 0) -> list[AuthStatusUpdate]:
+    """Every `auth/status_update` notification the agent sent at or after transcript index
+    `start`, in wire order."""
+    found: list[AuthStatusUpdate] = []
+    for index in range(start, len(transcript)):
+        entry = transcript[index]
+        message = entry.parsed
+        if (
+            entry.direction is Direction.RECEIVED
+            and isinstance(message, dict)
+            and message.get("method") == "auth/status_update"
+            and "id" not in message
+        ):
+            params = message.get("params")
+            found.append(AuthStatusUpdate(index, params if isinstance(params, dict) else {}))
+    return found
+
+
+@dataclass(frozen=True)
+class MidTurnRequest:
+    """The outcome of `request_during_turn`."""
+
+    turn: PromptTurn
+    request_index: int | None
+    """The transcript index the request was sent at, `None` when the turn ended before it fired."""
+    reply: Reply | None
+    """The request's response, `None` when it never fired or was not answered in time."""
+    landed_mid_turn: bool
+    """Whether the response arrived before the prompt's own."""
+
+
+async def request_during_turn(
+    agent: AgentProcess,
+    session_id: str,
+    blocks: list[dict[str, Any]],
+    method: str,
+    params: dict[str, Any],
+    *,
+    timeout: float,
+    quiet: float | None = None,
+    permission: PermissionPolicy = "allow",
+) -> MidTurnRequest:
+    """Send `method` while a `session/prompt` turn is in flight: `run_prompt` fires the request at
+    its trigger point (the turn's first update, or `cancel_wait`), and the prompt response is
+    awaited. A request still unanswered then is awaited too, and `quiet` seconds are drained
+    after (the mock client keeps answering requests), so the transcript covers what trails the
+    turn. A turn that ends before the trigger leaves the request unsent: `request_index` is
+    `None`, which is how a caller tells the turn was too short to test."""
+
+    async def send() -> Any:
+        return await agent.send_request(method, params)
+
+    turn = await run_prompt(agent, session_id, blocks, on_action=send, permission=permission, timeout=timeout)
+    request_index = turn.action_sent_at_index
+    reply_entry = turn.action_response
+    if request_index is not None and reply_entry is None:
+        sent = agent.transcript[request_index].parsed
+        try:
+            reply_entry = await agent.wait_for_response(sent["id"], timeout=timeout)
+        except (AgentTimeout, AgentExited):
+            pass
+    if quiet is not None:
+        await read_answering(agent, quiet, since=len(agent.transcript))
+    landed_mid_turn = reply_entry is not None and _index_of(agent.transcript, reply_entry) < _index_of(
+        agent.transcript, turn.response_entry
+    )
+    return MidTurnRequest(
+        turn,
+        request_index,
+        Reply(reply_entry) if reply_entry is not None else None,
+        landed_mid_turn,
+    )
 
 
 # --- subagents (`clientCapabilities.subagents`) ---

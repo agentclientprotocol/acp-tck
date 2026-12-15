@@ -12,7 +12,7 @@ import json
 import os
 import subprocess
 import sys
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import Any, Callable
 
 PROTOCOL_VERSION = 1
@@ -31,6 +31,8 @@ _SESSION_CAPABILITY_KEYS = {
     "session/archive": "archive",
     "session/unarchive": "archive",
     "session/options": "options",
+    "session/set_title": "title",
+    "session/status": "status",
 }
 
 # `schema/v1/schema.unstable.json#/$defs/SessionArchiveFilter`: the values every agent
@@ -91,6 +93,21 @@ class ConformingAgent:
     can still be listed, unarchived and deleted) with an `archived` flag; `session/list` honors
     the `archived` filter and reports the flag only when `archive` is advertised.
 
+    A closed session stays known and listed (`_closed_sessions`, not `_sessions`, which holds the
+    active ones): `session/set_title`, `session/status` (`saved`), `session/options` and
+    `session/list` still find it, `session/load`/`session/resume` reopen it, `session/delete`
+    removes it, and every request that needs an active session still gets `-32002`.
+
+    `session/set_title` (when `title` is advertised) answers an unknown id with `-32002` +
+    `data.sessionId` and a title that is empty after trimming with `-32602`; otherwise it stores
+    the trimmed title, echoes it and reports it in `session/list`. The agent never generates a
+    title. `session/status` (when `status` is advertised) reports `open` for an active session,
+    `saved` for a closed one and `-32002` + `data.sessionId` for an unknown one; `quota/status`
+    (when `quota` is advertised) answers `{pools: []}`. With `auth.status` advertised,
+    `authenticate` and `logout` are followed by an `auth/status_update` when the snapshot
+    changed since the last one sent. `session/list` reports the session's absolute
+    `additionalDirectories` when that capability is advertised.
+
     Three further `error.mdx` behaviors are on by default, each switchable off by a defect
     fixture's class attribute: `_require_initialize` (any request but `initialize` before
     initialization gets `-32600`; the harness-only `_tck/*` probes are exempt),
@@ -145,6 +162,8 @@ class ConformingAgent:
         self._capabilities = capabilities if capabilities is not None else {}
         self._agent_name = agent_name
         self._sessions: dict[str, dict[str, Any]] = {}
+        self._closed_sessions: dict[str, dict[str, Any]] = {}
+        self._last_auth_snapshot: dict[str, Any] | None = None
         self._modes = modes
         self._config_options = config_options
         self._auth_methods = auth_methods
@@ -190,6 +209,8 @@ class ConformingAgent:
             return self._capabilities.get("loadSession") is True
         if method == "auth/status":
             return (self._capabilities.get("auth") or {}).get("status") is not None
+        if method == "quota/status":
+            return self._capabilities.get("quota") is not None
         key = _SESSION_CAPABILITY_KEYS.get(method)
         if key is None:
             return True
@@ -276,6 +297,12 @@ class ConformingAgent:
             self._handle_logout(msg_id, params)
         elif method == "auth/status":
             self._handle_auth_status(msg_id, params)
+        elif method == "session/set_title":
+            self._handle_set_title(msg_id, params)
+        elif method == "session/status":
+            self._handle_session_status(msg_id, params)
+        elif method == "quota/status":
+            self._reply(msg_id, {"pools": []})
         elif method == "_tck/env":
             self._reply(msg_id, {"value": os.environ.get(params.get("name", ""))})
         elif method == "_tck/big":
@@ -346,7 +373,11 @@ class ConformingAgent:
         self._launch_mcp_servers(params.get("mcpServers") or [])
         self._session_count += 1
         session_id = f"sess-{self._session_count:04d}"
-        self._sessions[session_id] = {"cwd": params.get("cwd"), "history": []}
+        self._sessions[session_id] = {
+            "cwd": params.get("cwd"),
+            "history": [],
+            "additionalDirectories": self._absolute_directories(params.get("additionalDirectories")),
+        }
         self._persist(session_id)
         self._apply_initial_config(params)
         result: dict[str, Any] = {"sessionId": session_id}
@@ -367,7 +398,7 @@ class ConformingAgent:
         session_id = params.get("sessionId")
         if session_id is not None:
             self._restore(session_id, params.get("cwd"))
-            if session_id not in self._sessions:
+            if session_id not in self._sessions and session_id not in self._closed_sessions:
                 self._unknown_session(msg_id, session_id)
                 return
         result: dict[str, Any] = {}
@@ -465,7 +496,12 @@ class ConformingAgent:
     def _restore(self, session_id: Any, cwd: Any) -> None:
         """Bring a session persisted by an earlier process into `_sessions`, if there is one."""
         path = self._store_path(cwd)
-        if not self._persist_sessions or path is None or session_id in self._sessions:
+        if (
+            not self._persist_sessions
+            or path is None
+            or session_id in self._sessions
+            or session_id in self._closed_sessions
+        ):
             return
         stored = self._read_store(path).get(session_id)
         if isinstance(stored, dict):
@@ -584,20 +620,32 @@ class ConformingAgent:
             return
         self._authenticated = True
         self._reply(msg_id, {})
+        self._send_auth_status_update()
 
     def _handle_logout(self, msg_id: Any, params: dict[str, Any]) -> None:
         self._authenticated = False
         self._reply(msg_id, {})
+        self._send_auth_status_update()
+
+    def _auth_status_snapshot(self) -> dict[str, Any]:
+        if self._authenticated:
+            return {"state": "authenticated", "accounts": [{"label": "TCK", "active": True}]}
+        return {"state": "unauthenticated" if self._require_auth else "not_required"}
+
+    def _send_auth_status_update(self) -> None:
+        """`auth/status_update` with the current snapshot when `auth.status` is advertised and it
+        differs from the last one sent on this connection (`AuthStatusUpdateNotification`)."""
+        if not self._method_advertised("auth/status"):
+            return
+        snapshot = self._auth_status_snapshot()
+        if snapshot != self._last_auth_snapshot:
+            self._last_auth_snapshot = snapshot
+            self._notify("auth/status_update", snapshot)
 
     def _handle_auth_status(self, msg_id: Any, params: dict[str, Any]) -> None:
         # A pure query, answered whether or not the connection is authenticated
         # (`schema/v1/schema.unstable.json#/$defs/AuthStatusRequest`).
-        if self._authenticated:
-            self._reply(
-                msg_id, {"state": "authenticated", "accounts": [{"label": "TCK", "active": True}]}
-            )
-        else:
-            self._reply(msg_id, {"state": "unauthenticated" if self._require_auth else "not_required"})
+        self._reply(msg_id, self._auth_status_snapshot())
 
     def _handle_prompt(self, msg_id: Any, params: dict[str, Any]) -> None:
         session_id = params.get("sessionId")
@@ -661,6 +709,7 @@ class ConformingAgent:
             return
         session_id = params.get("sessionId")
         self._restore(session_id, params.get("cwd"))
+        self._reopen(session_id, params)
         session = self._sessions.get(session_id)
         if session is None:
             self._unknown_session(msg_id, session_id)
@@ -674,6 +723,7 @@ class ConformingAgent:
             return
         session_id = params.get("sessionId")
         self._restore(session_id, params.get("cwd"))
+        self._reopen(session_id, params)
         if session_id not in self._sessions:
             self._unknown_session(msg_id, session_id)
             return
@@ -693,13 +743,17 @@ class ConformingAgent:
             return
         cwd_filter = params.get("cwd")
         sessions = []
-        for session_id, session in self._sessions.items():
+        for session_id, session in [*self._sessions.items(), *self._closed_sessions.items()]:
             if cwd_filter is not None and session.get("cwd") != cwd_filter:
                 continue
             archived = session.get("archived", False)
             if archive_advertised and not self._archive_filter_matches(archive_filter, archived):
                 continue
             info: dict[str, Any] = {"sessionId": session_id, "cwd": session.get("cwd")}
+            if session.get("additionalDirectories") and self._additional_directories_advertised():
+                info["additionalDirectories"] = list(session["additionalDirectories"])
+            if "title" in session:
+                info["title"] = session["title"]
             if archive_advertised:
                 info["archived"] = archived
             sessions.append(info)
@@ -726,7 +780,7 @@ class ConformingAgent:
         # SHOULD succeed silently even for an unknown sessionId -- `dict.pop` with a default
         # already gives us that for free.
         session_id = params.get("sessionId")
-        session = self._sessions.pop(session_id, None)
+        session = self._sessions.pop(session_id, None) or self._closed_sessions.pop(session_id, None)
         path = self._store_path(session["cwd"]) if session is not None else None
         if self._persist_sessions and path is not None:
             stored = self._read_store(path)
@@ -737,8 +791,52 @@ class ConformingAgent:
     def _handle_close(self, msg_id: Any, params: dict[str, Any]) -> None:
         session_id = params.get("sessionId")
         self._cancel_pending_prompt(session_id)
-        self._sessions.pop(session_id, None)
+        session = self._sessions.pop(session_id, None)
+        if session is not None:
+            self._closed_sessions[session_id] = session
         self._reply(msg_id, {})
+
+    def _reopen(self, session_id: Any, params: dict[str, Any]) -> None:
+        """Make a closed session active again for `session/load`/`session/resume`, which may
+        carry its `additionalDirectories` anew."""
+        session = self._closed_sessions.pop(session_id, None)
+        if session is not None:
+            self._sessions[session_id] = session
+        session = self._sessions.get(session_id)
+        if session is not None and "additionalDirectories" in params:
+            session["additionalDirectories"] = self._absolute_directories(params["additionalDirectories"])
+
+    def _additional_directories_advertised(self) -> bool:
+        return (self._capabilities.get("sessionCapabilities") or {}).get("additionalDirectories") is not None
+
+    @staticmethod
+    def _absolute_directories(value: Any) -> list[str]:
+        """The absolute-path entries of a request's `additionalDirectories`."""
+        if not isinstance(value, list):
+            return []
+        return [entry for entry in value if isinstance(entry, str) and PurePath(entry).is_absolute()]
+
+    def _handle_set_title(self, msg_id: Any, params: dict[str, Any]) -> None:
+        session_id = params.get("sessionId")
+        session = self._sessions.get(session_id) or self._closed_sessions.get(session_id)
+        if session is None:
+            self._unknown_session(msg_id, session_id)
+            return
+        title = params.get("title")
+        if not isinstance(title, str) or not title.strip():
+            self._error(msg_id, -32602, "Invalid params: title must be a non-empty string")
+            return
+        session["title"] = title.strip()
+        self._reply(msg_id, {"title": session["title"]})
+
+    def _handle_session_status(self, msg_id: Any, params: dict[str, Any]) -> None:
+        session_id = params.get("sessionId")
+        if session_id in self._sessions:
+            self._reply(msg_id, {"status": "open"})
+        elif session_id in self._closed_sessions:
+            self._reply(msg_id, {"status": "saved"})
+        else:
+            self._unknown_session(msg_id, session_id)
 
     def _cancel_pending_prompt(self, session_id: Any) -> None:
         if self._pending_prompt is not None and self._pending_prompt["session_id"] == session_id:

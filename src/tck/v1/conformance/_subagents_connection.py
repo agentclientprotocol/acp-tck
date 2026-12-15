@@ -7,6 +7,10 @@ built-in text), a quiet drain, `session/load` of that session when `loadSession`
 (replay is part of what the agent sends) and a second quiet period (child traffic may trail the turn). It is made once per run and every row
 judges the same traffic, so an agent whose turns vary is judged on one turn by every row.
 
+The mock client keeps answering the agent's requests (permission and the rest, as `run_prompt`
+does) through the drains and the `session/load` wait, so an agent that waits for the answer does
+not stall the traffic the rows judge.
+
 The transcript the rows judge is snapshotted before a last, probe phase (`ChildProbes`): when the
 turn announced a child, a `session/list` (paginated, bounded) and the Client-initiated requests the
 docs say an Agent rejects for a child (`session/load`, `session/close`, `session/delete`, each only
@@ -29,6 +33,7 @@ from ._helpers import (
     connected_agent,
     new_session,
     quiet_period,
+    read_answering,
     run_prompt,
     skip_if_version_mismatch,
 )
@@ -97,13 +102,6 @@ class SubagentsConnection:
     """The probe phase's findings, made after `transcript` was read."""
 
 
-async def _drain(agent, seconds: float) -> None:
-    try:
-        await agent.wait_for_message(lambda _entry: False, timeout=seconds)
-    except (AgentTimeout, AgentExited):
-        pass
-
-
 async def subagents_connection(
     request: pytest.FixtureRequest, agent_launch, agent_initialize_result, tmp_path
 ) -> SubagentsConnection:
@@ -147,20 +145,21 @@ async def _run(
     session_id = await new_session(agent, tmp_path, timeout=timeout)
     await run_prompt(agent, session_id, [{"type": "text", "text": prompt_text}], timeout=timeout)
     replay = None
+    since = len(agent.transcript)  # this connection sends no `session/cancel`
     if init_result is not None and capability_is_supported(
         init_result, "agentCapabilities.loadSession", boolean=True
     ):
-        await _drain(agent, quiet_period(timeout))
+        await read_answering(agent, quiet_period(timeout), since=since)
         load_id = await agent.send_request(
             "session/load", {"sessionId": session_id, "cwd": str(tmp_path), "mcpServers": []}
         )
         start = len(agent.transcript) - 1
-        try:
-            await agent.wait_for_response(load_id, timeout=timeout)
-        except (AgentTimeout, AgentExited):
-            pass  # ACP-LOAD-001's finding; judge the traffic seen
+        # ACP-LOAD-001's finding when it never answers; judge the traffic seen
+        await read_answering(
+            agent, timeout, since=since, until=lambda entry: entry.matches_id(load_id)
+        )
         replay = (start, len(agent.transcript))
-    await _drain(agent, quiet_period(timeout))
+    await read_answering(agent, quiet_period(timeout), since=since)
     transcript = list(agent.transcript)
     probes = await _probe_children(agent, init_result, tmp_path, timeout, transcript, session_id)
     cache.update(

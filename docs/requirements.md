@@ -57,6 +57,10 @@ docs and record the discrepancy (in the row text, or in the research report). Fo
 `MANDATORY` because `docs/protocol/v1/draft/prompt-turn.mdx:19-21 @ 3961af94` states it, even though the subagents
 RFD does too.
 
+**Keywords.** RFC 2119 keywords count only in all caps (RFC 8174), schema descriptions included: a lowercase
+"must" or "should" states no requirement. A statement without a keyword is tiered case by case, with the reason in
+the row text.
+
 **Tier cap for RFD-only rules.** A rule stated *only* in an RFD (any stage) is never `MANDATORY`:
 
 - a MUST is `CAPABILITY`, behind a real gate or an [`inferred:` gate](#inferredfeature-gates);
@@ -69,7 +73,7 @@ Some features have no `initialize` marker; an agent opts in by behaviour (it ret
 session, it lists commands). A `CAPABILITY` row for such a feature uses a documentation-only `capability` string,
 `inferred:<feature>` (`inferred:modes`, `inferred:configOptions`, `inferred:authMethods`,
 `inferred:availableCommands`, `inferred:skills`, `inferred:promptSuggestions`, `inferred:subagents`,
-`inferred:subagentCancel`, `inferred:toolCallCancel`, `inferred:terminalCancel`).
+`inferred:subagentCancel`, `inferred:toolCallCancel`, `inferred:terminalCancel`, `inferred:cursorRewind`).
 
 - The plugin never parses it: `@pytest.mark.capability(...)` and `_tck_capability_gate` only understand real
   `initialize`-result paths, so an `inferred:` row carries no `capability` marker. Never pass an `inferred:` path to
@@ -79,6 +83,8 @@ session, it lists commands). A `CAPABILITY` row for such a feature uses a docume
   feature. An agent that never opts in SKIPs; one that does is held to the rule.
 - It is also the right gate for a MUST stated only in an RFD about such a feature, such as the subagents RFD's
   rules (`inferred:subagents`), which keeps the row out of `MANDATORY` (see the cap above).
+- `inferred:cursorRewind` is judged only after a cursor advertising `capabilities.rewind` is announced. No agent
+  `initialize` marker exists for it: `session.rewind` is the client's capability.
 
 ## Statuses
 
