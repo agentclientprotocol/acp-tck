@@ -1111,11 +1111,6 @@ statement = "`session/status` answers an unknown session with `-32002` and the r
 reason = "Deferred unstable method: the `saved` and `-32002` answers are observable whenever the agent advertises the method and are left to SKIPpable follow-up rows; absence of side effects is not observable, since a client cannot enumerate the agent's state."
 
 [[not_requirement]]
-citation = "docs/protocol/v2/draft/error.mdx:50,60; docs/rfds/session-set-title.mdx:177,178 (Completed RFD); schema/v2/schema.unstable.json#/$defs/SetSessionTitleRequest @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
-statement = "After a successful `session/set_title` the agent SHOULD NOT replace the title with one it generates automatically, and SHOULD discard a title it was generating; a session that does not exist gets `-32002` and a title the agent rejects gets `-32602`."
-reason = "Deferred unstable method: the `-32002` and `-32602` answers are observable whenever the agent advertises the method and are left to SKIPpable follow-up rows; when an agent generates titles is internal, so a clean window proves nothing."
-
-[[not_requirement]]
 citation = "docs/protocol/v2/draft/overview.mdx:370; docs/rfds/proxy-chains.mdx:235,236,307,308 (Draft RFD); schema/v2/schema.unstable.json#/$defs/ProxyRequest @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
 statement = "Agents receive `initialize` and are terminal; only a conductor sends `proxy/initialize`, and `proxy/successor` is exchanged only between a conductor and its proxies."
 reason = "Out of scope: `proxy/initialize` and `proxy/successor` are intermediary-only methods of a Draft RFD that the TCK does not exercise; an agent that sends one is still caught by ACP-CLIENTCAP-202 as an undefined client method."

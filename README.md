@@ -358,7 +358,8 @@ validated against the draft shapes when used. The schema is pinned to the spec c
 - stdio transport and the JSON-RPC envelope (request ids, `id: null` requests rejected with `-32600`, no batching: JSON
   arrays are rejected)
 - Session management: `session/resume` (including replay ordering and `replay_complete`), session cursors,
-  `session/list`, `session/set_title`, `session/close`/`delete`, `session/fork`, `session/archive`/`unarchive`,
+  `session/list`, `session/set_title` (unknown-session and empty-title errors, stored and listed titles, a rename during a
+  turn, a repeated rename), `session/close`/`delete`, `session/fork`, `session/archive`/`unarchive`,
   `session/set_config_option`/`configOptions`, `session/options` and initial `configOptions` values, slash commands
 - Authentication: `authMethods`, `auth/login` (also sent again after a successful one) and `auth/logout`, `auth/status`
   and `auth/status_update` (sent after a login that changes the status, never repeated, `not_required` and
