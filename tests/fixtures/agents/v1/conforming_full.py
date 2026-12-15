@@ -23,7 +23,9 @@ ACP-SUGGEST-001..004 PASS non-vacuously (`_suggests.py`); the replay on `session
 For a client that advertised `clientCapabilities.session.cursors` it reports each agent message
 with a `messageId` and announces a fork-capable cursor after it (replayed on `session/load` with
 the same id), and `session/fork` accepts those cursors and rejects any other with `-32602`, so
-ACP-CURSOR-001..004 PASS non-vacuously (`_cursors.py`).
+ACP-CURSOR-001..004 PASS non-vacuously (`_cursors.py`). A client that also advertised
+`session.rewind` gets rewind cursors and `session/rewind`; `session/prompt` keeps each prompt in the
+history, so `session/load` replays it, and `session/fork` without a cursor forks the whole session.
 It advertises `sessionCapabilities.title` and `.status` and `quota`, which `_base.py` answers
 (`session/set_title`, `session/status`, `quota/status`; it never generates a title), and closed
 sessions stay listed there.

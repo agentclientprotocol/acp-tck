@@ -93,6 +93,9 @@ class ConformingAgent:
     can still be listed, unarchived and deleted) with an `archived` flag; `session/list` honors
     the `archived` filter and reports the flag only when `archive` is advertised.
 
+    Each prompt's blocks are kept in the session's history as `user_message_chunk`s (never sent
+    live), followed by the agent's reply, so `session/load` replays the whole conversation.
+
     A closed session stays known and listed (`_closed_sessions`, not `_sessions`, which holds the
     active ones): `session/set_title`, `session/status` (`saved`), `session/options` and
     `session/list` still find it, `session/load`/`session/resume` reopen it, `session/delete`
@@ -671,6 +674,7 @@ class ConformingAgent:
             ),
             "",
         )
+        self._record_prompt(session_id, prompt)
         self._send_update(session_id, first_text)
         if first_text == "__hang__":
             # Deliberately do not respond until `session/cancel` arrives for this session --
@@ -680,6 +684,16 @@ class ConformingAgent:
             self._pending_prompt = {"id": msg_id, "session_id": session_id}
             return
         self._reply(msg_id, {"stopReason": "end_turn"})
+
+    def _record_prompt(self, session_id: str, prompt: list[dict[str, Any]]) -> None:
+        """Keep each block of the prompt in the session's history as a `user_message_chunk`, so a
+        `session/load` replays it. It is not sent live: an agent need not report the user's prompt
+        (`docs/protocol/v1/draft/prompt-turn.mdx:659`)."""
+        session = self._sessions[session_id]
+        for block in prompt:
+            session["history"].append(
+                {"sessionId": session_id, "update": {"sessionUpdate": "user_message_chunk", "content": block}}
+            )
 
     def _send_update(self, session_id: str, text: str) -> None:
         update_params = {

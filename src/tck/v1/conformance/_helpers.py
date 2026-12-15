@@ -834,6 +834,173 @@ async def set_title(
     )
 
 
+# --- cursors, fork and rewind (`session.cursors`, `session.rewind`, `session/fork`, `session/rewind`) ---
+
+REWIND_CLIENT_CAPABILITIES: dict[str, Any] = {"session": {"cursors": {}, "rewind": {}}}
+"""The one client capability set that lets an agent announce rewind cursors and send
+`session_rewound`: `session.rewind`, together with the `session.cursors` a rewind client also
+advertises (`docs/protocol/v1/draft/initialization.mdx:326-327`)."""
+
+
+def rewind_connection(
+    launch: AgentLaunch, *, authenticate: bool = True
+) -> contextlib.AbstractAsyncContextManager[AgentProcess]:
+    """`connected_agent` with `REWIND_CLIENT_CAPABILITIES`: the connection the rewind rows share."""
+    return connected_agent(
+        launch,
+        authenticate=authenticate,
+        client_capabilities=json.loads(json.dumps(REWIND_CLIENT_CAPABILITIES)),
+    )
+
+
+OMITTED: Any = object()
+"""`fork_session`'s default for `cursor_id`: leave `cursorId` out of the request. `None` sends
+an explicit `null`."""
+
+
+async def fork_session(
+    agent: AgentProcess,
+    session_id: str,
+    cwd: Path,
+    *,
+    timeout: float,
+    cursor_id: Any = OMITTED,
+    **extra: Any,
+) -> Reply:
+    """`session/fork` of `session_id` with the source's `cwd` and no MCP servers. `cursor_id` is
+    omitted from the request by default, sent as `null` when `None`, and sent as given otherwise;
+    `extra` adds request fields. Send it only when `agentCapabilities.sessionCapabilities.fork` is
+    advertised (`docs/protocol/v1/draft/session-fork.mdx:57`)."""
+    params: dict[str, Any] = {"sessionId": session_id, "cwd": str(cwd), "mcpServers": [], **extra}
+    if cursor_id is not OMITTED:
+        params["cursorId"] = cursor_id
+    return await request_reply(agent, "session/fork", params, timeout=timeout)
+
+
+@dataclass(frozen=True)
+class AnnouncedCursor:
+    """One cursor an agent announced, as its `cursor_update`s left it."""
+
+    index: int
+    """The transcript index of the cursor's first `cursor_update`."""
+    cursor_id: str
+    anchor: dict[str, Any] | None
+    capabilities: dict[str, Any]
+    """The `capabilities` after every `cursor_update` read: omitted leaves them, `null` clears
+    them, an object replaces them (`docs/protocol/v1/draft/prompt-turn.mdx:618`)."""
+
+    @property
+    def can_fork(self) -> bool:
+        return self.capabilities.get("fork") is not None
+
+    @property
+    def can_rewind(self) -> bool:
+        return self.capabilities.get("rewind") is not None
+
+
+def announced_cursors(
+    transcript: list[TranscriptEntry], session_id: str, *, end: int | None = None
+) -> list[AnnouncedCursor]:
+    """The cursors the agent announced on `session_id` in `transcript[:end]`, by first
+    announcement. `end` (a transcript index, such as a request's) gives the capabilities the
+    cursors had at that point. A `cursor_update` without a string `cursorId` is skipped."""
+    cursors: dict[str, AnnouncedCursor] = {}
+    for index, entry in enumerate(transcript[:end]):
+        if entry.direction is not Direction.RECEIVED or session_update_kind(entry, session_id) != "cursor_update":
+            continue
+        update = entry.parsed["params"]["update"]
+        cursor_id = update.get("cursorId")
+        if not isinstance(cursor_id, str):
+            continue
+        known = cursors.get(cursor_id)
+        anchor = update.get("anchor") if isinstance(update.get("anchor"), dict) else None
+        capabilities = known.capabilities if known is not None else {}
+        if "capabilities" in update:
+            capabilities = update["capabilities"] if isinstance(update["capabilities"], dict) else {}
+        cursors[cursor_id] = AnnouncedCursor(
+            known.index if known is not None else index,
+            cursor_id,
+            known.anchor if known is not None and known.anchor is not None else anchor,
+            capabilities,
+        )
+    return list(cursors.values())
+
+
+def rewind_cursors(
+    transcript: list[TranscriptEntry], session_id: str, *, end: int | None = None
+) -> list[AnnouncedCursor]:
+    """The announced cursors of `session_id` that advertise `capabilities.rewind` at transcript
+    index `end` (`announced_cursors`), by first announcement: the only ones `session/rewind` may
+    be sent (`docs/protocol/v1/draft/prompt-turn.mdx:678`)."""
+    return [cursor for cursor in announced_cursors(transcript, session_id, end=end) if cursor.can_rewind]
+
+
+@dataclass(frozen=True)
+class Rewind:
+    """The outcome of one `send_rewind` call."""
+
+    reply: Reply
+    request_index: int
+    response_index: int
+    updates: list[tuple[int, dict[str, Any]]]
+    """Every `session/update` for the session read from the request on, as `(transcript index,
+    update)`, in wire order."""
+
+    @property
+    def rewound(self) -> list[tuple[int, dict[str, Any]]]:
+        """The `session_rewound` updates among `updates`."""
+        return [(index, update) for index, update in self.updates if update.get("sessionUpdate") == "session_rewound"]
+
+    @property
+    def before_response(self) -> list[tuple[int, dict[str, Any]]]:
+        return [(index, update) for index, update in self.updates if index < self.response_index]
+
+    @property
+    def after_response(self) -> list[tuple[int, dict[str, Any]]]:
+        return [(index, update) for index, update in self.updates if index > self.response_index]
+
+
+async def send_rewind(
+    agent: AgentProcess, session_id: str, cursor_id: str, *, timeout: float, quiet: float | None = None
+) -> Rewind:
+    """`session/rewind` at `cursor_id`, collecting the session's updates until the response. When
+    `quiet` is given, a drain of that many seconds follows (the mock client keeps answering
+    requests), so `Rewind.updates` also covers what trails the response. Send it only after an
+    announced cursor advertised `capabilities.rewind` (`rewind_cursors`); a request with any other
+    id probes the `-32602` rule."""
+    request_index = len(agent.transcript)
+    reply = await request_reply(
+        agent, "session/rewind", {"sessionId": session_id, "cursorId": cursor_id}, timeout=timeout
+    )
+    if quiet is not None:
+        await read_answering(agent, quiet, since=len(agent.transcript))
+    updates = [
+        (index, agent.transcript[index].parsed["params"]["update"])
+        for index in range(request_index, len(agent.transcript))
+        if agent.transcript[index].direction is Direction.RECEIVED
+        and session_update_kind(agent.transcript[index], session_id) is not None
+    ]
+    return Rewind(reply, request_index, _index_of(agent.transcript, reply.entry), updates)
+
+
+def replay_user_text(
+    transcript: list[TranscriptEntry], window: tuple[int, int], session_id: str | None = None
+) -> list[str]:
+    """The text of each `user_message_chunk` the agent sent inside `window` (`[start, end)`
+    transcript indices, such as a `session/load` exchange), in wire order, for `session_id` when
+    given. Only `text` content blocks count. The agent is not required to report a prompt as
+    a session update (`docs/protocol/v1/draft/prompt-turn.mdx:659`), so an absent text is not a
+    finding by itself."""
+    texts: list[str] = []
+    for entry in transcript[window[0] : window[1]]:
+        if entry.direction is not Direction.RECEIVED or session_update_kind(entry, session_id) != "user_message_chunk":
+            continue
+        content = entry.parsed["params"]["update"].get("content")
+        if isinstance(content, dict) and content.get("type") == "text" and isinstance(content.get("text"), str):
+            texts.append(content["text"])
+    return texts
+
+
 @dataclass(frozen=True)
 class AuthStatusUpdate:
     """One `auth/status_update` notification the agent sent."""
