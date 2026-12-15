@@ -20,6 +20,7 @@ from tck.v1.conformance._helpers import (
     read_answering,
     request_during_turn,
     request_reply,
+    run_prompt,
     session_info_updates,
     session_status,
     set_title,
@@ -296,7 +297,14 @@ for line in sys.stdin:
                  "params": {"sessionId": "s1", "toolCall": {"toolCallId": "t"},
                             "options": [{"optionId": "ok", "name": "ok", "kind": "allow_once"}]}})
     elif method == "session/set_title":
+        ask = {"jsonrpc": "2.0", "id": 99, "method": "session/request_permission",
+               "params": {"sessionId": "s1", "toolCall": {"toolCallId": "t"},
+                          "options": [{"optionId": "ok", "name": "ok", "kind": "allow_once"}]}}
+        if mode == "ask_before_title_reply":
+            out(ask)
         out({"jsonrpc": "2.0", "id": mid, "result": {"title": m["params"]["title"]}})
+        if mode == "ask_after_title_reply":
+            out(ask)
     elif method == "session/load":
         out({"jsonrpc": "2.0", "id": "perm-2", "method": "session/request_permission",
              "params": {"sessionId": "s1", "toolCall": {"toolCallId": "t"},
@@ -366,6 +374,50 @@ def test_read_answering_stops_at_the_wanted_line_and_answers_requests_on_the_way
 
     found = asyncio.run(go())
     assert found is not None and found.parsed["result"] == {}
+
+
+def _answers_to(agent: AgentProcess, request_id: Any) -> list[dict[str, Any]]:
+    return [
+        e.parsed
+        for e in agent.transcript
+        if e.direction is Direction.SENT
+        and isinstance(e.parsed, dict)
+        and "method" not in e.parsed
+        and e.parsed.get("id") == request_id
+    ]
+
+
+def test_run_prompt_does_not_answer_again_a_request_read_answering_answered(tmp_path):
+    """The request stays in `agent.pending()`; the next turn must neither answer it twice nor count
+    it among its own client requests."""
+
+    async def go():
+        async with AgentProcess(_scripted("ask_after_title_reply")) as agent:
+            await _initialize(agent)
+            session_id = await _new_session(agent, tmp_path)
+            await set_title(agent, session_id, "Title", timeout=_TIMEOUT, quiet=0.3)
+            turn = await run_prompt(agent, session_id, _TEXT, timeout=_TIMEOUT)
+            return _answers_to(agent, 99), turn
+
+    answers, turn = asyncio.run(go())
+    assert answers == [{"jsonrpc": "2.0", "id": 99, "result": {"outcome": {"outcome": "selected", "optionId": "ok"}}}]
+    assert turn.client_requests_seen == []
+
+
+def test_run_prompt_still_answers_a_pending_request_nobody_answered(tmp_path):
+    async def go():
+        async with AgentProcess(_scripted("ask_before_title_reply")) as agent:
+            await _initialize(agent)
+            session_id = await _new_session(agent, tmp_path)
+            await request_reply(  # a passive wait: the request it skips stays unanswered in `pending()`
+                agent, "session/set_title", {"sessionId": session_id, "title": "Title"}, timeout=_TIMEOUT
+            )
+            turn = await run_prompt(agent, session_id, _TEXT, timeout=_TIMEOUT)
+            return _answers_to(agent, 99), turn
+
+    answers, turn = asyncio.run(go())
+    assert len(answers) == 1
+    assert [e.parsed["id"] for e in turn.client_requests_seen] == [99]
 
 
 def test_subagents_connection_answers_agent_requests_during_session_load(tmp_path):

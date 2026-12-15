@@ -427,6 +427,25 @@ def client_cancelled(agent: AgentProcess, session_id: str, since: int) -> bool:
     return False
 
 
+def request_answered(agent: AgentProcess, entry: TranscriptEntry) -> bool:
+    """Whether `entry` is an agent -> client request the TCK already answered (a response with the
+    same `id` sits later in the transcript, e.g. from `read_answering`). Such a line stays in
+    `agent.pending()`, and `run_prompt` must neither answer it again nor count it as the new
+    turn's request."""
+    message = entry.parsed
+    if entry.direction is not Direction.RECEIVED or not isinstance(message, dict):
+        return False
+    if "method" not in message or "id" not in message:
+        return False
+    return any(
+        later.direction is Direction.SENT
+        and isinstance(later.parsed, dict)
+        and "method" not in later.parsed
+        and later.parsed.get("id") == message["id"]
+        for later in agent.transcript[agent.transcript.index(entry) + 1 :]
+    )
+
+
 async def run_prompt(
     agent: AgentProcess,
     session_id: str,
@@ -611,6 +630,8 @@ async def run_prompt(
     # ACP-PROMPT-002 / ACP-CANCEL-002 -- process them exactly like freshly-read lines before
     # ever blocking on the network.
     for pending_entry in agent.pending():
+        if request_answered(agent, pending_entry):
+            continue
         pending_result = await _handle_one(pending_entry)
         if pending_result is not None:
             return pending_result
@@ -706,7 +727,8 @@ async def read_answering(
     """Read lines for up to `seconds`, answering each agent -> client request as `run_prompt`
     would (`answer_post_turn_requests`, `since` as there). Returns the first line `until` accepts,
     or `None` when the time ran out or the agent exited. Without `until` it is a drain that keeps
-    the mock client answering."""
+    the mock client answering. The answered lines stay in `agent.pending()`; the next
+    `run_prompt` skips them (`request_answered`)."""
     loop = asyncio.get_running_loop()
     deadline = loop.time() + seconds
     while (remaining := deadline - loop.time()) > 0:
@@ -986,19 +1008,49 @@ async def send_rewind(
 def replay_user_text(
     transcript: list[TranscriptEntry], window: tuple[int, int], session_id: str | None = None
 ) -> list[str]:
-    """The text of each `user_message_chunk` the agent sent inside `window` (`[start, end)`
-    transcript indices, such as a `session/load` exchange), in wire order, for `session_id` when
-    given. Only `text` content blocks count. The agent is not required to report a prompt as
+    """The text of each user message the agent replayed inside `window` (`[start, end)`
+    transcript indices, such as a `session/load` exchange), in order of first appearance, for
+    `session_id` when given. A message is built from its `user_message_chunk`s, joined in order:
+    chunks with the same `messageId` belong to one message and a changed `messageId` starts a
+    new one (`docs/protocol/v1/draft/prompt-turn.mdx:277`). Chunks without a `messageId` carry no
+    boundary of their own, so a run of them with no other `session/update` between is one
+    message. Only `text` content blocks count. The agent is not required to report a prompt as
     a session update (`docs/protocol/v1/draft/prompt-turn.mdx:659`), so an absent text is not a
     finding by itself."""
-    texts: list[str] = []
+    messages: list[list[Any]] = []
+    by_id: dict[str, list[Any]] = {}
+    anonymous: list[Any] | None = None
     for entry in transcript[window[0] : window[1]]:
-        if entry.direction is not Direction.RECEIVED or session_update_kind(entry, session_id) != "user_message_chunk":
+        if entry.direction is not Direction.RECEIVED:
             continue
-        content = entry.parsed["params"]["update"].get("content")
-        if isinstance(content, dict) and content.get("type") == "text" and isinstance(content.get("text"), str):
-            texts.append(content["text"])
-    return texts
+        kind = session_update_kind(entry, session_id)
+        if kind is None:
+            continue
+        if kind != "user_message_chunk":
+            anonymous = None
+            continue
+        update = entry.parsed["params"]["update"]
+        message_id = update.get("messageId")
+        if isinstance(message_id, str):
+            anonymous = None
+            blocks = by_id.get(message_id)
+            if blocks is None:
+                blocks = by_id[message_id] = []
+                messages.append(blocks)
+        else:
+            if anonymous is None:
+                anonymous = []
+                messages.append(anonymous)
+            blocks = anonymous
+        blocks.append(update.get("content"))
+    return [
+        "".join(
+            block["text"]
+            for block in blocks
+            if isinstance(block, dict) and block.get("type") == "text" and isinstance(block.get("text"), str)
+        )
+        for blocks in messages
+    ]
 
 
 @dataclass(frozen=True)

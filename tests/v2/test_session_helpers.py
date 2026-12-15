@@ -439,3 +439,24 @@ def test_request_during_turn_on_a_fixture_that_ends_at_once_reports_the_request_
     assert (result.request_index is None) == (result.reply is None)
     if result.reply is not None:
         assert result.reply.result == {"title": "T"}
+
+
+def test_item_cancels_name_an_announced_child_without_items_as_a_known_session():
+    """error.mdx:62: a child announced with `subagent_update` is not an unknown session, so an item
+    id the agent does not hold is `-32602`, while a session it never heard of is `-32002`."""
+    launch = _inline("agent = ConformingAgent(cancellable_work=True)\nagent._child_sessions.add('child-1')\nagent.run()\n")
+
+    async def body(agent):
+        return {
+            (method, session): (await request_reply(agent, method, {"sessionId": session, id_field: "nope"}, timeout=_TIMEOUT)).error_code
+            for method, id_field in (("tool_call/cancel", "toolCallId"), ("terminal/cancel", "terminalId"))
+            for session in ("child-1", "never-heard-of")
+        }
+
+    codes = _with_agent(launch, body)
+    assert codes == {
+        ("tool_call/cancel", "child-1"): -32602,
+        ("tool_call/cancel", "never-heard-of"): -32002,
+        ("terminal/cancel", "child-1"): -32602,
+        ("terminal/cancel", "never-heard-of"): -32002,
+    }

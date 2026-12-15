@@ -135,20 +135,66 @@ def test_prompts_are_replayed_as_user_messages_but_never_sent_live(tmp_path):
     assert other == []
 
 
-def test_replay_user_text_counts_only_text_blocks_inside_the_window():
-    def chunk(content: dict[str, Any]) -> TranscriptEntry:
-        update = {"sessionUpdate": "user_message_chunk", "content": content}
-        return _received({"method": "session/update", "params": {"sessionId": "s", "update": update}})
+def _chunk(content: dict[str, Any], message_id: str | None = None, kind: str = "user_message_chunk") -> TranscriptEntry:
+    update = {"sessionUpdate": kind, "content": content}
+    if message_id is not None:
+        update["messageId"] = message_id
+    return _received({"method": "session/update", "params": {"sessionId": "s", "update": update}})
 
+
+def _chunk_text(text: str, message_id: str | None = None, kind: str = "user_message_chunk") -> TranscriptEntry:
+    return _chunk({"type": "text", "text": text}, message_id, kind)
+
+
+def test_replay_user_text_counts_only_text_blocks_inside_the_window():
     transcript = [
-        chunk({"type": "text", "text": "before"}),
-        chunk({"type": "text", "text": "in"}),
-        chunk({"type": "image", "data": "", "mimeType": "image/png"}),
-        chunk({"type": "text", "text": 5}),
-        chunk({"type": "text", "text": "after"}),
+        _chunk_text("before", "m0"),
+        _chunk_text("in", "m1"),
+        _chunk({"type": "image", "data": "", "mimeType": "image/png"}, "m2"),
+        _chunk({"type": "text", "text": 5}, "m3"),
+        _chunk_text("after", "m4"),
     ]
-    assert replay_user_text(transcript, (1, 4)) == ["in"]
-    assert replay_user_text(transcript, (0, 5), "s") == ["before", "in", "after"]
+    assert replay_user_text(transcript, (1, 4)) == ["in", "", ""]
+    assert replay_user_text(transcript, (0, 5), "s") == ["before", "in", "", "", "after"]
+
+
+def test_replay_user_text_joins_the_chunks_of_one_message():
+    """Chunks with one `messageId` are one message (prompt-turn.mdx:277), wherever they sit; a
+    changed `messageId` starts another."""
+    transcript = [
+        _chunk_text("The leaked ", "m1"),
+        _chunk_text("nonce", "m1"),
+        _chunk_text("second", "m2"),
+        _chunk_text(" part", "m1"),
+        _chunk_text("third", "m3"),
+    ]
+    assert replay_user_text(transcript, (0, 5)) == ["The leaked nonce part", "second", "third"]
+
+
+def test_replay_user_text_joins_consecutive_chunks_without_a_message_id_until_another_update():
+    transcript = [
+        _chunk_text("one "),
+        _chunk_text("message"),
+        _chunk_text("agent answer", kind="agent_message_chunk"),
+        _chunk_text("next"),
+        _chunk_text("with id", "m9"),
+        _chunk_text("anonymous again"),
+    ]
+    assert replay_user_text(transcript, (0, 6)) == ["one message", "next", "with id", "anonymous again"]
+
+
+def test_replay_user_text_other_sessions_chunks_do_not_end_a_message():
+    other = _received(
+        {
+            "method": "session/update",
+            "params": {
+                "sessionId": "other",
+                "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "x"}},
+            },
+        }
+    )
+    transcript = [_chunk_text("a "), other, _chunk_text("b")]
+    assert replay_user_text(transcript, (0, 3), "s") == ["a b"]
 
 
 # --- session/fork ---
@@ -304,9 +350,32 @@ def test_rewind_sends_session_rewound_before_the_response_and_removes_what_follo
     assert later == ["first question", "third question"]
     assert stop == "end_turn"
     # The rewind invalidated the cursor and those of the removed turn, but the `before` cursor of
-    # the kept message survives, and is still replayed.
-    assert [(c.anchor["position"], c.can_fork) for c in replayed_cursors] == [("before", False)]
+    # the kept message survives, and is still replayed. The replay still ends with a fork cursor
+    # `after` the last message (session-fork.mdx:115): a fresh one, as the named one is invalid.
+    assert [(c.anchor["position"], c.can_fork) for c in replayed_cursors] == [("before", False), ("after", True)]
     assert target.cursor_id not in [c.cursor_id for c in replayed_cursors]
+    assert replayed_cursors[-1].anchor == target.anchor
+
+
+def test_a_replay_after_a_rewind_still_ends_with_a_fork_cursor_that_works(tmp_path):
+    async def body(agent):
+        source = await new_session(agent, tmp_path, timeout=_TIMEOUT)
+        await _turn(agent, source, "first question")
+        target = max((c for c in rewind_cursors(agent.transcript, source) if c.can_fork), key=lambda c: c.index)
+        await _turn(agent, source, "second question")
+        await send_rewind(agent, source, target.cursor_id, timeout=_TIMEOUT)
+        window = await _load(agent, source, tmp_path)
+        replay = agent.transcript[window[0] : window[1]]
+        last_update = [e.parsed["params"]["update"] for e in replay if "session/update" in (e.text or "")][-1]
+        end = announced_cursors(replay, source)[-1]
+        forked = await fork_session(agent, source, tmp_path, timeout=_TIMEOUT, cursor_id=end.cursor_id)
+        fork_window = await _load(agent, forked.result["sessionId"], tmp_path)
+        return last_update, end, replay_user_text(agent.transcript, fork_window, forked.result["sessionId"])
+
+    last_update, end, fork_text = _run("conforming_full.py", body)
+    assert last_update["sessionUpdate"] == "cursor_update" and last_update["cursorId"] == end.cursor_id
+    assert end.can_fork and end.anchor["position"] == "after"
+    assert fork_text == ["first question"]
 
 
 def test_rewind_at_a_before_cursor_keeps_the_prompt_and_drops_the_reply(tmp_path):

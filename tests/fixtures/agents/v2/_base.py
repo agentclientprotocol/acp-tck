@@ -92,7 +92,7 @@ the agent to `session/new`, `list`, `resume`, `close`, `prompt`, `cancel`, `upda
   advertised (`_additional_directories_rejection`, :531), an MCP transport that is not
   advertised under `session.mcp` (`_mcp_transport_rejection`, :637), duplicate MCP server
   names (`_mcp_duplicate_name_rejection`, :639) and a stdio `command` that is not an absolute path
-  (`_mcp_command_rejection`, :660-661) -- all `-32602`. An absolute `command` that names nothing
+  (`_mcp_command_rejection`, `docs/protocol/v2/draft/session-setup.mdx:660-661`) -- all `-32602`. An absolute `command` that names nothing
   runnable is accepted: `session/new` succeeds and the server is simply not launched. Stdio MCP servers of a
   successful `session/new` are launched and sent an MCP `initialize` (`_launch_mcp_servers`), so
   the TCK's stub server can observe the connection.
@@ -666,7 +666,8 @@ class ConformingAgent:
 
     @staticmethod
     def _mcp_command_rejection(servers: Any) -> str | None:
-        """A stdio server's `command` must be an absolute path; a relative one is rejected (:660-661).
+        """A stdio server's `command` must be an absolute path; a relative one is rejected
+        (`docs/protocol/v2/draft/session-setup.mdx:660-661`).
         An absolute path that names nothing runnable is not: the request succeeds and the server is
         not launched (`_launch_mcp_servers`)."""
         for server in servers if isinstance(servers, list) else []:
@@ -1725,14 +1726,19 @@ class ConformingAgent:
 
     def _item_session_active(self, session_id: Any) -> bool:
         """Whether `tool_call/cancel`/`terminal/cancel` may name `session_id`: a live session, or
-        a subagent's child session that holds items of its own (a fixture registers those in
-        `_open_tool_calls`/`_open_terminals` without creating it). A closed session is not."""
+        a subagent's child session, announced with `subagent_update` (`error.mdx:62`) or holding
+        items of its own (a fixture registers those in `_open_tool_calls`/`_open_terminals`
+        without creating it). A closed session is not."""
         try:
             if session_id in self._sessions:
                 return True
             if session_id in self._closed_sessions:
                 return False
-            return session_id in self._open_tool_calls or session_id in self._open_terminals
+            return (
+                session_id in self._child_sessions
+                or session_id in self._open_tool_calls
+                or session_id in self._open_terminals
+            )
         except TypeError:  # an unhashable `sessionId`
             return False
 

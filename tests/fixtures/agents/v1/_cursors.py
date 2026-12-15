@@ -17,7 +17,9 @@ second one, anchored `before` the agent message, that accepts `session/rewind` o
 `session/rewind` is `-32601`. A rewind to a cursor sends `session_rewound` naming it, then
 responds: the history is cut at the cursor's position, and the cursor and every cursor anchored
 to a removed entity stop being accepted (a retry gets `-32602`, like any cursor that was not
-issued or does not accept rewinds).
+issued or does not accept rewinds). A rewind that leaves a message with no `after` cursor
+(the one it was named for) records a fresh one, unannounced, so a later `session/load` replay
+still ends with a cursor `after` the last message (`session-fork.mdx:115`).
 
 A defect fixture overrides one of the hooks `_new_cursor_id`, `_anchor_for`, `_cursor_update`,
 `_cursor_capabilities`, `_cursor_rejected` or `_rewind_rejected`.
@@ -32,6 +34,7 @@ class CursorsMixin:
     def __init__(self, **kwargs: Any) -> None:
         super().__init__(**kwargs)
         self._message_count = 0
+        self._cursors_issued: dict[Any, int] = {}
         self._cursor_state: dict[Any, dict[str, dict[str, Any]]] = {}
         """Per session: each issued `cursorId` with `entity` (the history index of its anchored
         message), `cut` (the history length at its position) and `capabilities` (as announced)."""
@@ -52,7 +55,9 @@ class CursorsMixin:
         return super()._method_advertised(method)
 
     def _new_cursor_id(self, session_id: Any) -> str:
-        return f"cur-{session_id}-{len(self._cursor_state.get(session_id, {})) + 1}"
+        """A new id every time, also after a rewind forgot cursors: an invalidated id is never reused."""
+        self._cursors_issued[session_id] = self._cursors_issued.get(session_id, 0) + 1
+        return f"cur-{session_id}-{self._cursors_issued[session_id]}"
 
     def _anchor_for(self, message_id: str) -> dict[str, Any]:
         return {"type": "agent_message", "messageId": message_id, "position": "after"}
@@ -104,7 +109,9 @@ class CursorsMixin:
             self._announce_cursor(session_id, message_id, message_index, position="before")
         self._announce_cursor(session_id, message_id, message_index, position="after")
 
-    def _announce_cursor(self, session_id: str, message_id: str, message_index: int, *, position: str) -> None:
+    def _announce_cursor(
+        self, session_id: str, message_id: str, message_index: int, *, position: str, notify: bool = True
+    ) -> None:
         anchor = self._anchor_for(message_id)
         if position == "before":
             anchor = dict(anchor, position="before")
@@ -115,13 +122,14 @@ class CursorsMixin:
             "cut": message_index + (1 if position == "after" else 0),
             "capabilities": update.get("capabilities") or {},
         }
-        self._record_and_notify(session_id, update)
+        self._record_and_notify(session_id, update, notify=notify)
 
-    def _record_and_notify(self, session_id: str, update: dict[str, Any]) -> None:
+    def _record_and_notify(self, session_id: str, update: dict[str, Any], *, notify: bool = True) -> None:
         params = {"sessionId": session_id, "update": update}
         self._sessions[session_id]["history"].append(params)
         self._persist(session_id)
-        self._notify("session/update", params)
+        if notify:
+            self._notify("session/update", params)
 
     def _handle_request(self, method: str, msg_id: Any, params: dict[str, Any]) -> None:
         if method == "session/fork":
@@ -199,4 +207,32 @@ class CursorsMixin:
             )
         ]
         self._cursor_state[session_id] = survivors
+        self._restore_end_cursor(session_id, session)
         self._persist(session_id)
+
+    def _restore_end_cursor(self, session_id: str, session: dict[str, Any]) -> None:
+        """Keep a cursor `after` the last message of a rewound history: the rewind invalidates the
+        one named, and a replay must still end with one (`session-fork.mdx:115`). Recorded for the
+        replay only; nothing is sent now."""
+        history = session["history"]
+        last = next(
+            (
+                index
+                for index in range(len(history) - 1, -1, -1)
+                if history[index]["update"].get("sessionUpdate") != "cursor_update"
+            ),
+            None,
+        )
+        if last is None:
+            return
+        update = history[last]["update"]
+        message_id = update.get("messageId")
+        if update.get("sessionUpdate") != "agent_message_chunk" or not isinstance(message_id, str):
+            return
+        if any(
+            entry["update"].get("sessionUpdate") == "cursor_update"
+            and entry["update"].get("anchor") == self._anchor_for(message_id)
+            for entry in history
+        ):
+            return
+        self._announce_cursor(session_id, message_id, last, position="after", notify=False)

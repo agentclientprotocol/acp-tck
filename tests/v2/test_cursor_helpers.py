@@ -27,6 +27,7 @@ from tck.v2.conformance._helpers import (
     rewind_cursors,
     rewind_session,
     run_prompt,
+    session_info_updates,
     session_updates,
 )
 
@@ -464,3 +465,25 @@ def test_rewind_cancels_work_that_is_running_on_the_session(tmp_path):
     reply_at = next(i for i, entry in enumerate(agent_transcript) if entry is mid.reply.entry)
     assert mid.turn.idle_index < rewound_at < reply_at  # cancelled first, then rewound, then answered
     assert user_text == ["first question"]
+
+
+def test_session_updates_skips_a_session_update_whose_params_are_not_an_object():
+    """A malformed `params` is the schema rows' finding, never a crash of the helpers built on it."""
+
+    def line(params: Any) -> TranscriptEntry:
+        raw = json.dumps({"jsonrpc": "2.0", "method": "session/update", "params": params}).encode()
+        return TranscriptEntry.build(Direction.RECEIVED, raw, 0.0)
+
+    update = {"sessionUpdate": "session_info_update", "title": "T"}
+    cursor = {"sessionUpdate": "cursor_update", "cursorId": "c1", "anchor": {"type": "agent_message"}}
+    transcript = [
+        line(None),
+        line([{"sessionId": "s", "update": update}]),
+        line("text"),
+        line({"sessionId": "s", "update": update}),
+        line({"sessionId": "s", "update": cursor}),
+        line({"sessionId": "s", "update": None}),
+    ]
+    assert session_updates(transcript, "s") == [(3, update), (4, cursor)]
+    assert session_info_updates(transcript, "s") == [(3, update)]
+    assert [c.cursor_id for c in announced_cursors(transcript, "s")] == ["c1"]

@@ -117,14 +117,24 @@ trigger and no `hold_permission`, the trigger fires when the first one arrives. 
 `ACP-SUBAGENT-203` (`session/close` once the first child request is held) and the child-cancel driver
 (`ACP-SUBAGENT-204`, below) use it.
 
-## Requests outside a turn (v2 only)
+## Requests outside a turn
 
 Background work, including a subagent's, may ask for permission after a turn's idle, and the agent may wait for the
-answer before it answers anything else. The v2 subagent connection (`test_subagents.py`: one turn, a quiet drain,
-then `session/list`, `session/new`, and `session/resume`, `session/delete` and `session/close` of the children)
-therefore reads with `drain_quiet(..., answer_requests=True)` and `wait_for_response_answering`, which answer like
-`drive_item_cancel` does after a turn: `session/request_permission` per the `allow` policy, anything else `-32601`.
-Plain `drain_quiet` stays a passive read, for the rows that judge exactly what the agent sends.
+answer before it answers anything else. Both versions therefore answer like `run_prompt` does, outside a turn too:
+`session/request_permission` per the `allow` policy (`cancelled` for a session the TCK sent `session/cancel` for),
+anything else `-32601`. Plain reads (`drain_quiet`, `wait_for_response`, `wait_for_message`) stay passive, for the rows
+that judge exactly what the agent sends.
+
+- v2: the subagent connection (`test_subagents.py`: one turn, a quiet drain, then `session/list`, `session/new`, and
+  `session/resume`, `session/delete` and `session/close` of the children) reads with
+  `drain_quiet(..., answer_requests=True)` and `wait_for_response_answering`, which answer like `drive_item_cancel`
+  does after a turn.
+- v1: `read_answering(agent, seconds, since=, until=)` reads and answers each request through
+  `answer_post_turn_requests`. The subagent connection uses it for its drains and the `session/load` wait, and the
+  `quiet=` option of `set_title`, `send_rewind` and `request_during_turn` drains with it. The lines it answers stay in
+  `agent.pending()`, so the next `run_prompt` skips a pending request whose answer is already in the transcript
+  (`request_answered`): the agent gets one response per id, and the request is not counted in that turn's
+  `client_requests_seen`. v2's `run_prompt` never reads `pending()`.
 
 ## Background-work permission requests (v2 only)
 

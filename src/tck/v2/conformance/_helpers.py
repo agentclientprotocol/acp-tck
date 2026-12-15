@@ -4172,12 +4172,10 @@ def session_updates(
             continue
         for msg in iter_messages(entry):
             params = msg.get("params")
-            update = params.get("update") if isinstance(params, dict) else None
-            if (
-                msg.get("method") == "session/update"
-                and params.get("sessionId") == session_id
-                and isinstance(update, dict)
-            ):
+            if msg.get("method") != "session/update" or not isinstance(params, dict):
+                continue
+            update = params.get("update")
+            if params.get("sessionId") == session_id and isinstance(update, dict):
                 found.append((index, update))
     return found
 
