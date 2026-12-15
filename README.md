@@ -282,7 +282,8 @@ spec commit recorded in `src/tck/v1/schema/VENDORED.md`.
 - `initialize` handshake and version negotiation, including the unsupported-version probe (`ACP-INIT-003`)
 - Session lifecycle: `session/new` (including stdio MCP servers: accepted and connected to), `session/load`,
   `session/resume`, `session/list`, `session/delete`, `session/close`, `session/archive`/`unarchive`,
-  `session/set_title` (including a rename during a turn), `additionalDirectories`, `systemPrompt`
+  `session/fork` without a cursor (it succeeds, the new session is active, an unknown source gets `-32002`, `fork` comes
+  with `loadSession`), `session/set_title` (including a rename during a turn), `additionalDirectories`, `systemPrompt`
 - `session/prompt` turns and `session/cancel`, including the cancellation race handling described above
 - Session `modes` and `configOptions`, `session/options`, and initial `configOptions` values on session setup
 - Prompt content capabilities (`image`/`audio`/`embeddedContext`)

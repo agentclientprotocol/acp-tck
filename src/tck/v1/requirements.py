@@ -2306,6 +2306,74 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         citation=_cite("docs/protocol/v1/draft/session-setup.mdx:155,157"),
     ),
     Requirement(
+        id="ACP-FORK-001",
+        tier=Tier.CAPABILITY,
+        capability="agentCapabilities.sessionCapabilities.fork",
+        text=(
+            "`session/fork` without a `cursorId` succeeds. The probe forks an idle session the "
+            "TCK created on the same connection, after one completed prompt turn, with the "
+            "source's `cwd` and `mcpServers: []`. It is sent once with `cursorId` omitted and "
+            "once with `cursorId: null` (the two are equivalent). Each must answer with a "
+            "schema-valid result whose `sessionId` is a non-empty string, new (neither the "
+            "source's nor the earlier fork's). The agent MUST NOT reject a fork only because it "
+            "has no `cursorId`, and none of the other rejection grounds the docs give applies "
+            "(a running turn, unsupported options, a child session). A `-32000` reply SKIPs. "
+            "Unstable feature."
+        ),
+        citation=_cite(
+            "docs/protocol/v1/draft/session-fork.mdx:81,108,122; "
+            "schema/v1/schema.unstable.json#/$defs/ForkSessionRequest/properties/cursorId; "
+            "schema/v1/schema.unstable.json#/$defs/ForkSessionResponse"
+        ),
+    ),
+    Requirement(
+        id="ACP-FORK-002",
+        tier=Tier.CAPABILITY,
+        capability="agentCapabilities.sessionCapabilities.fork",
+        text=(
+            "The session a `session/fork` creates is active on the connection once the agent "
+            "responds: a `session/prompt` on the new `sessionId`, sent with no `session/load` "
+            "or `session/resume` first, ends with a `StopReason`, not `-32002`. Definitional "
+            "(no RFC keyword), but an active session's prompt turn MUST end with a "
+            "`StopReason`. SKIPs when the fork fails (ACP-FORK-001 judges that). Unstable "
+            "feature."
+        ),
+        citation=_cite(
+            "docs/protocol/v1/draft/session-fork.mdx:97; "
+            "docs/protocol/v1/draft/prompt-turn.mdx:721; "
+            "docs/protocol/v1/draft/error.mdx:53"
+        ),
+    ),
+    Requirement(
+        id="ACP-FORK-003",
+        tier=Tier.ADVISORY,
+        capability=None,
+        text=(
+            "`session/fork` of a `sessionId` the agent never issued gets error `-32002` with "
+            "`data.sessionId` set to the requested id, not a silent create-and-succeed. Only a "
+            "SHOULD. SKIPs without `sessionCapabilities.fork`, and on a `-32000` reply. "
+            "Unstable feature."
+        ),
+        citation=_cite(
+            "docs/protocol/v1/draft/error.mdx:53,69; "
+            "docs/protocol/v1/draft/session-fork.mdx:127"
+        ),
+    ),
+    Requirement(
+        id="ACP-FORK-004",
+        tier=Tier.ADVISORY,
+        capability=None,
+        text=(
+            "An agent that advertises `sessionCapabilities.fork` SHOULD also advertise "
+            "`loadSession`, because `session/resume` does not replay the copied history. "
+            "Judged on the `initialize` result; SKIPs without `fork`. Unstable feature."
+        ),
+        citation=_cite(
+            "docs/protocol/v1/draft/session-fork.mdx:99; "
+            "docs/rfds/session-fork.mdx:68 (Draft RFD)"
+        ),
+    ),
+    Requirement(
         id="ACP-PERM-001",
         tier=Tier.ADVISORY,
         capability=None,
