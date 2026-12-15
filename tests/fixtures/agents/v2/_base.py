@@ -53,7 +53,10 @@ the agent to `session/new`, `list`, `resume`, `close`, `prompt`, `cancel`, `upda
   `session/list` reports a boolean `archived` on every session, honours the `archived` filter
   (`exclude`/omitted, `include`, `only`) and rejects any other value with `-32602`
   (`_archive_filter_rejection`); `session/delete` also forgets the flag.
-- `session/list` rejects a relative `cwd` filter (`_list_cwd_rejection`) and any cursor
+- A message with a `method` and `"id": null` is one Invalid Request: `-32600` with `id: null`, never
+  dispatched and never treated as a notification (`_handle_null_id_request`, overview.mdx:20).
+- `session/list` lists the most recently active session first and reports each one's RFC 3339
+  `updatedAt` (`_touch`) and, once titled, its `title`. It rejects a relative `cwd` filter (`_list_cwd_rejection`) and any cursor
   (`_list_cursor_rejection`, since it never issues one) with `-32602`; each is an overridable hook.
 - A session-scoped request (`session/prompt`, `session/set_config_option`, `session/resume`,
   `tool_call/cancel`, `terminal/cancel`) naming a session that is not active is answered by
@@ -61,8 +64,11 @@ the agent to `session/new`, `list`, `resume`, `close`, `prompt`, `cancel`, `upda
   comes before the item check (`-32602`). Defect fixtures override it, or the handlers, to break it.
   `session/close` and `session/delete` of an unknown id still succeed.
 - `session/fork` (only when `capabilities.session.fork` is advertised) creates a live session with
-  a copy of the source's history; a source it never created is `-32002` via `_unknown_session`,
-  and a `cursorId` is `-32602` unless `_cursor_rejected` says it was issued (it issues none).
+  a copy of the source's history (its own from then on: the fork's turns never reach the source);
+  a source it never created is `-32002` via `_unknown_session`, a child session (one a
+  `subagent_update` announced, `_is_child_session`) is `-32602` (error.mdx:62,
+  session-fork.mdx:137), and a `cursorId` is `-32602` unless `_cursor_rejected` says it was issued
+  (it issues none). A `null` `cursorId` is the same as an omitted one.
   `systemPrompt` on `session/new` and `session/resume` is
   accepted only in an advertised mode with text content, else `-32602` and the session is
   neither created nor resumed (session-setup.mdx:569).
@@ -84,15 +90,22 @@ the agent to `session/new`, `list`, `resume`, `close`, `prompt`, `cancel`, `upda
   overridable hook so a defect fixture can drop exactly one: a relative `cwd` (`_cwd_rejection`,
   session-setup.mdx:616), a relative `additionalDirectories` entry when the capability is
   advertised (`_additional_directories_rejection`, :531), an MCP transport that is not
-  advertised under `session.mcp` (`_mcp_transport_rejection`, :637) and duplicate MCP server
-  names (`_mcp_duplicate_name_rejection`, :639) -- all `-32602`. Stdio MCP servers of a
+  advertised under `session.mcp` (`_mcp_transport_rejection`, :637), duplicate MCP server
+  names (`_mcp_duplicate_name_rejection`, :639) and a stdio `command` that is not an absolute path
+  (`_mcp_command_rejection`, :660-661) -- all `-32602`. An absolute `command` that names nothing
+  runnable is accepted: `session/new` succeeds and the server is simply not launched. Stdio MCP servers of a
   successful `session/new` are launched and sent an MCP `initialize` (`_launch_mcp_servers`), so
   the TCK's stub server can observe the connection.
 - `session/set_title` (only when `capabilities.session.title` is advertised, else `-32601`) stores
   the trimmed title of a live or closed session and returns it; a title empty after trimming is
-  `-32602`, any other id `-32002` (`error.mdx:50,60`). For a session live on the connection it first
-  sends a `session_info_update` with the stored title (`_notify_title_change`,
+  `-32602`, any other id `-32002` (`error.mdx:50,60`). The title stays with the session after it
+  is closed (`_titles`), `session/list` reports it and a resume sends it. For a session live on the
+  connection it first sends a `session_info_update` with the stored title (`_notify_title_change`,
   session-list.mdx:164-167).
+- `session/status` (only when `capabilities.session.status` is advertised, else `-32601`) reports
+  `open` for a live session, `saved` for a closed one and `-32002` with `data.sessionId` for any
+  other id, without side effects. `quota/status` (only when `capabilities.quota` is advertised,
+  else `-32601`) answers a one-pool snapshot (`_quota_snapshot`).
 - `session/options` (only when `capabilities.session.options` is advertised, else `-32601`) answers
   with the lists a new session would carry (`_options_result`) without creating or resuming a
   session, sending an update or launching an MCP server; a `sessionId` the agent does not know is
@@ -118,7 +131,8 @@ the agent to `session/new`, `list`, `resume`, `close`, `prompt`, `cancel`, `upda
   A valid `additionalDirectories`/`mcpServers` is accepted and otherwise ignored.
 - `emit_rich_turn_updates` (opt-in, default `False`; only `conforming_full.py` sets it):
   `_send_rich_turn_updates` fires once per turn after the running update, emitting two
-  `agent_message_chunk`s sharing a `messageId`, a `tool_call_update` create plus a content patch,
+  `agent_message_chunk`s sharing a `messageId`, a `tool_call_update` create (with one absolute
+  `locations` entry, overview.mdx:324) plus a content patch,
   a one-entry items `plan_update`, a markdown `plan_update` with an absolute `path`, a
   `terminal_update` + `terminal_output_chunk` sharing a `terminalId`, and an `available_commands_update` -- the content patch also carries a `diff`
   item -- so the patch/enum requirements observe something instead of SKIPping.
@@ -157,7 +171,10 @@ the agent to `session/new`, `list`, `resume`, `close`, `prompt`, `cancel`, `upda
   answer them `-32602` like any other id that is not open and cancellable.
 - `auth/status` (only when `capabilities.auth.status` is advertised, else `-32601`): a pure
   query answered with or without a login (`_handle_auth_status`), the hook the `auth_status_*.py`
-  defect fixtures override.
+  defect fixtures override. With it advertised, `auth/login` and `auth/logout` are each followed
+  by an `auth/status_update` carrying the new snapshot when it differs from the last one sent on
+  the connection, never two equal ones in a row (`_send_auth_status_update`,
+  authentication.mdx:494).
 - `terminal_auth_method`: appended to `authMethods` only when the `initialize` request's
   `capabilities.auth.terminal` object marker is present (the same gate the conformance test
   applies), so the default connection stays the negative control while a positive-capability
@@ -171,6 +188,8 @@ import json
 import os
 import subprocess
 import sys
+import time
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -279,6 +298,12 @@ class ConformingAgent:
         self._agent_name = agent_name
         self._sessions: dict[str, str] = {}  # live sessionId -> cwd
         self._closed_sessions: dict[str, str] = {}  # closed but still listed sessionId -> cwd
+        self._titles: dict[str, str] = {}  # sessionId -> title set with `session/set_title`
+        self._activity: dict[str, int] = {}  # sessionId -> tick of its last activity (`_touch`)
+        self._clock = 0
+        self._clock_base = time.time() - 86400  # `updatedAt` = this + the tick, a second apart
+        self._child_sessions: set[str] = set()  # sessionIds a `subagent_update` announced
+        self._last_auth_snapshot: dict[str, Any] | None = None  # the last `auth/status_update` sent
         self._archived: set[str] = set()  # archived sessionIds (live or closed)
         self._hanging_sessions: dict[Any, bool] = {}  # sessionId -> awaiting session/cancel
         # sessionId -> (id, params) of each prompt held while that session hangs, in order
@@ -344,6 +369,9 @@ class ConformingAgent:
         if method is None:
             self._handle_response(message)
             return
+        if "id" in message and message["id"] is None:
+            self._handle_null_id_request()
+            return
         params = message.get("params") or {}
         if method == "initialize":
             if "id" in message and not self._initialize_refused(message["id"]):
@@ -363,6 +391,18 @@ class ConformingAgent:
         elif method == "session/cancel":
             self._cancel_held_prompts(params.get("sessionId"))
             self._handle_cancel(params)
+
+    def _handle_null_id_request(self) -> None:
+        """A message with a `method` and `"id": null` is an Invalid Request: it is not a
+        notification, is not dispatched and is answered `-32600` with `id: null` (overview.mdx:20).
+        Hook for the fixtures that treat it as a notification or run it."""
+        self._write(
+            {
+                "jsonrpc": "2.0",
+                "id": None,
+                "error": {"code": -32600, "message": "Invalid Request: a request id must not be null"},
+            }
+        )
 
     def _prompt_while_busy(self, msg_id: Any, params: dict[str, Any]) -> None:
         """A prompt for a session whose `__hang__` prompt is still running: held until the hang
@@ -447,6 +487,10 @@ class ConformingAgent:
             self._handle_logout(msg_id, params)
         elif method == "auth/status" and self._auth_capability("status") is not None:
             self._handle_auth_status(msg_id, params)
+        elif method == "session/status" and self._session_capability("status") is not None:
+            self._handle_session_status(msg_id, params)
+        elif method == "quota/status" and self._capabilities.get("quota") is not None:
+            self._reply(msg_id, self._quota_snapshot())
         else:
             self._error(msg_id, -32601, "Method not found")
 
@@ -513,10 +557,27 @@ class ConformingAgent:
             return
         self._authenticated = True
         self._reply(msg_id, {})
+        self._send_auth_status_update()
 
     def _handle_logout(self, msg_id: Any, params: dict[str, Any]) -> None:
         self._authenticated = False
         self._reply(msg_id, {})
+        self._send_auth_status_update()
+
+    def _auth_status_snapshot(self) -> dict[str, Any]:
+        if self._authenticated:
+            return {"state": "authenticated", "accounts": [{"label": "TCK", "active": True}]}
+        return {"state": "unauthenticated" if self._require_auth else "not_required"}
+
+    def _send_auth_status_update(self) -> None:
+        """`auth/status_update` with the current snapshot, when `auth.status` is advertised and it
+        differs from the last one sent on this connection (authentication.mdx:494)."""
+        if self._auth_capability("status") is None:
+            return
+        snapshot = self._auth_status_snapshot()
+        if snapshot != self._last_auth_snapshot:
+            self._last_auth_snapshot = snapshot
+            self._notify("auth/status_update", snapshot)
 
     def _auth_capability(self, name: str) -> Any:
         auth = self._capabilities.get("auth")
@@ -525,10 +586,7 @@ class ConformingAgent:
     def _handle_auth_status(self, msg_id: Any, params: dict[str, Any]) -> None:
         # A pure query, answered whether or not the connection is authenticated
         # (`schema/v2/schema.unstable.json#/$defs/AuthStatusRequest`).
-        if self._authenticated:
-            self._reply(msg_id, {"state": "authenticated", "accounts": [{"label": "TCK", "active": True}]})
-        else:
-            self._reply(msg_id, {"state": "unauthenticated" if self._require_auth else "not_required"})
+        self._reply(msg_id, self._auth_status_snapshot())
 
     def _session_capability(self, name: str) -> Any:
         session = self._capabilities.get("session")
@@ -561,6 +619,7 @@ class ConformingAgent:
             or self._additional_directories_rejection(params.get("additionalDirectories"))
             or self._mcp_transport_rejection(params.get("mcpServers"))
             or self._mcp_duplicate_name_rejection(params.get("mcpServers"))
+            or self._mcp_command_rejection(params.get("mcpServers"))
             or self._initial_config_error(params.get("configOptions"))
         )
 
@@ -603,6 +662,17 @@ class ConformingAgent:
         names = [server.get("name") for server in servers if isinstance(server, dict)]
         if len(names) != len(set(names)):
             return "MCP server names must be unique"
+        return None
+
+    @staticmethod
+    def _mcp_command_rejection(servers: Any) -> str | None:
+        """A stdio server's `command` must be an absolute path; a relative one is rejected (:660-661).
+        An absolute path that names nothing runnable is not: the request succeeds and the server is
+        not launched (`_launch_mcp_servers`)."""
+        for server in servers if isinstance(servers, list) else []:
+            command = server.get("command") if isinstance(server, dict) and server.get("type") == "stdio" else None
+            if isinstance(command, str) and not os.path.isabs(command):
+                return f"stdio MCP server command must be an absolute path, got {command!r}"
         return None
 
     def _launch_mcp_servers(self, servers: list[Any]) -> None:
@@ -682,6 +752,7 @@ class ConformingAgent:
         self._session_count += 1
         session_id = f"sess-{self._session_count:04d}"
         self._sessions[session_id] = params.get("cwd", "")
+        self._touch(session_id)
         self._persist(session_id)
         self._launch_mcp_servers(params.get("mcpServers") or [])
         self._apply_initial_config(params)
@@ -755,6 +826,33 @@ class ConformingAgent:
             self._unknown_session(msg_id, session_id)
             return
         self._reply(msg_id, self._options_result(params))
+
+    def _handle_session_status(self, msg_id: Any, params: dict[str, Any]) -> None:
+        """`session/status` (only when `capabilities.session.status` is advertised): `open` for a
+        live session, `saved` for a closed one, `-32002` with `data.sessionId` for any other id
+        (error.mdx:71). It changes nothing."""
+        session_id = params.get("sessionId")
+        if session_id in self._sessions:
+            state = "running" if session_id in self._hanging_sessions else "idle"
+            self._reply(msg_id, {"status": "open", "state": {"state": state}})
+        elif session_id in self._closed_sessions:
+            self._reply(msg_id, {"status": "saved"})
+        else:
+            self._unknown_session(msg_id, session_id)
+
+    @staticmethod
+    def _quota_snapshot() -> dict[str, Any]:
+        """Hook: the `quota/status` result, one pool with one meter."""
+        return {
+            "pools": [
+                {
+                    "poolId": "plan",
+                    "label": "Plan usage",
+                    "state": "available",
+                    "meters": [{"meterId": "5h", "label": "5-hour limit", "usedPercent": 12.5, "window": "PT5H"}],
+                }
+            ]
+        }
 
     def _options_result(self, params: dict[str, Any]) -> dict[str, Any]:
         """Hook: the `session/options` result, the same lists a new session would carry."""
@@ -842,6 +940,7 @@ class ConformingAgent:
         if not isinstance(stored_cwd, str):
             return False
         self._sessions[session_id] = stored_cwd
+        self._touch(session_id)
         self._restore_session_state(session_id, stored_cwd)
         return True
 
@@ -860,17 +959,34 @@ class ConformingAgent:
         cwd_filter = params.get("cwd")
         archive_filter = params.get("archived")
         sessions = []
-        for session_id, cwd in {**self._closed_sessions, **self._sessions}.items():
+        known = sorted(
+            {**self._closed_sessions, **self._sessions}.items(),
+            key=lambda item: self._activity.get(item[0], 0),
+            reverse=True,  # the most recent activity first (session-list.mdx, `ListSessionsResponse`)
+        )
+        for session_id, cwd in known:
             if cwd_filter is not None and cwd != cwd_filter:
                 continue
             archived = session_id in self._archived
             if archive_advertised and not self._archive_filter_matches(archive_filter, archived):
                 continue
-            info: dict[str, Any] = {"sessionId": session_id, "cwd": cwd}
+            info: dict[str, Any] = {"sessionId": session_id, "cwd": cwd, "updatedAt": self._updated_at(session_id)}
+            if session_id in self._titles:
+                info["title"] = self._titles[session_id]
             if archive_advertised:
                 info["archived"] = archived
             sessions.append(info)
         self._reply(msg_id, {"sessions": sessions})
+
+    def _touch(self, session_id: Any) -> None:
+        """Record activity on `session_id`: it becomes the most recently active session."""
+        self._clock += 1
+        self._activity[session_id] = self._clock
+
+    def _updated_at(self, session_id: Any) -> str:
+        """The RFC 3339 time of the session's last activity, a second after the previous tick's."""
+        moment = datetime.fromtimestamp(self._clock_base + self._activity.get(session_id, 0), timezone.utc)
+        return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
 
     @staticmethod
     def _archive_filter_rejection(archive_filter: Any) -> str | None:
@@ -912,6 +1028,7 @@ class ConformingAgent:
         if not stored:
             self._error(msg_id, -32602, "Invalid params: the title must be a non-empty string")
             return
+        self._titles[session_id] = stored
         if session_id in self._sessions:
             self._notify_title_change(session_id, stored)
         self._reply(msg_id, {"title": stored})
@@ -944,6 +1061,7 @@ class ConformingAgent:
             return
         if session_id in self._closed_sessions:
             self._sessions[session_id] = self._closed_sessions.pop(session_id)
+        self._touch(session_id)
         self._apply_initial_config(params)
         if self._should_replay(params.get("replayFrom")):
             self._replay_history(session_id)
@@ -997,7 +1115,10 @@ class ConformingAgent:
             "session/update",
             {
                 "sessionId": session_id,
-                "update": {"sessionUpdate": "session_info_update", "title": "TCK fixture session"},
+                "update": {
+                    "sessionUpdate": "session_info_update",
+                    "title": self._titles.get(session_id, "TCK fixture session"),
+                },
             },
         )
 
@@ -1036,6 +1157,9 @@ class ConformingAgent:
 
     def _handle_fork_session(self, msg_id: Any, params: dict[str, Any]) -> None:
         source_id = params.get("sessionId")
+        if self._is_child_session(source_id):
+            self._error(msg_id, -32602, "Invalid params: a child session cannot be forked")
+            return
         if source_id not in self._sessions and source_id not in self._closed_sessions:
             self._unknown_session(msg_id, source_id)  # ACP-FORK-203
             return
@@ -1048,10 +1172,17 @@ class ConformingAgent:
         self._session_count += 1
         session_id = f"sess-{self._session_count:04d}"
         self._sessions[session_id] = params.get("cwd", "")
+        self._touch(session_id)
         self._history[session_id] = [dict(update) for update in self._history.get(source_id, [])]
+        self._primed_message_ids[session_id] = set(self._primed_message_ids.get(source_id, set()))
         self._fork_background(source_id, session_id)
         self._apply_initial_config(params)
         self._reply(msg_id, {"sessionId": session_id, **self._fork_state_fields()})
+
+    def _is_child_session(self, session_id: Any) -> bool:
+        """Whether `session_id` names a child (subagent) session of this agent: one a
+        `subagent_update` announced. Such a session is never forked (session-fork.mdx:137)."""
+        return session_id in self._child_sessions
 
     def _fork_cursor_rejected(self, msg_id: Any, params: dict[str, Any]) -> bool:
         """Answer `-32602` and return `True` when `session/fork` names a `cursorId` the source did
@@ -1120,6 +1251,8 @@ class ConformingAgent:
             self._finish_turn(session_id, "cancelled")
         cwd = self._sessions.pop(session_id, None) or self._closed_sessions.pop(session_id, None)
         self._history.pop(session_id, None)
+        self._titles.pop(session_id, None)
+        self._activity.pop(session_id, None)
         self._archived.discard(session_id)
         path = self._store_path(cwd)
         if self._persist_sessions and path is not None:
@@ -1213,6 +1346,7 @@ class ConformingAgent:
         if session_id in self._hanging_sessions:
             self._prompt_while_busy(msg_id, params)
             return
+        self._touch(session_id)
         self._message_count += 1
         message_id = f"msg-{self._message_count:04d}"
         self._record_key(session_id, key, message_id)
@@ -1280,6 +1414,7 @@ class ConformingAgent:
                 "title": "Reading a file",
                 "kind": "read",
                 "status": "in_progress",
+                "locations": [{"path": "/tmp/a.txt", "line": 1}],
                 "capabilities": {"cancel": {}},
             },
         )
@@ -1795,6 +1930,8 @@ class ConformingAgent:
     def _send_update(self, session_id: Any, update: dict[str, Any]) -> None:
         if self._report_background_work and update.get("sessionUpdate") == "state_update":
             update = self._with_background(session_id, update)
+        if update.get("sessionUpdate") == "subagent_update" and isinstance(update.get("sessionId"), str):
+            self._child_sessions.add(update["sessionId"])
         self._record_history(session_id, update)
         self._notify("session/update", {"sessionId": session_id, "update": update})
 

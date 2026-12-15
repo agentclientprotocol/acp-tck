@@ -6,7 +6,6 @@ rejects any `cursorId` with `-32602` since none was issued. ACP-CURSOR-003 probe
 
 import sys
 from pathlib import Path
-from typing import Any
 
 sys.path.insert(0, str(Path(__file__).parent))
 
@@ -15,8 +14,7 @@ from _cursors import CursorsMixin  # noqa: E402
 
 
 class ForksWithoutCursorsAgent(CursorsMixin, ConformingAgent):
-    def _send_user_message_update(self, session_id: Any, message_id: str, prompt: Any) -> None:
-        ConformingAgent._send_user_message_update(self, session_id, message_id, prompt)
+    _announce_cursors = False  # no before cursor, no end cursor, no rewind cursor
 
 
 def main() -> None:

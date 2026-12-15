@@ -15,9 +15,10 @@ Each version's conformance suite drives `session/prompt` through its own `run_pr
   rows (`test_prompt_suggestions.py`, `session.promptSuggestions`), the cursor rows (`test_cursors.py`,
   `session.cursors`), the rewind rows (`rewind_connection`, `session: {cursors: {}, rewind: {}}`: a rewind client
   also advertises `session.cursors`, `docs/protocol/v1/draft/initialization.mdx:326-327`) and the subagent rows
-  (`_subagents_connection.py`, `subagents`, one turn of `--subagent-prompt`). The one v2 connection that
-  advertises a feature, the prompt-suggestion rows' (`test_prompt_suggestions.py`, `session.promptSuggestions`),
-  likewise answers them `-32601`;
+  (`_subagents_connection.py`, `subagents`, one turn of `--subagent-prompt`). Two v2 connections advertise
+  one unrelated feature and nothing else, and likewise answer them `-32601`: the prompt-suggestion rows'
+  (`test_prompt_suggestions.py`, `session.promptSuggestions`) and the rewind rows' (`rewind_connection`,
+  `session.rewind`, `docs/protocol/v2/draft/initialization.mdx:272-277`);
 - records `session/update` notifications in wire order;
 - optionally fires a trigger mid-turn (`on_cancel` sends `session/cancel`, `on_action` sends another request,
   for example `session/close`);
