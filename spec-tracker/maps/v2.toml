@@ -820,6 +820,16 @@ statement = "A selected custom or future permission option kind grants permissio
 reason = "Not decidable: the option, and its kind, are authored by the agent, so a client cannot tell whether the agent understands a kind it offered itself. An unknown outcome is ACP-PERM-204, an unmatched `optionId` ACP-PERM-002."
 
 [[not_requirement]]
+citation = "docs/protocol/v2/draft/tool-calls.mdx:346 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
+statement = "The Agent MUST NOT treat a connection that ends before the Client answers a permission request as approval."
+reason = "Not observable: after the connection closes the client sees nothing the agent does. The error-answer half is ACP-PERM-205."
+
+[[not_requirement]]
+citation = "docs/protocol/v2/draft/security.mdx:12; docs/protocol/v2/draft/tool-calls.mdx:351-352,381 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
+statement = "When the user selects a `reject_always` option, the Agent MUST NOT perform the requested operation."
+reason = "Unsafe: selecting `reject_always` persists a standing deny in the operator's agent. ACP-PERM-001 covers `reject_once`."
+
+[[not_requirement]]
 citation = "docs/protocol/v2/draft/tool-calls.mdx:552-554 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
 statement = "Agents SHOULD use the conventional platform signal name in `exitStatus.signal`."
 reason = "Not decidable: the platform the agent's process runs on is not on the wire (the agent command may run in a container or remotely), and other platforms may use platform-specific names, so no fixed set of names can be enforced."
@@ -832,7 +842,7 @@ reason = "Unobservable: whether a request belongs to background work is internal
 [[not_requirement]]
 citation = "docs/protocol/v2/draft/tool-calls.mdx:391 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
 statement = "Agents SHOULD NOT give a permission option a `name` that contradicts its `kind`."
-reason = "Not mechanically decidable: it needs a natural-language judgement of `name`. The line's other half, that neither the display name nor the spelling of `optionId` overrides a rejection, is not part of this entry."
+reason = "Not mechanically decidable: it needs a natural-language judgement of `name`. The line's other half, that neither the display name nor the spelling of `optionId` overrides a rejection, is not part of this entry: the rejection half is ACP-PERM-001."
 
 [[not_requirement]]
 citation = "docs/protocol/v2/draft/tool-calls.mdx:393 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"

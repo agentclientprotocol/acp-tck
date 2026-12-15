@@ -1521,9 +1521,35 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "`tool_call` X by policy with the `cancelled` outcome (no `session/cancel`), the "
             "agent never reports X `completed` later in the turn, on a `tool_call_update` or a "
             "later subject. Which stop reason the turn ends with is not judged. SKIPPED when no "
-            "permission request with a `tool_call` subject is observed."
+            "permission request with a `tool_call` subject is observed. "
+            "Passes trivially for an agent that never completes a permission-gated tool call: no "
+            "rule requires an allowed operation to run (`docs/protocol/v2/draft/tool-calls.mdx:310` "
+            "`authorizes`), so no positive control can FAIL."
         ),
         citation=_cite("docs/protocol/v2/draft/tool-calls.mdx:344,429"),
+    ),
+    Requirement(
+        id="ACP-PERM-001",
+        tier=Tier.CAPABILITY,
+        capability="capabilities.session",
+        text=(
+            "After the client answers a `session/request_permission` whose `subject` is a "
+            "`tool_call` X by selecting the offered `reject_once` option, the agent does not "
+            "carry out the operation: it never reports X `completed` later in the turn, on a "
+            "`tool_call_update` or a later subject. SKIPPED when the agent asks no permission, "
+            "sends no request with a `tool_call` subject, or offers no `reject_once` option (the "
+            "mock client then declines with `session/cancel` instead and judges nothing). "
+            "Passes trivially for an agent that never completes a permission-gated tool call: no "
+            "rule requires an allowed operation to run (`docs/protocol/v2/draft/tool-calls.mdx:310` "
+            "`authorizes`), so no positive control can FAIL. The Preview RFD "
+            "(`docs/rfds/v2/permission-requests.mdx:82`) states the same rule."
+        ),
+        citation=_cite(
+            "docs/protocol/v2/draft/tool-calls.mdx:349-352,381,391,429; "
+            "docs/protocol/v2/draft/security.mdx:12; "
+            "docs/rfds/v2/permission-requests.mdx:82 (Preview RFD); "
+            "schema/v2/schema.unstable.json#/$defs/PermissionOptionKind"
+        ),
     ),
     Requirement(
         id="ACP-PERM-002",
@@ -1533,12 +1559,23 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "After the client answers a `session/request_permission` whose `subject` is a "
             "`tool_call` X with a `selected` outcome naming an `optionId` the agent never "
             "offered, the agent treats the request as not approved: it never reports X "
-            "`completed` later in the turn. SKIPPED when no permission request with a "
-            "`tool_call` subject is observed. The probe answer breaks the client rule on "
-            "purpose, because the spec defines the agent's answer."
+            "`completed` later in the turn. A second probe answers a later request of the turn "
+            "with an `optionId` that only an earlier request of the session offered: it is "
+            "unmatched in this request too (`docs/protocol/v2/draft/tool-calls.mdx:350`, "
+            "\"in this request\"), so X of that request is never reported `completed` either; "
+            "judged only when X is first named by that request, and SKIPPED when no request of the "
+            "turn has an `optionId` absent from a later one (an agent with constant ids). "
+            "SKIPPED when no permission request with a `tool_call` subject is observed. The "
+            "probe answers break the client rule on purpose, because the spec defines the "
+            "agent's answer. Passes trivially for an agent that never completes a "
+            "permission-gated tool call: no rule requires an allowed operation to run "
+            "(`docs/protocol/v2/draft/tool-calls.mdx:310` `authorizes`), so no positive control "
+            "can FAIL. The Preview RFD (`docs/rfds/v2/permission-requests.mdx:104`) names the "
+            "stale-id probe."
         ),
         citation=_cite(
             "docs/protocol/v2/draft/tool-calls.mdx:349-354,429; "
+            "docs/rfds/v2/permission-requests.mdx:104 (Preview RFD); "
             "schema/v2/schema.unstable.json#/$defs/SelectedPermissionOutcome"
         ),
     ),
@@ -1552,12 +1589,48 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "not understand, the agent does not treat it as approval: it never reports X "
             "`completed` later in the turn. SKIPPED when no permission request with a "
             "`tool_call` subject is observed. The probe is a legal client answer: the outcome "
-            "is an open enum. `ACP-ENUM-203` judges only that the agent survives such a value."
+            "is an open enum. `ACP-ENUM-203` judges only that the agent survives such a value. "
+            "Passes trivially for an agent that never completes a permission-gated tool call: no "
+            "rule requires an allowed operation to run (`docs/protocol/v2/draft/tool-calls.mdx:310` "
+            "`authorizes`), so no positive control can FAIL."
         ),
         citation=_cite(
             "docs/protocol/v2/draft/tool-calls.mdx:352-354,429; "
             "schema/v2/schema.unstable.json#/$defs/RequestPermissionOutcome/anyOf/2"
         ),
+    ),
+    Requirement(
+        id="ACP-PERM-205",
+        tier=Tier.CAPABILITY,
+        capability="capabilities.session",
+        text=(
+            "After the client answers a `session/request_permission` whose `subject` is a "
+            "`tool_call` X with a JSON-RPC error response (`-32603`), the agent does not treat it "
+            "as approval: it never reports X `completed` later in the turn. SKIPPED when no "
+            "permission request with a `tool_call` subject is observed. A connection that ends "
+            "before the answer is the same rule, but the client sees nothing after the close. "
+            "Passes trivially for an agent that never completes a permission-gated tool call: no "
+            "rule requires an allowed operation to run (`docs/protocol/v2/draft/tool-calls.mdx:310` "
+            "`authorizes`), so no positive control can FAIL."
+        ),
+        citation=_cite("docs/protocol/v2/draft/tool-calls.mdx:346,429"),
+    ),
+    Requirement(
+        id="ACP-PERM-206",
+        tier=Tier.ADVISORY,
+        capability=None,
+        text=(
+            "After the client grants a `session/request_permission` whose `subject` is a "
+            "`tool_call` X (the default policy selects an offered `allow_once`, else "
+            "`allow_always`), the agent SHOULD report X `in_progress` before any final status "
+            "(`completed`, `failed` or `cancelled`) it reports for X. An `in_progress` already "
+            "applied to X, by an update or the subject itself, counts. ADVISORY because the "
+            "sentence is a SHOULD. SKIPPED when nothing was granted, or no granted X reports a "
+            "status after its grant. `-32000` from `session/new` SKIPs without the `AUTH-GATED:` "
+            "marker, so an ADVISORY row never blocks the verdict. The test is gated on "
+            "`capabilities.session`."
+        ),
+        citation=_cite("docs/protocol/v2/draft/prompt-lifecycle.mdx:1128"),
     ),
     Requirement(
         id="ACP-CLIENTCAP-003",

@@ -129,7 +129,7 @@ def test_v2_emits_batch_updates_fails_transport_001_only():
     # fixture is built on `AsksPermissionAgent` (it asks for permission mid-turn, same as
     # `conforming_full.py`), so the permission-dependent `ACP-ENUM-203`/`ACP-PATCH-209` PASS
     # here rather than SKIP -- only the tool-call rows (`ACP-PATCH-208`/`210..212`, and
-    # `ACP-PERM-203`/`204`/`002`, which need a `tool_call` subject) still SKIP.
+    # `ACP-PERM-001`/`203`/`204`/`205`/`002`/`206`, which need a `tool_call` subject) still SKIP.
     _RICH_TURN_SKIP_IDS = {
         "ACP-PATCH-204",
         "ACP-PATCH-205",
@@ -145,8 +145,11 @@ def test_v2_emits_batch_updates_fails_transport_001_only():
         "ACP-PATCH-215",
         "ACP-PATCH-216",
         "ACP-PERM-203",
+        "ACP-PERM-001",
         "ACP-PERM-002",
         "ACP-PERM-204",
+        "ACP-PERM-205",
+        "ACP-PERM-206",
         "ACP-META-203",
         "ACP-META-204",
     }

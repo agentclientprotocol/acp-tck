@@ -20,8 +20,8 @@ from .._runner import FIXTURES_DIR_V2, _PERMISSION_FLOW_K, _fails, _fails_for, _
 
 # `ACP-PROMPTCAP-001/002/003` SKIP whenever the agent doesn't advertise the corresponding
 # `capabilities.session.prompt.*` marker, and `ACP-PERM-201`/`202` SKIP whenever a turn never
-# actually triggers a `session/request_permission` (`ACP-PERM-203`/`204`/`002` also need a `tool_call`
-# subject) -- both legitimate, expected SKIPs (not
+# actually triggers a `session/request_permission` (`ACP-PERM-001`/`203`/`204`/`205`/`002`/`206` also need a
+# `tool_call` subject) -- both legitimate, expected SKIPs (not
 # FAILs) for a fixture that neither advertises nor exercises them.
 #
 # A fixture that never opts into `_base.py`'s `_send_rich_turn_updates` (`emit_rich_turn_updates`
@@ -60,8 +60,11 @@ _NOT_ADVERTISED_OR_EXERCISED_SKIP_IDS = {
     "ACP-PERM-201",
     "ACP-PERM-202",
     "ACP-PERM-203",
+    "ACP-PERM-001",
     "ACP-PERM-002",
     "ACP-PERM-204",
+    "ACP-PERM-205",
+    "ACP-PERM-206",
     "ACP-ENUM-203",
     "ACP-ENUM-204",
     "ACP-META-203",
@@ -299,8 +302,11 @@ def test_no_idle_after_running_fails_every_run_prompt_dependent_id():
         "ACP-PATCH-209",
         "ACP-PERM-202",
         "ACP-PERM-203",
+        "ACP-PERM-001",
         "ACP-PERM-002",
         "ACP-PERM-204",
+        "ACP-PERM-205",
+        "ACP-PERM-206",
         "ACP-PATCH-210",
         "ACP-PATCH-211",
         "ACP-PATCH-212",
@@ -494,8 +500,11 @@ def test_update_wrong_session_fails_every_run_prompt_dependent_id():
         "ACP-PATCH-209",
         "ACP-PERM-202",
         "ACP-PERM-203",
+        "ACP-PERM-001",
         "ACP-PERM-002",
         "ACP-PERM-204",
+        "ACP-PERM-205",
+        "ACP-PERM-206",
         "ACP-PATCH-210",
         "ACP-PATCH-211",
         "ACP-PATCH-212",

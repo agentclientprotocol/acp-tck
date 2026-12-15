@@ -27,7 +27,7 @@ def test_v2_conforming_agent_passes_everything():
     `configOptions`, no
     `authMethods`, and it never asks for permission or opts into `_send_rich_turn_updates`. So
     every capability row that needs more than that SKIPs rather than PASSes:
-    `ACP-PROMPTCAP-001/002/003` ("not advertised"), `ACP-PERM-201..204`/`ACP-PERM-002` ("no
+    `ACP-PROMPTCAP-001/002/003` ("not advertised"), `ACP-PERM-201..206`/`ACP-PERM-001`/`ACP-PERM-002` ("no
     permission request observed"), `ACP-DELETE-001..003/204/205`/`ACP-ARCHIVE-002..006,201`/`ACP-ADDDIRS-001/202`/`ACP-MCP-201/202`/
     `ACP-FORK-201..205`/`ACP-SYSPROMPT-001/202`/`ACP-CONFIG-001/002/201/203/206` (session-management
     extras absent), `ACP-AUTH-003/004/006` (no
