@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: announces each cursor with a first `cursor_update` that has no `anchor`
 (the first update for a `cursorId` MUST include it). It otherwise behaves like a conforming
-cursor-announcing agent. Violates ACP-CURSOR-001 only.
+cursor-announcing agent. Violates ACP-CURSOR-001, and as a cascade the
+ADVISORY ACP-FORK-005: no cursor is anchored `after` the last entity.
 """
 
 import sys

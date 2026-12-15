@@ -1,4 +1,4 @@
-"""Unit tests for the v1 ACP-CURSOR-001/002/004 judging over a synthetic transcript."""
+"""Unit tests for the v1 ACP-CURSOR-001/002/004 and ACP-FORK-005 judging over a synthetic transcript."""
 
 from __future__ import annotations
 
@@ -11,6 +11,9 @@ from tck.v1.conformance.test_cursors import (
     _replayed_cursor_ids,
     anchor_problems,
     compared_loads,
+    end_cursor_findings,
+    end_cursors,
+    last_entity,
     unreported_anchor_problems,
 )
 
@@ -161,3 +164,86 @@ def test_replayed_cursors_are_keyed_by_type_position_and_ordinal():
         ("compaction", "before", 0): ("c2",),
         ("session_message", "_tck_custom", 0): ("c3",),
     }
+
+
+# --- ACP-FORK-005: the end cursor of each turn and replay ---
+
+_MESSAGE = _update({"sessionUpdate": "agent_message_chunk", "messageId": "m1", "content": {"type": "text", "text": "x"}})
+_MESSAGE_AFTER = {"type": "agent_message", "messageId": "m1", "position": "after"}
+
+
+def _prompt(request_id: int) -> tuple[Direction, dict[str, Any]]:
+    return Direction.SENT, {"id": request_id, "method": "session/prompt", "params": {"sessionId": _SESSION}}
+
+
+def test_end_cursor_before_the_prompt_response_conforms():
+    connection = _connection(_prompt(1), _MESSAGE, _cursor("c1", _MESSAGE_AFTER, capabilities={"fork": {}}), _reply(1))
+    assert end_cursor_findings(connection) == (1, [])
+
+
+def test_end_cursor_after_the_response_or_without_fork_or_before_the_entity_is_a_finding():
+    late = _connection(_prompt(1), _MESSAGE, _reply(1), _cursor("c1", _MESSAGE_AFTER, capabilities={"fork": {}}))
+    judged, problems = end_cursor_findings(late)
+    assert judged == 1 and len(problems) == 1 and "prompt turn 1" in problems[0] and "agent_message 'm1'" in problems[0]
+    no_fork = _connection(_prompt(1), _MESSAGE, _cursor("c1", _MESSAGE_AFTER, capabilities={"rewind": {}}), _reply(1))
+    assert end_cursor_findings(no_fork)[0] == 1 and len(end_cursor_findings(no_fork)[1]) == 1
+    cleared = _connection(
+        _prompt(1),
+        _MESSAGE,
+        _cursor("c1", _MESSAGE_AFTER, capabilities={"fork": {}}),
+        _cursor("c1", capabilities=None),
+        _reply(1),
+    )
+    assert len(end_cursor_findings(cleared)[1]) == 1
+    before = _connection(
+        _prompt(1),
+        _MESSAGE,
+        _cursor("c1", {**_MESSAGE_AFTER, "position": "before"}, capabilities={"fork": {}}),
+        _reply(1),
+    )
+    assert len(end_cursor_findings(before)[1]) == 1
+
+
+def test_the_last_entity_is_the_one_reported_last_by_first_report():
+    """A later update of an entity already reported does not make it the last one; a tool call
+    reported after the message is."""
+    update = _update({"sessionUpdate": "tool_call_update", "toolCallId": "t1"})
+    connection = _connection(_prompt(1), _TOOL, _MESSAGE, update, _reply(1))
+    assert last_entity(connection.transcript, _SESSION, (0, 4)) == ("agent_message", "m1")
+    after_tool = _connection(_prompt(1), _MESSAGE, _TOOL, _cursor("c1", _TOOL_ANCHOR, capabilities={"fork": {}}), _reply(1))
+    assert last_entity(after_tool.transcript, _SESSION, (0, 4)) == ("tool_call", "t1")
+    assert end_cursor_findings(after_tool) == (1, [])
+    anchored_to_the_message = _connection(
+        _prompt(1), _MESSAGE, _TOOL, _cursor("c1", _MESSAGE_AFTER, capabilities={"fork": {}}), _reply(1)
+    )
+    assert len(end_cursor_findings(anchored_to_the_message)[1]) == 1
+
+
+def test_a_window_whose_last_entity_has_no_id_or_no_entity_is_not_judged():
+    anonymous = _update({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "x"}})
+    for lines in (
+        (_prompt(1), anonymous, _reply(1)),
+        (_prompt(1), _MESSAGE, anonymous, _reply(1)),
+        (_prompt(1), _reply(1)),
+    ):
+        assert end_cursor_findings(_connection(*lines)) == (0, [])
+    assert end_cursors(_connection(_prompt(1), anonymous, _reply(1)).transcript, _SESSION, (0, 2)) is None
+
+
+def test_a_prompt_that_got_an_error_is_not_judged():
+    connection = _connection(_prompt(1), _MESSAGE, _reply(1, ok=False))
+    assert end_cursor_findings(connection) == (0, [])
+
+
+def test_replay_end_needs_the_cursor_inside_the_load_and_a_failed_load_is_not_judged():
+    replayed = _connection(_load(5), _MESSAGE, _cursor("c1", _MESSAGE_AFTER, capabilities={"fork": {}}), _reply(5))
+    assert end_cursor_findings(replayed) == (1, [])
+    missing = _connection(_load(5), _MESSAGE, _reply(5), _cursor("c1", _MESSAGE_AFTER, capabilities={"fork": {}}))
+    judged, problems = end_cursor_findings(missing)
+    assert judged == 1 and "session/load replay 1" in problems[0]
+    earlier_cursor_only = _connection(
+        _MESSAGE, _cursor("c1", _MESSAGE_AFTER, capabilities={"fork": {}}), _load(5), _MESSAGE, _reply(5)
+    )
+    assert len(end_cursor_findings(earlier_cursor_only)[1]) == 1  # the replay must announce it again
+    failed = _connection(_load(5), _MESSAGE, _reply(5, ok=False))
+    assert end_cursor_findings(failed) == (0, [])

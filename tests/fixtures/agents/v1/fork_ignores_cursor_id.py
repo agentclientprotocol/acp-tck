@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Non-conforming fixture: `session/fork` accepts any `cursorId`, forking the whole session when the
-cursor was never issued (as if `cursorId` had been omitted). It otherwise behaves like a conforming
-cursor-announcing agent. Violates ACP-CURSOR-003 only.
+"""Non-conforming fixture: `session/fork` accepts any `cursorId`, forking as if `cursorId` had been
+omitted when the cursor was never issued. A cursor it did issue still forks at its position. It
+otherwise behaves like a conforming cursor-announcing agent. Violates ACP-CURSOR-003 only.
 """
 
 import sys

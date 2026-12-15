@@ -1,4 +1,4 @@
-"""Session-cursor conformance: ACP-CURSOR-001..004.
+"""Session-cursor conformance: ACP-CURSOR-001..004, and ACP-FORK-005 (the end-of-session fork cursor).
 
 Cursors are only sent to a client that advertised `clientCapabilities.session.cursors`, which
 every other connection in this suite leaves out (ACP-CLIENTCAP-009 depends on that). So the rows
@@ -9,7 +9,9 @@ with a fabricated `cursorId` when `fork` is advertised. It is made once per run 
 judges the same traffic. Cursors are unstable and optional ("an Agent that supports cursors
 announces them"), so an agent that announces none passes ACP-CURSOR-001/002 vacuously and SKIPs
 ACP-CURSOR-004. ACP-CURSOR-003 is literal: it probes every agent that advertises `fork`. A turn
-that outlasts `--timeout` FAILs every row, like any broken setup.
+that outlasts `--timeout` FAILs every row, like any broken setup. ACP-FORK-005 (ADVISORY, gated on
+`fork`) judges the same traffic: each prompt turn's end and each replay's end must have announced a
+fork-capable cursor `after` the last entity.
 """
 
 from __future__ import annotations
@@ -25,10 +27,13 @@ from tck.common.plugin import capability_is_supported, register_active_process
 from tck.v1.protocol import INVALID_PARAMS
 
 from ._helpers import (
+    AnnouncedCursor,
+    announced_cursors,
     connected_agent,
     new_session,
     quiet_period,
     run_prompt,
+    session_update_kind,
     skip_if_version_mismatch,
 )
 
@@ -358,3 +363,116 @@ async def test_cursor_ids_are_stable_across_loads(request, agent_launch, agent_i
     assert not changed, "ACP-CURSOR-004: the same position got a different `cursorId` on the next load: " + "; ".join(
         changed
     )
+
+
+def last_entity(
+    transcript: list, session_id: str, window: tuple[int, int]
+) -> tuple[str, str] | None:
+    """`(type, ID)` of the entity `session_id`'s updates in `window` (`[start, end)` transcript
+    indices) reported last, entities ordered by their first report (`_ENTITY_OF_UPDATE`): a later
+    update of an entity already reported does not move it. `None` when the window reported no
+    entity, or the last one carries no string ID to anchor to (such a window is not judged)."""
+    seen: set[tuple[str, Any]] = set()
+    last: tuple[str, Any] | None = None
+    for entry in transcript[window[0] : window[1]]:
+        if entry.direction is not Direction.RECEIVED:
+            continue
+        kind = session_update_kind(entry, session_id)
+        if kind not in _ENTITY_OF_UPDATE:
+            continue
+        entity_type, field = _ENTITY_OF_UPDATE[kind]
+        entity_id = entry.parsed["params"]["update"].get(field)
+        entity = (entity_type, entity_id if isinstance(entity_id, str) else None)
+        if entity[1] is None or entity not in seen:
+            seen.add(entity)
+            last = entity
+    return last if last is not None and last[1] is not None else None
+
+
+def end_cursors(transcript: list, session_id: str, window: tuple[int, int]) -> list[AnnouncedCursor] | None:
+    """The cursors `session_id` announced in `window` that advertise `capabilities.fork` and sit
+    `after` the window's last entity (`last_entity`), by first announcement: the end-of-session
+    fork cursors (`session-fork.mdx:115`). `None` when the window is not judged."""
+    entity = last_entity(transcript, session_id, window)
+    if entity is None:
+        return None
+    return [
+        cursor
+        for cursor in announced_cursors(transcript[window[0] : window[1]], session_id)
+        if cursor.can_fork
+        and cursor.anchor is not None
+        and cursor.anchor.get("position") == "after"
+        and _anchored_entity(cursor.anchor) == entity
+    ]
+
+
+def _turn_windows(connection: CursorsConnection) -> list[tuple[str, tuple[int, int]]]:
+    """`(label, (start, end))` for each `session/prompt` of the TCK's session that got a result:
+    the window runs from the session's start (or its last successful load before the prompt, which
+    rebuilt the session) to the response, so a cursor announced before the response counts."""
+    loads = _successful_loads(connection)
+    windows = []
+    for index, entry in enumerate(connection.transcript):
+        message = entry.parsed
+        if entry.direction is not Direction.SENT or not (
+            isinstance(message, dict) and message.get("method") == "session/prompt"
+        ):
+            continue
+        params = message.get("params")
+        if not isinstance(params, dict) or params.get("sessionId") != connection.session_id:
+            continue
+        response = next(
+            (
+                later
+                for later in range(index + 1, len(connection.transcript))
+                if connection.transcript[later].direction is Direction.RECEIVED
+                and connection.transcript[later].matches_id(message.get("id"))
+            ),
+            None,
+        )
+        if response is None or "result" not in connection.transcript[response].parsed:
+            continue
+        start = max((load for load in loads if load < index), default=0)
+        windows.append((f"prompt turn {len(windows) + 1}", (start, response)))
+    return windows
+
+
+def end_cursor_findings(connection: CursorsConnection) -> tuple[int, list[str]]:
+    """ACP-FORK-005's `(windows judged, findings)`: each turn end and each successful load's replay
+    end is a window (`_turn_windows`, `_successful_loads`) that needs an end cursor (`end_cursors`)."""
+    windows = _turn_windows(connection)
+    windows += [
+        (f"session/load replay {number}", (start, end))
+        for number, (start, end) in enumerate(sorted(_successful_loads(connection).items()), 1)
+    ]
+    judged, problems = 0, []
+    for label, window in windows:
+        cursors = end_cursors(connection.transcript, connection.session_id, window)
+        if cursors is None:
+            continue
+        judged += 1
+        if not cursors:
+            entity = last_entity(connection.transcript, connection.session_id, window)
+            problems.append(
+                f"the end of {label} announced no cursor with `capabilities.fork` anchored `after` the last "
+                f"entity ({entity[0]} {entity[1]!r}) before the "
+                + ("`session/prompt` response" if label.startswith("prompt") else "`session/load` response")
+            )
+    return judged, problems
+
+
+@pytest.mark.requirement("ACP-FORK-005")
+@pytest.mark.capability("agentCapabilities.sessionCapabilities.fork")
+async def test_turn_and_replay_ends_announce_a_fork_cursor(
+    request, agent_launch, agent_initialize_result, tmp_path
+):
+    """ACP-FORK-005 (ADVISORY). See module docstring and `end_cursor_findings`. SKIPs when the agent
+    announced no cursor at all on the connection, or when no turn or replay ended with an entity
+    that carries an ID."""
+    connection = await cursors_connection(request, agent_launch, agent_initialize_result, tmp_path)
+    if not any(kind == "cursor_update" for _, kind, _ in _session_events(connection)):
+        pytest.skip("the agent announced no cursor on the connection (cursors are an optional unstable feature)")
+    judged, problems = end_cursor_findings(connection)
+    if judged == 0:
+        pytest.skip("no prompt turn or replay ended with an entity that has an ID to anchor a cursor to")
+    assert not problems, "ACP-FORK-005: " + "; ".join(problems)

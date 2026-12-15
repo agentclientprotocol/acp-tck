@@ -120,7 +120,7 @@ reason = "Not observable from a client: it cannot tell whether a list still appl
 [[not_requirement]]
 citation = "docs/protocol/v1/draft/prompt-turn.mdx:686-690; docs/protocol/v1/draft/session-fork.mdx:101 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
 statement = "Agents SHOULD accept a cursor for as long as they retain the history at its position, and the source session's cursors stay valid after a fork. The Agent can stop accepting a cursor at any time, and SHOULD then send a `cursor_update` that clears the cursor's `capabilities`, if the session is active on a connection."
-reason = "Not observable from a client: whether the agent still retains the history, and when it stops accepting a cursor, is internal and may happen at any time, so a rejected cursor proves no violation and no deadline bounds the clearing update. A positive `session/fork` at a fresh cursor is left out for the same reason."
+reason = "Not observable from a client: whether the agent still retains the history, and when it stops accepting a cursor, is internal and may happen at any time, so a rejected cursor proves no violation and no deadline bounds the clearing update. ACP-FORK-007 forks at a cursor announced just before and SKIPs when the fork is rejected, for the same reason: it judges the copied history, not the acceptance."
 
 [[not_requirement]]
 citation = "docs/protocol/v1/draft/prompt-turn.mdx:342-346 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"

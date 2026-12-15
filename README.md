@@ -283,14 +283,15 @@ spec commit recorded in `src/tck/v1/schema/VENDORED.md`.
 - Session lifecycle: `session/new` (including stdio MCP servers: accepted and connected to), `session/load`,
   `session/resume`, `session/list`, `session/delete`, `session/close`, `session/archive`/`unarchive`,
   `session/fork` without a cursor (it succeeds, the new session is active, an unknown source gets `-32002`, `fork` comes
-  with `loadSession`), `session/set_title` (including a rename during a turn), `additionalDirectories`, `systemPrompt`
+  with `loadSession`, the source session stays unchanged), `session/set_title` (including a rename during a turn), `additionalDirectories`, `systemPrompt`
 - `session/prompt` turns and `session/cancel`, including the cancellation race handling described above
 - Session `modes` and `configOptions`, `session/options`, and initial `configOptions` values on session setup
 - Prompt content capabilities (`image`/`audio`/`embeddedContext`)
 - Permission requests (a rejected or unrecognised answer is not approval) and plan updates (markdown plans with an
   absolute `path`)
-- Prompt suggestions (`prompt_suggestions_update`) and session cursors (`cursor_update` anchors, and `session/fork`
-  rejecting a cursor the agent never issued)
+- Prompt suggestions (`prompt_suggestions_update`) and session cursors (`cursor_update` anchors, a fork-capable cursor
+  announced at the end of each turn and replay, and `session/fork` rejecting a cursor the agent never issued and
+  forking at the end-of-turn cursor with a fork point that stays fixed)
 - Authentication surface: `authMethods` (including `terminal` methods when the client enables them), `authenticate`,
   `logout`, `auth/status` (also after `session/new`) and `auth/status_update` (sent after a login that changes the
   status, never repeated, `not_required` and `authenticated` consistent with `session/new` and `accounts`)

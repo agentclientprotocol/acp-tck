@@ -2278,7 +2278,8 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         text=(
             "`session/fork` with a `cursorId` the agent did not issue for that session is "
             "rejected with `-32602`: the agent does not fork at another position and does not "
-            "treat the request as if `cursorId` had been omitted (a whole-session fork). Probed "
+            "treat the request as if `cursorId` had been omitted (a fork at a position the "
+            "agent chooses). Probed "
             "on every agent that advertises `fork`, whether or not it announced a cursor, with "
             "a fabricated `cursorId` on the session of ACP-CURSOR-001's connection. The probe "
             "breaks a client MUST (only pass an announced cursor) on purpose, because the docs "
@@ -2286,7 +2287,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         ),
         citation=_cite(
             "docs/protocol/v1/draft/prompt-turn.mdx:676-680,682; "
-            "docs/protocol/v1/draft/session-fork.mdx:128; "
+            "docs/protocol/v1/draft/session-fork.mdx:108,122,128; "
             "schema/v1/schema.unstable.json#/$defs/ForkSessionRequest/properties/cursorId"
         ),
     ),
@@ -2371,6 +2372,76 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         citation=_cite(
             "docs/protocol/v1/draft/session-fork.mdx:99; "
             "docs/rfds/session-fork.mdx:68 (Draft RFD)"
+        ),
+    ),
+    Requirement(
+        id="ACP-FORK-005",
+        tier=Tier.ADVISORY,
+        capability=None,
+        text=(
+            "An agent that advertises `sessionCapabilities.fork` SHOULD announce a cursor with "
+            "`capabilities.fork` for the end of the session each time a prompt turn ends (the "
+            "`cursor_update` comes before the `session/prompt` response) and at the end of a "
+            "replay, anchored `after` the last entity in the session. Judged over "
+            "ACP-CURSOR-001's connection, on the session the TCK created: after each prompt turn "
+            "that ended with a result (a cursor announced before the response), and at the end of "
+            "each successful `session/load` (a cursor replayed before the load response). The "
+            "last entity is the one a message, tool call, `session_message` or compaction update "
+            "reported last, in the order each entity was first reported. A window whose last "
+            "entity has no ID to anchor to is not judged. SKIPs without `fork`, when the agent "
+            "announced no cursor on the connection (an optional unstable feature), and when no "
+            "window was judged. Unstable feature."
+        ),
+        citation=_cite(
+            "docs/protocol/v1/draft/session-fork.mdx:115; "
+            "docs/protocol/v1/draft/prompt-turn.mdx:633,648-651"
+        ),
+    ),
+    Requirement(
+        id="ACP-FORK-006",
+        tier=Tier.CAPABILITY,
+        capability="agentCapabilities.sessionCapabilities.fork",
+        text=(
+            "`session/fork` does not change the source session. The probe forks a session after "
+            "one prompt turn, sends a prompt with text of its own to the new session, then "
+            "replays the source with `session/load`: the replay must not contain the fork's "
+            "prompt text. The statement has no RFC 2119 keyword, but it defines what a fork is "
+            "(\"creates a new session from the history of an existing one\") and an agent opts "
+            "into that by advertising `fork`, so a break is a defect of the feature: CAPABILITY. "
+            "Judged on the text of the replayed user messages. The agent need not report a "
+            "prompt as a session update, so the row SKIPs when the replay lacks the source's own "
+            "prompt text (nothing to compare), without `loadSession`, when the fork or the load "
+            "does not succeed, and on a `-32000` reply. Unstable feature."
+        ),
+        citation=_cite(
+            "docs/protocol/v1/draft/session-fork.mdx:101; "
+            "docs/protocol/v1/draft/session-fork.mdx:6; "
+            "docs/protocol/v1/draft/session-setup.mdx:136; "
+            "docs/protocol/v1/draft/prompt-turn.mdx:659"
+        ),
+    ),
+    Requirement(
+        id="ACP-FORK-007",
+        tier=Tier.CAPABILITY,
+        capability="agentCapabilities.sessionCapabilities.fork",
+        text=(
+            "The fork point of a `session/fork` at a cursor is fixed: forking at the cursor "
+            "announced at the end of the first prompt turn copies the history up to that turn "
+            "and nothing after it, also once the source session has gone on. The probe runs a "
+            "second turn on the source, forks at the first turn's end cursor and replays the "
+            "fork with `session/load`: the replay must not contain the second prompt's text. "
+            "The statements have no RFC 2119 keyword, but they define the fork point and the "
+            "agent opts into them by advertising `fork`, so a break is a defect of the feature: "
+            "CAPABILITY. Judged on the text of the replayed user messages. The agent need not "
+            "report a prompt as a session update, so the row SKIPs when the fork's replay lacks "
+            "the first prompt's text, without `loadSession`, without a fork-capable cursor "
+            "announced at the end of the first turn, when the fork or the load does not "
+            "succeed, and on a `-32000` reply. Unstable feature."
+        ),
+        citation=_cite(
+            "docs/protocol/v1/draft/session-fork.mdx:106,112,118; "
+            "docs/protocol/v1/draft/session-setup.mdx:136; "
+            "docs/protocol/v1/draft/prompt-turn.mdx:659"
         ),
     ),
     Requirement(

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: anchors each cursor to a message id it never reported on the session. It
-otherwise behaves like a conforming cursor-announcing agent. Violates ACP-CURSOR-002 only.
+otherwise behaves like a conforming cursor-announcing agent. Violates ACP-CURSOR-002, and as a cascade the
+ADVISORY ACP-FORK-005: no cursor is anchored `after` the last entity.
 """
 
 import sys
