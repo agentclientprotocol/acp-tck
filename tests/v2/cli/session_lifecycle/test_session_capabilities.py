@@ -729,3 +729,74 @@ def test_leaks_mcp_credentials_fixtures_fail_session_006_advisory_only():
         assert _fails(statuses) == {"ACP-SESSION-006"}, f"{fixture}:\n{result.stdout}"
         for req_id in ("ACP-MCP-201", "ACP-MCP-202", "ACP-MCP-203", "ACP-MCP-204", "ACP-MCP-205"):
             assert statuses.get(req_id) == "PASS", f"{fixture} {req_id}:\n{result.stdout}"
+
+
+def test_list_oldest_first_warns_list_210_only():
+    """`list_oldest_first.py` lists the two sessions the TCK creates oldest first: only the ADVISORY
+    `ACP-LIST-210` FAILs (a WARN), so the verdict stays CONFORMANT."""
+    statuses, stdout = _resume_statuses("list_oldest_first.py")
+    assert _fails(statuses) == {"ACP-LIST-210"}, stdout
+    assert statuses.get("ACP-LIST-001") == "PASS", stdout
+
+
+def test_list_oldest_first_full_run_is_conformant_with_a_warning():
+    """A full run (no `-k`): the only FAIL is the ADVISORY `ACP-LIST-210`, so the verdict is CONFORMANT."""
+    result = _run_cli(FIXTURES_DIR_V2, "list_oldest_first.py", protocol_version=2)
+    statuses = _table_statuses(result.stdout)
+    assert _fails(statuses) == {"ACP-LIST-210"}, result.stdout
+    assert "VERDICT: CONFORMANT" in result.stdout, result.stdout
+    assert result.returncode == 0, result.stdout
+
+
+def test_conforming_fixtures_list_most_recent_first_and_report_no_additional_directories():
+    """`conforming.py` and `conforming_full.py` list the most recently active session first, so
+    `ACP-LIST-210` PASSes. Neither reports `additionalDirectories`: `conforming_full.py`
+    advertises it, so `ACP-LIST-005` SKIPs for lack of an entry to judge (not a PASS)."""
+    for fixture in ("conforming.py", "conforming_full.py"):
+        statuses, stdout = _resume_statuses(fixture)
+        assert statuses.get("ACP-LIST-210") == "PASS", f"{fixture}:\n{stdout}"
+        assert statuses.get("ACP-LIST-005") == "SKIPPED", f"{fixture}:\n{stdout}"
+
+
+def test_list_omitting_updated_at_skips_list_210():
+    """`list_omits_updated_at.py` reports no `updatedAt`: entries without it are not judged, and
+    fewer than two judged entries is a SKIP."""
+    statuses, stdout = _resume_statuses("list_omits_updated_at.py")
+    assert _fails(statuses) == set(), stdout
+    assert statuses.get("ACP-LIST-210") == "SKIPPED", stdout
+
+
+def test_list_mixed_offset_timestamps_pass_list_210():
+    """`list_mixed_offset_timestamps.py` orders `updatedAt` by instant with ties and mixed offsets:
+    `ACP-LIST-210` PASSes though the strings read ascending."""
+    statuses, stdout = _resume_statuses("list_mixed_offset_timestamps.py")
+    assert _fails(statuses) == set(), stdout
+    assert statuses.get("ACP-LIST-210") == "PASS", stdout
+
+
+def test_list_relative_additional_directory_fails_list_005_only():
+    """`list_relative_additional_directory.py` advertises `session.additionalDirectories`, accepts the
+    absolute directory (`ACP-ADDDIRS-001` PASSes) and lists it as a relative path: only `ACP-LIST-005`
+    FAILs."""
+    statuses, stdout = _resume_statuses("list_relative_additional_directory.py")
+    assert _fails(statuses) == {"ACP-LIST-005"}, stdout
+    assert statuses.get("ACP-ADDDIRS-001") == "PASS", stdout
+    assert "VERDICT: NOT CONFORMANT" in stdout, stdout
+
+
+def test_list_reporting_absolute_additional_directories_passes_list_005(tmp_path):
+    """`list_reports_additional_directories.py` lists an absolute `additionalDirectories` entry on the
+    session, so `ACP-LIST-005` PASSes after judging it (recorded), not SKIPs."""
+    report = tmp_path / "report.json"
+    result = _run_cli(
+        FIXTURES_DIR_V2,
+        "list_reports_additional_directories.py",
+        protocol_version=2,
+        k="session_capabilities",
+        report_json=str(report),
+    )
+    statuses = _table_statuses(result.stdout)
+    assert _fails(statuses) == set(), result.stdout
+    assert statuses.get("ACP-LIST-005") == "PASS", result.stdout
+    by_id = {req["id"]: req for req in json.loads(report.read_text())["requirements"]}
+    assert _recorded(by_id, "ACP-LIST-005")["acp_tck_list_additional_directories_entry_count"] == "1"

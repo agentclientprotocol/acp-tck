@@ -1,5 +1,5 @@
 """Session management: `session/resume` (ACP-SESSION-203, ACP-RESUME-001/002/202/204..210/
-212..214/216..226, and ACP-ERROR-004's resume probe), `session/list` (ACP-LIST-001..003/203..205),
+212..214/216..226, and ACP-ERROR-004's resume probe), `session/list` (ACP-LIST-001..003/005/203..205/210),
 the `session_info_update` after `session/set_title` (ACP-LIST-208),
 `session/close`'s own contract (ACP-CLOSE-001/003/203/204/206 -- `ACP-CLOSE-002` is covered by
 `test_cancel.py`'s `test_close_cancels_foreground_work`, see its row text), `session/delete`
@@ -10,7 +10,7 @@ the `session_info_update` after `session/set_title` (ACP-LIST-208),
 ACP-SYSPROMPT-002/003) surfaces.
 
 Every id here except `ACP-RESUME-214`/`216`/`222`, `ACP-CLOSE-003`/`204`, `ACP-DELETE-002`,
-`ACP-LIST-207`/`208`, `ACP-ADDDIRS-204`, `ACP-MCP-201`/`202`/`204`/`205` and `ACP-SESSION-006` is
+`ACP-LIST-207`/`208`/`210`, `ACP-ADDDIRS-204`, `ACP-MCP-201`/`202`/`204`/`205` and `ACP-SESSION-006` is
 `Tier.CAPABILITY`; see the requirements module for the exact capability path each uses. Those
 still carry a `@pytest.mark.capability(...)` marker purely for the SKIP gate even though
 `Requirement.capability` is `None` (ADVISORY/INFORMATIONAL tier) -- the same independence used
@@ -32,6 +32,7 @@ import json
 import os
 import uuid
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -53,6 +54,7 @@ from ._helpers import (
     delete_session,
     drain_quiet,
     exchange_received,
+    is_absolute_path,
     is_active_state,
     iter_messages,
     last_known_background,
@@ -63,6 +65,7 @@ from ._helpers import (
     obtain_resumable_session,
     quiet_period,
     replayed_child_history_problems,
+    request_reply,
     response_error,
     resume_reaction_start,
     resume_session,
@@ -71,6 +74,7 @@ from ._helpers import (
     session_state_update,
     set_title_on_fresh_session,
     skip_if_auth_gated,
+    skip_if_auth_required,
     skip_if_turn_end_race_not_exercised,
     stdio_mcp_server,
     unannounced_resumed_child_traffic,
@@ -1396,6 +1400,120 @@ async def test_list_sessions_cwds_are_absolute(agent_launch, tmp_path, record_pr
             assert isinstance(cwd, str) and os.path.isabs(cwd), (
                 f"SessionInfo.cwd must be an absolute path, got {cwd!r}"
             )
+
+
+def _instant(value: Any) -> datetime | None:
+    """`value` as an aware instant if it is an RFC 3339 timestamp (it needs an offset, or `Z`);
+    `None` for anything else, which `ACP-LIST-210` does not judge: the schema lets an agent that
+    sends an invalid `updatedAt` have it read as absent."""
+    if not isinstance(value, str):
+        return None
+    try:
+        moment = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return moment if moment.tzinfo is not None else None
+
+
+@pytest.mark.requirement("ACP-LIST-210")
+@pytest.mark.capability("capabilities.session")
+async def test_list_sessions_most_recent_activity_first(agent_launch, tmp_path, record_property):
+    """ACP-LIST-210 (ADVISORY). Agents SHOULD return the sessions with the most recent activity
+    first (`docs/protocol/v2/draft/session-list.mdx:114`), judged through `updatedAt`, the last
+    activity (`session-list.mdx:134-136`): reading `session/list` with `params: {}` through at most
+    ten pages, no entry with an `updatedAt` is preceded by one with a strictly older one. Instants
+    are compared, not strings, and ties pass. Two sessions are created first so the list has
+    something to order, without relying on them being listed. SKIPs with fewer than two entries
+    carrying a parseable `updatedAt` (recorded in the report) and on `-32000`, never marked
+    `AUTH-GATED:` since an ADVISORY row must not block the verdict."""
+    timeout = agent_launch.default_timeout
+    async with connected_agent(agent_launch) as agent:
+        await new_session(agent, tmp_path, timeout=timeout)
+        await new_session(agent, tmp_path, timeout=timeout)
+        stamped: list[tuple[Any, datetime]] = []
+        cursor = None
+        for _ in range(_MAX_LIST_PAGES):
+            page = await request_reply(
+                agent, "session/list", {} if cursor is None else {"cursor": cursor}, timeout=timeout
+            )
+            if page.error_code == AUTHENTICATION_REQUIRED:
+                pytest.skip("session/list returned -32000 (authentication required)")
+            sessions = page.result.get("sessions") if page.result is not None else None
+            if not isinstance(sessions, list):
+                pytest.skip(
+                    f"prerequisite not met: session/list did not succeed (see ACP-LIST-001): {page.entry.text!r}"
+                )
+            for info in sessions:
+                moment = _instant(info.get("updatedAt")) if isinstance(info, dict) else None
+                if moment is not None:
+                    stamped.append((info.get("sessionId"), moment))
+            cursor = page.result.get("nextCursor")
+            if not isinstance(cursor, str):
+                break
+    record_property("acp_tck_list_order_judged_entry_count", len(stamped))
+    if len(stamped) < 2:
+        pytest.skip(f"fewer than two listed sessions carry a parseable updatedAt ({len(stamped)})")
+    for (earlier_id, earlier), (later_id, later) in zip(stamped, stamped[1:]):
+        assert not earlier < later, (
+            f"session/list is not ordered with the most recent activity first: session {earlier_id!r} "
+            f"(updatedAt {earlier.isoformat()}) is listed before session {later_id!r} "
+            f"(updatedAt {later.isoformat()}), which is more recent"
+        )
+
+
+@pytest.mark.requirement("ACP-LIST-005")
+@pytest.mark.capability("capabilities.session.additionalDirectories")
+async def test_listed_additional_directories_are_absolute(agent_launch, tmp_path, record_property):
+    """ACP-LIST-005. A session is created with an absolute additional directory, then `session/list`
+    for its `cwd` is read through at most ten pages: every `additionalDirectories` entry of every
+    listed session MUST be an absolute path (`docs/protocol/v2/draft/session-list.mdx:123-129`,
+    `docs/protocol/v2/draft/overview.mdx:324`). SKIPs when no listed session reports the field (the
+    agent MAY omit it) or when the session cannot be created or listed (ACP-ADDDIRS-001,
+    ACP-LIST-001 judge that). Records how many entries reported it."""
+    timeout = agent_launch.default_timeout
+    extra_dir = tmp_path / "extra"
+    extra_dir.mkdir()
+    reported: list[tuple[str, list[Any]]] = []
+    async with connected_agent(agent_launch) as agent:
+        created = await request_reply(
+            agent,
+            "session/new",
+            {"cwd": str(tmp_path), "additionalDirectories": [str(extra_dir)]},
+            timeout=timeout,
+        )
+        skip_if_auth_gated(created.entry)
+        if created.result is None:
+            pytest.skip(
+                "prerequisite not met: session/new with an additionalDirectories entry did not succeed "
+                f"(see ACP-ADDDIRS-001): {created.entry.text!r}"
+            )
+        cursor = None
+        for _ in range(_MAX_LIST_PAGES):
+            entry = await list_sessions(agent, cwd=tmp_path, cursor=cursor, timeout=timeout)
+            skip_if_auth_required(entry, "session/list")
+            page = entry.parsed.get("result") if isinstance(entry.parsed, dict) else None
+            sessions = page.get("sessions") if isinstance(page, dict) else None
+            if not isinstance(sessions, list):
+                pytest.skip(f"prerequisite not met: session/list did not succeed (see ACP-LIST-001): {entry.text!r}")
+            for info in sessions:
+                directories = info.get("additionalDirectories") if isinstance(info, dict) else None
+                if isinstance(directories, list) and directories:
+                    reported.append((str(info.get("sessionId")), directories))
+            cursor = page.get("nextCursor")
+            if not isinstance(cursor, str):
+                break
+    record_property("acp_tck_list_additional_directories_entry_count", len(reported))
+    if not reported:
+        pytest.skip("no listed session reports additionalDirectories (the agent MAY omit the field)")
+    relative = [
+        f"{session_id}: {directory!r}"
+        for session_id, directories in reported
+        for directory in directories
+        if not is_absolute_path(directory)
+    ]
+    assert not relative, (
+        "session/list reported additionalDirectories entries that are not absolute paths: " + "; ".join(relative)
+    )
 
 
 # --- session metadata (ACP-LIST-208, `session/set_title`) ---

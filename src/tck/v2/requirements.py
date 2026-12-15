@@ -3045,6 +3045,25 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         ),
     ),
     Requirement(
+        id="ACP-LIST-005",
+        tier=Tier.CAPABILITY,
+        capability="capabilities.session.additionalDirectories",
+        text=(
+            "Every entry of `additionalDirectories` in the `SessionInfo` objects `session/list` "
+            "returns is an absolute path: the field reports the session's additional workspace "
+            "roots, and each path MUST be absolute. Checked with a new session created with an "
+            "absolute additional directory, then `session/list` filtered by its `cwd`, following "
+            "`nextCursor` for at most ten pages. SKIPs when the session cannot be created or "
+            "listed (`ACP-ADDDIRS-001`, `ACP-LIST-001`), or when no listed session reports the "
+            "field (an agent MAY omit it). Shared id with v1."
+        ),
+        citation=_cite(
+            "schema/v2/schema.unstable.json#/$defs/SessionInfo/properties/additionalDirectories; "
+            "docs/protocol/v2/draft/session-list.mdx:123-129; "
+            "docs/protocol/v2/draft/overview.mdx:324"
+        ),
+    ),
+    Requirement(
         id="ACP-LIST-207",
         tier=Tier.ADVISORY,
         capability=None,
@@ -3100,6 +3119,26 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "docs/protocol/v2/draft/session-config-options.mdx:395-397; "
             "docs/protocol/v2/draft/initialization.mdx:354-359; "
             "schema/v2/schema.unstable.json#/$defs/SetSessionTitleResponse"
+        ),
+    ),
+    Requirement(
+        id="ACP-LIST-210",
+        tier=Tier.ADVISORY,
+        capability=None,
+        text=(
+            "`session/list` returns the sessions with the most recent activity first: across the "
+            "`params: {}` result (following `nextCursor` for at most ten pages), no entry with an "
+            "`updatedAt` is preceded by an entry whose `updatedAt` is strictly older. The "
+            "timestamps are compared as instants (RFC 3339 offsets may differ) and ties pass. "
+            "Entries without a parseable `updatedAt` are not judged. SKIPs with fewer than two "
+            "entries carrying one, and on a `-32000` answer. Two sessions are created first so "
+            "that the list has something to order, but the test does not rely on them being "
+            "listed. \"Most recent activity\" is judged through `updatedAt`, which the spec "
+            "defines as the last activity."
+        ),
+        citation=_cite(
+            "docs/protocol/v2/draft/session-list.mdx:114,134-136; "
+            "schema/v2/schema.unstable.json#/$defs/ListSessionsResponse/properties/sessions"
         ),
     ),
     Requirement(
