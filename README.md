@@ -319,7 +319,8 @@ validated against the draft shapes when used. The schema is pinned to the spec c
 `src/tck/v2/schema/VENDORED.md`.
 
 - `initialize` and version negotiation, including a v2-only agent's required behavior when asked for `1`, and the
-  initialization rules (requests before `initialize`, repeated `initialize`)
+  initialization rules (requests before `initialize`, repeated `initialize`: one repeated after another request is
+  rejected with `-32600`, and a failed repeat, `-32022` included, leaves the earlier initialization in effect)
 - `session/new` baseline, MCP server config, `additionalDirectories`, `systemPrompt`
 - Core `session/prompt` turn/`state_update` lifecycle (turn completion via `state_update`, not the prompt response),
   prompts sent during active work, and background work lists
@@ -328,12 +329,14 @@ validated against the draft shapes when used. The schema is pinned to the spec c
 - Prompt content capabilities (`image`/`audio`/`embeddedContext`), and rejection of unknown or unadvertised content
 - Prompt `idempotencyKey` (a retry returns the original `messageId` without a second insertion), prompt suggestions,
   and skills (`skill` commands and prompt blocks)
-- `session/request_permission` flow and tool-call status rules, `tool_call/cancel` and `terminal/cancel`
+- `session/request_permission` flow and tool-call status rules, `tool_call/cancel` and `terminal/cancel` (including
+  `-32002` for a session no one created)
 - Subagents: child announcement, mirroring and idle state, requests that name a child, `session/list`
   never returning one, pending child requests withdrawn when the parent is closed or the child is stopped, and
   children in resume replay (`ACP-SUBAGENT-*`; they SKIP when the agent exposes no child)
 - Agent -> client method rules (including the `_`/`$/`-prefix extensibility rule)
-- stdio transport and the JSON-RPC envelope (request ids, no batching: JSON arrays are rejected)
+- stdio transport and the JSON-RPC envelope (request ids, `id: null` requests rejected with `-32600`, no batching: JSON
+  arrays are rejected)
 - Session management: `session/resume` (including replay ordering and `replay_complete`), session cursors,
   `session/list`, `session/set_title`, `session/close`/`delete`, `session/fork`, `session/archive`/`unarchive`,
   `session/set_config_option`/`configOptions`, `session/options` and initial `configOptions` values, slash commands
@@ -341,7 +344,8 @@ validated against the draft shapes when used. The schema is pinned to the spec c
 - Keyed upsert/patch semantics (messages, tool calls, terminals), diff and `git_patch` paths, markdown plan paths,
   open-enum emitter rules (custom values must be `_`
   -prefixed)
-- Error codes (unknown sessions, unadvertised methods, reserved ranges), extensibility/`_meta` (including trace
+- Error codes (unknown sessions, unadvertised methods such as `auth/status`, `session/set_title`, `quota/status` and
+  `session/status`, reserved ranges), extensibility/`_meta` (including trace
   context keys), schema hygiene, error shape, shutdown promptness
 - `INFORMATIONAL` probes: malformed JSON, structurally-invalid requests, stderr volume, whether stdio/http MCP servers
   are accepted, how a prompt sent during active work is handled, and `session/cancel` with no foreground work

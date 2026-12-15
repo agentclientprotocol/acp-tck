@@ -214,6 +214,8 @@ _CAPABILITY_IDS = {
     "ACP-TERMCANCEL-208",
     "ACP-TOOLCANCEL-210",
     "ACP-TERMCANCEL-210",
+    "ACP-TOOLCANCEL-212",
+    "ACP-TERMCANCEL-212",
     "ACP-SUBAGENT-016",
     "ACP-SUBAGENT-017",
     "ACP-SUBAGENT-202",
@@ -230,7 +232,7 @@ _CAPABILITY_IDS = {
 _ADVISORY_IDS = {
     "ACP-PROMPT-216",
     "ACP-PROMPT-220",
-    "ACP-INIT-215",
+    "ACP-JSONRPC-203",
     "ACP-SUBAGENT-011",
     "ACP-SUBAGENT-012",
     "ACP-SUBAGENT-013",
@@ -366,6 +368,9 @@ _BACKGROUND_SKIP_IDS = {"ACP-STATE-206", "ACP-STATE-207", "ACP-STATE-208"}
 # rows judge a request sent again for the item the main request was accepted for, once it is final
 # and no longer advertises `cancel`: they SKIP wherever the main request was not accepted and
 # confirmed, and wherever the item keeps advertising `cancel` (the already-final rows judge that).
+# The `-212` rows judge the main request's item id sent in a session no one created, once an item of
+# the kind advertised `cancel` and the main request was answered, so they SKIP where the `-206/207`
+# rows do.
 _ITEM_ACCEPT_IDS = {"ACP-TOOLCANCEL-201", "ACP-TOOLCANCEL-202", "ACP-TERMCANCEL-201", "ACP-TERMCANCEL-202"}
 _STALE_CANCEL_IDS = {"ACP-TOOLCANCEL-204", "ACP-TOOLCANCEL-205", "ACP-TERMCANCEL-204", "ACP-TERMCANCEL-205"}
 _UNKNOWN_CANCEL_IDS = {"ACP-TOOLCANCEL-206", "ACP-TOOLCANCEL-207", "ACP-TERMCANCEL-206", "ACP-TERMCANCEL-207"}
@@ -376,8 +381,14 @@ _UNCANCELLABLE_CANCEL_IDS = {
     "ACP-TERMCANCEL-209",
 }
 _REPEAT_CANCEL_IDS = {"ACP-TOOLCANCEL-210", "ACP-TOOLCANCEL-211", "ACP-TERMCANCEL-210", "ACP-TERMCANCEL-211"}
+_UNKNOWN_SESSION_CANCEL_IDS = {"ACP-TOOLCANCEL-212", "ACP-TERMCANCEL-212"}
 _ITEM_CANCEL_IDS = (
-    _ITEM_ACCEPT_IDS | _STALE_CANCEL_IDS | _UNKNOWN_CANCEL_IDS | _UNCANCELLABLE_CANCEL_IDS | _REPEAT_CANCEL_IDS
+    _ITEM_ACCEPT_IDS
+    | _STALE_CANCEL_IDS
+    | _UNKNOWN_CANCEL_IDS
+    | _UNCANCELLABLE_CANCEL_IDS
+    | _REPEAT_CANCEL_IDS
+    | _UNKNOWN_SESSION_CANCEL_IDS
 )
 
 # The child-stop rows judge only a running child that advertises `capabilities.cancel` (or a child's

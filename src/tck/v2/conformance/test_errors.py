@@ -157,11 +157,15 @@ _OTHER_GATED = (
     ("session/fork", "capabilities.session.fork"),
     ("session/options", "capabilities.session.options"),
     ("providers/list", "capabilities.providers"),
+    ("auth/status", "capabilities.auth.status"),
+    ("session/set_title", "capabilities.session.title"),
+    ("quota/status", "capabilities.quota"),
+    ("session/status", "capabilities.session.status"),
 )
 
 
 def _gated_params(method: str, session_id: str, cwd) -> dict[str, Any]:
-    if method in ("session/list", "providers/list"):
+    if method in ("session/list", "providers/list", "auth/status", "quota/status"):
         return {}
     if method in ("session/new", "session/options"):
         return {"cwd": str(cwd)}
@@ -169,6 +173,8 @@ def _gated_params(method: str, session_id: str, cwd) -> dict[str, Any]:
         return {"sessionId": session_id, "cwd": str(cwd)}
     if method == "session/prompt":
         return {"sessionId": session_id, "prompt": _PROMPT}
+    if method == "session/set_title":
+        return {"sessionId": session_id, "title": "tck"}
     return {"sessionId": session_id}
 
 
@@ -180,7 +186,9 @@ async def test_unadvertised_gated_methods_get_method_not_found(
     gets `-32601`: the `session/*` baseline without `capabilities.session`, `session/delete`
     without `session.delete`, `session/archive`/`session/unarchive` without `session.archive`,
     `session/fork` without `session.fork`, `session/options` without `session.options`,
-    `providers/list` without `providers`. The gate is inverted -- the test needs what is *not* advertised -- so it is
+    `providers/list` without `providers`, `auth/status` without `auth.status`,
+    `session/set_title` without `session.title`, `quota/status` without `quota` and
+    `session/status` without `session.status`. The gate is inverted -- the test needs what is *not* advertised -- so it is
     computed here instead of by a capability marker. Params are well-formed and name a real
     session when the agent offers sessions at all, so a missing session is not an alternative
     explanation. SKIPs if everything probed is advertised."""

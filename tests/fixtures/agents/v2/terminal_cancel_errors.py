@@ -20,6 +20,9 @@ from _base import ConformingAgent  # noqa: E402
 
 class TerminalCancelErrorsAgent(ConformingAgent):
     def _handle_terminal_cancel(self, msg_id: Any, params: dict[str, Any]) -> None:
+        if not self._item_session_active(params.get("sessionId")):
+            self._unknown_session(msg_id, params.get("sessionId"))  # error.mdx:56-58, before the item
+            return
         self._error(msg_id, -32602, "Invalid params")
 
 

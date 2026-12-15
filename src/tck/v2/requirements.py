@@ -202,21 +202,29 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         text=(
             "`initialize` repeated before any other request is handled like the first: "
             "two repeats after a successful `initialize(2)` each get a result selecting 2. A "
-            "repeat that fails (`protocolVersion` omitted) leaves the previous initialization "
-            "in effect: a following unknown `_tck/...` request is not answered with `-32600` "
-            "(no reply to it is no evidence, `ACP-EXT-001` judges that). Binds agents implementing v2: SKIPPED with `VERSION-MISMATCH` unless the main "
-            "handshake selected 2."
+            "repeat that fails leaves the previous initialization in effect: a following "
+            "unknown `_tck/...` request is not answered `-32600` (no reply to it is no "
+            "evidence, `ACP-EXT-001` judges that). Two failing repeats are sent, each followed "
+            "by that check after any error reply: one with `protocolVersion` omitted and one "
+            "with `protocolVersion: 0`, which a v2 agent rejects with `-32022` "
+            "(\"Unsupported protocol version\"). A repeat that is not rejected leaves the "
+            "check nothing to judge: version 0 accepted SKIPs the version-0 test. Binds agents "
+            "implementing v2: SKIPPED with `VERSION-MISMATCH` unless the main handshake "
+            "selected 2."
         ),
-        citation=_cite("docs/protocol/v2/draft/initialization.mdx:139"),
+        citation=_cite(
+            "docs/protocol/v2/draft/initialization.mdx:139; "
+            "docs/protocol/v2/draft/initialization.mdx:106,133,137"
+        ),
     ),
     Requirement(
         id="ACP-INIT-213",
         tier=Tier.MANDATORY,
         capability=None,
         text=(
-            "An `initialize` repeated after another request is rejected with an error, not "
-            "answered with a result. The request in between is an unknown `_tck/...` method: "
-            "any request closes the repeat window. The exact code is `ACP-INIT-215`'s concern. "
+            "An `initialize` repeated after another request is rejected with `-32600` "
+            "(Invalid request). A non-error reply and any other code both FAIL. The request in "
+            "between is an unknown `_tck/...` method: any request closes the repeat window. "
             "Binds agents implementing v2: SKIPPED with `VERSION-MISMATCH` unless the main "
             "handshake selected 2."
         ),
@@ -224,18 +232,6 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "docs/protocol/v2/draft/error.mdx:29,66; "
             "docs/protocol/v2/draft/initialization.mdx:139"
         ),
-    ),
-    Requirement(
-        id="ACP-INIT-215",
-        tier=Tier.ADVISORY,
-        capability=None,
-        text=(
-            "The error that rejects an `initialize` repeated after another request is "
-            "`-32600`. SKIPPED when the repeat is not answered with an error (that is "
-            "`ACP-INIT-213`'s FAIL). Binds agents implementing v2: SKIPPED with "
-            "`VERSION-MISMATCH` unless the main handshake selected 2."
-        ),
-        citation=_cite("docs/protocol/v2/draft/error.mdx:29,66"),
     ),
     Requirement(
         id="ACP-INIT-214",
@@ -2173,6 +2169,26 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "docs/protocol/v2/draft/overview.mdx:17-22; "
             "schema/v2/schema.unstable.json#/$defs/RequestId; "
             "schema/v2/schema.unstable.json#/$defs/AgentRequest"
+        ),
+    ),
+    Requirement(
+        id="ACP-JSONRPC-203",
+        tier=Tier.ADVISORY,
+        capability=None,
+        text=(
+            "A message that has a `method` and an `id` of `null` is not a notification: the "
+            "agent answers it with exactly one error, `-32600` (Invalid request), whose `id` "
+            "is `null`. Silence, a result, a second reply or another code FAILs. Probed with "
+            "`_tck/null_id`. ADVISORY: the receiver clause carries no RFC-2119 keyword (only "
+            "the sender's `MUST` that request ids are never `null` does). The probe "
+            "deliberately breaks that client rule, because the spec defines the receiver's "
+            "answer to exactly this message."
+        ),
+        citation=_cite(
+            "docs/protocol/v2/draft/overview.mdx:20; "
+            "docs/protocol/v2/draft/overview.mdx:17-19; "
+            "docs/protocol/v2/draft/error.mdx:29; "
+            "schema/v2/schema.unstable.json#/$defs/RequestId"
         ),
     ),
     Requirement(
@@ -4675,6 +4691,28 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         citation=_cite("docs/protocol/v2/draft/tool-calls.mdx:465"),
     ),
     Requirement(
+        id="ACP-TOOLCANCEL-212",
+        tier=Tier.CAPABILITY,
+        capability="inferred:toolCallCancel",
+        text=(
+            "`tool_call/cancel` that names a session no one created gets error `-32002` with "
+            "`data.sessionId` set to the requested id, never `-32602` (the code for an item "
+            "that is unknown, final or not cancellable) and never a result: the session is "
+            "checked before the tool call. Sent with the id of the tool call the `ACP-TOOLCANCEL-201` "
+            "request went to, so the tool call is real and only the session is wrong. The probe "
+            "breaks the client rule that the request goes to an item that advertises `cancel` "
+            "in the prompted session, because the spec defines the answer. Gated by "
+            "`inferred:toolCallCancel` (documentation-only) like `ACP-TOOLCANCEL-201`: sent during its "
+            "driven turn, once an item of the kind advertised `cancel` and the main request was "
+            "answered, and SKIPPED when it was not. Judged with the same assertion as "
+            "`ACP-ERROR-003`. v2-only (`2xx`)."
+        ),
+        citation=_cite(
+            "docs/protocol/v2/draft/error.mdx:56,58; docs/protocol/v2/draft/error.mdx:46; "
+            "schema/v2/schema.unstable.json#/$defs/CancelToolCallRequest"
+        ),
+    ),
+    Requirement(
         id="ACP-TOOLCANCEL-203",
         tier=Tier.CAPABILITY,
         capability="inferred:toolCallCancel",
@@ -4882,6 +4920,28 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "or was not rejected (`ACP-TERMCANCEL-210`'s concern). v2-only (`2xx`)."
         ),
         citation=_cite("docs/protocol/v2/draft/tool-calls.mdx:621"),
+    ),
+    Requirement(
+        id="ACP-TERMCANCEL-212",
+        tier=Tier.CAPABILITY,
+        capability="inferred:terminalCancel",
+        text=(
+            "`terminal/cancel` that names a session no one created gets error `-32002` with "
+            "`data.sessionId` set to the requested id, never `-32602` (the code for an item "
+            "that is unknown, final or not cancellable) and never a result: the session is "
+            "checked before the terminal. Sent with the id of the terminal the `ACP-TERMCANCEL-201` "
+            "request went to, so the terminal is real and only the session is wrong. The probe "
+            "breaks the client rule that the request goes to an item that advertises `cancel` "
+            "in the prompted session, because the spec defines the answer. Gated by "
+            "`inferred:terminalCancel` (documentation-only) like `ACP-TERMCANCEL-201`: sent during its "
+            "driven turn, once an item of the kind advertised `cancel` and the main request was "
+            "answered, and SKIPPED when it was not. Judged with the same assertion as "
+            "`ACP-ERROR-003`. v2-only (`2xx`)."
+        ),
+        citation=_cite(
+            "docs/protocol/v2/draft/error.mdx:56,58; docs/protocol/v2/draft/error.mdx:46; "
+            "schema/v2/schema.unstable.json#/$defs/CancelTerminalRequest"
+        ),
     ),
     Requirement(
         id="ACP-TERMCANCEL-203",
@@ -5169,12 +5229,17 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "A standard method gated on a capability the agent did not advertise gets error "
             "`-32601`. Sent only for what is not advertised: the `session/*` baseline "
             "(`capabilities.session`), `session/delete`, `session/archive`/`session/unarchive`, "
-            "`session/fork`, `session/options` and `providers/list`. "
+            "`session/fork`, `session/options`, `providers/list`, `auth/status` "
+            "(`capabilities.auth.status`), `session/set_title` (`capabilities.session.title`), "
+            "`quota/status` (`capabilities.quota`) and `session/status` "
+            "(`capabilities.session.status`). "
             "A `-32000` reply FAILs, since an unadvertised method has no authentication surface. "
             "SKIPs when every probed capability is advertised."
         ),
         citation=_cite(
             "docs/protocol/v2/draft/error.mdx:44,74; docs/protocol/v2/draft/overview.mdx:63,153-154; "
+            "docs/protocol/v2/draft/overview.mdx:129-135,157-163,365,367; "
+            "docs/protocol/v2/draft/initialization.mdx:300-305,314-319,354-360,384; "
             "docs/protocol/v2/draft/session-config-options.mdx:485"
         ),
     ),

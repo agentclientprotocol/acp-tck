@@ -1,5 +1,5 @@
-"""Cancelling a tool call or a terminal on its own: ACP-TOOLCANCEL-201/202/204-211 and
-ACP-TERMCANCEL-201/202/204-211.
+"""Cancelling a tool call or a terminal on its own: ACP-TOOLCANCEL-201/202/204-212 and
+ACP-TERMCANCEL-201/202/204-212.
 
 A tool call (or terminal) that advertises `capabilities.cancel` may be cancelled with
 `tool_call/cancel` (`terminal/cancel`) without cancelling the session's other work. The agent
@@ -13,7 +13,7 @@ SKIP themselves when no item advertises `cancel` while live (same encoding as `t
 hence `v2_only_agent`).
 
 One driven turn (`drive_item_cancel`: the cancel prompt, so a real agent is still working) serves
-all twenty rows, made by the first test that asks and reused by the rest. The request is sent only
+all twenty-two rows, made by the first test that asks and reused by the rest. The request is sent only
 for an item that advertises `cancel` and is not final, since a client MUST NOT send it otherwise.
 `-32602` is the documented answer for an item that is unknown, already final or not cancellable
 (tool-calls.mdx:465,621), so one for an item the agent finalized or stopped advertising `cancel`
@@ -48,6 +48,12 @@ tool-calls.mdx:465,621 define its answer ("a request that the Client sends again
 was accepted"). An item that still advertises `cancel` gets the already-final request instead
 (`-204`), so no item is asked twice and `-210` SKIPs.
 
+Once the `-201` request went out and was answered, the run also sends the same request, for that
+item, in a session no one created (`UNKNOWN_SESSION_ID`): `-212` judges that the answer is `-32002`
+with `data.sessionId` (error.mdx:56,58), the session being checked before the item. It breaks the
+client rule at :462/:618 like the other probes and is gated like `-206`: an agent that never
+advertised `cancel` may not implement the method.
+
 The module and its tests are named without "cancel": the CLI self-tests select the cancellation
 suite with `-k cancel`, and a defect fixture that hangs on `session/cancel` must not be judged here.
 """
@@ -63,9 +69,11 @@ from tck.v2.protocol import INVALID_PARAMS
 from tck.v2.validation import validate_def_value
 
 from ._helpers import (
+    UNKNOWN_SESSION_ID,
     FollowUpCancel,
     ItemCancel,
     ItemCancelRun,
+    assert_unknown_session_error,
     drive_item_cancel,
     new_session,
     v2_only_agent,
@@ -455,3 +463,43 @@ async def test_repeat_terminal_request_gets_invalid_params(
     was not made or not rejected."""
     run = await _item_cancel_run(request, agent_launch, tmp_path, cancel_prompt_text)
     _judge_code(run.terminal_repeat, "terminal/cancel", "a repeated request for an exited terminal")
+
+
+def _judge_unknown_session(probe: FollowUpCancel, noun: str, method: str) -> None:
+    """The `-212` rows: the request for the item the main request went to, in a session no one
+    created, gets `-32002` with `data.sessionId` (error.mdx:56,58). A `-32602` is not excused: the
+    session is checked before the item."""
+    if probe.outcome == "none":
+        pytest.skip(
+            f"no {noun} advertised capabilities.cancel during the driven turn, or the main {method} "
+            f"request was not answered, so the agent may not implement {method}"
+        )
+    assert probe.outcome != "unanswered", (
+        f"{method} for {noun} {probe.item_id!r} in an unknown session got no response within the timeout"
+    )
+    assert probe.response is not None
+    assert_unknown_session_error(probe.response, method, UNKNOWN_SESSION_ID)
+
+
+@pytest.mark.requirement("ACP-TOOLCANCEL-212")
+async def test_tool_call_request_in_an_unknown_session_gets_resource_not_found(
+    request, agent_launch, tmp_path, cancel_prompt_text
+):
+    """ACP-TOOLCANCEL-212 (CAPABILITY, `inferred:toolCallCancel`). `tool_call/cancel` naming a
+    session no one created gets `-32002` with `data.sessionId` set to it (error.mdx:56,58), not
+    `-32602` and not a result. The `toolCallId` is the one the `-201` request went to. SKIPs unless
+    some tool call advertised `cancel` during the driven turn and the main request was answered."""
+    run = await _item_cancel_run(request, agent_launch, tmp_path, cancel_prompt_text)
+    _judge_unknown_session(run.tool_call_unknown_session, "tool call", "tool_call/cancel")
+
+
+@pytest.mark.requirement("ACP-TERMCANCEL-212")
+async def test_terminal_request_in_an_unknown_session_gets_resource_not_found(
+    request, agent_launch, tmp_path, cancel_prompt_text
+):
+    """ACP-TERMCANCEL-212 (CAPABILITY, `inferred:terminalCancel`). `terminal/cancel` naming a
+    session no one created gets `-32002` with `data.sessionId` set to it (error.mdx:56,58), not
+    `-32602` and not a result. The `terminalId` is the one the `-201` request went to. SKIPs unless
+    some terminal advertised `cancel` during the driven turn and the main request was answered."""
+    run = await _item_cancel_run(request, agent_launch, tmp_path, cancel_prompt_text)
+    _judge_unknown_session(run.terminal_unknown_session, "terminal", "terminal/cancel")

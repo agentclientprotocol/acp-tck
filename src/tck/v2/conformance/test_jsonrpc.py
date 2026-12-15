@@ -1,4 +1,4 @@
-"""JSON-RPC envelope conformance: ACP-JSONRPC-001..005 and ACP-JSONRPC-202.
+"""JSON-RPC envelope conformance: ACP-JSONRPC-001..005, ACP-JSONRPC-202 and ACP-JSONRPC-203.
 
 v2 counterpart of `tck.v1.conformance.test_jsonrpc` (honest duplication, not shared machinery).
 `ACP-JSONRPC-005`'s second test lives in `test_batch.py` (the connection must survive a rejected
@@ -7,7 +7,8 @@ JSON array); the other ids are judged here on single messages.
 Rows 001..005 need no `skip_if_version_mismatch`: a v1-only agent never receives an array probe
 in this file, and its single-message replies are judged by the same rule v1 already holds it to.
 `ACP-JSONRPC-202` judges the v2 `RequestId` rule against agent-authored requests, so it SKIPs
-with `VERSION-MISMATCH:` for an agent that negotiated down.
+with `VERSION-MISMATCH:` for an agent that negotiated down, as does `ACP-JSONRPC-203`, which
+probes a message with a `method` and `id: null` (`v2_only_agent`).
 
 Only `initialize` is unconditional in v2, so a probe uses a `session/*` method only when the agent
 advertises `capabilities.session` (`_helpers.advertises_session`), and otherwise the `_`-prefixed
@@ -20,12 +21,13 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 
 import pytest
 
 from tck.common.harness import AgentExited, AgentProcess, AgentTimeout
 from tck.v2 import SPEC
-from tck.v2.protocol import METHOD_NOT_FOUND
+from tck.v2.protocol import INVALID_REQUEST, METHOD_NOT_FOUND
 from tck.v2.validation import is_valid_request_id, validate_response_envelope
 
 from ._helpers import (
@@ -35,10 +37,12 @@ from ._helpers import (
     first_response_within,
     iter_messages,
     new_session,
+    next_reply_line,
     quiet_period,
     run_prompt,
     session_state_update,
     skip_if_version_mismatch,
+    v2_only_agent,
 )
 
 _UNKNOWN_METHOD = "_tck/does_not_exist"
@@ -175,6 +179,39 @@ async def test_unknown_method_yields_method_not_found(agent_launch):
         error = entry.parsed.get("error") if isinstance(entry.parsed, dict) else None
         assert error is not None, f"expected an error response, got {entry.parsed!r}"
         assert error.get("code") == METHOD_NOT_FOUND, f"expected -32601, got {error.get('code')!r}"
+
+
+@pytest.mark.requirement("ACP-JSONRPC-203")
+async def test_null_id_request_gets_invalid_request_with_null_id(agent_launch):
+    """ACP-JSONRPC-203 (ADVISORY, `overview.mdx:20`). A message with a `method` and `"id": null`
+    is rejected with `-32600` and `id: null`, and is not treated as a notification: exactly one
+    error reply, the first line that is not agent-initiated. Silence, an exit, a result, another
+    code, an `id` other than `null` and a second reply all FAIL. The probe breaks the client rule
+    that request ids are never `null` (`overview.mdx:17`), because :20 defines the receiver's
+    answer to exactly this message."""
+    async with v2_only_agent(agent_launch) as agent:
+        await agent.send_raw(json.dumps({"jsonrpc": "2.0", "id": None, "method": "_tck/null_id", "params": {}}))
+        try:
+            entry = await next_reply_line(agent, agent_launch.default_timeout)
+        except AgentTimeout:
+            pytest.fail("no reply to a message with a method and id: null; expected one -32600 error")
+        except AgentExited:
+            pytest.fail("the agent exited on a message with a method and id: null; expected one -32600 error")
+        msg = entry.parsed
+        assert isinstance(msg, dict), f"expected a single response object, got {entry.raw!r}"
+        error = msg.get("error")
+        assert isinstance(error, dict), f"expected an error object, got {msg!r}"
+        problems = []
+        if error.get("code") != INVALID_REQUEST:
+            problems.append(f"expected code -32600, got {error.get('code')!r}")
+        if msg.get("id", "<absent>") is not None:
+            problems.append(f"expected id null, got {msg.get('id', '<absent>')!r}")
+        assert not problems, f"answer to a request with id: null: {'; '.join(problems)} ({entry.text!r})"
+        try:
+            extra = await first_response_within(agent, quiet_period(agent_launch.default_timeout))
+        except AgentExited:
+            return
+        assert extra is None, f"more than one reply to a single id: null request: {extra.raw!r}"
 
 
 @pytest.mark.requirement("ACP-JSONRPC-005")

@@ -74,11 +74,12 @@ def test_v2_wrong_id_echo_fails_id_dependent_requirements():
     shape for an agent this broken, not a TCK bug -- so this self-test scopes the run to `-k jsonrpc`
     (mirroring v1's own precedent for the identical problem) rather than paying the cost of an
     unscoped run across the whole suite. Scoped, the only requirements actually exercised are
-    the six `ACP-JSONRPC-*` ids (001..005, 202) plus `ACP-TRANSPORT-001` (`test_transport.py`'s
+    the seven `ACP-JSONRPC-*` ids (001..005, 202, 203) plus `ACP-TRANSPORT-001` (`test_transport.py`'s
     own full-exchange test matches the `-k jsonrpc` substring via its function name) --
     everything else is deselected (`NOT_TESTED`). `ACP-JSONRPC-202` FAILs too: its tests need a
     working `session/new` to elicit requests, and (like `ACP-JSONRPC-003`/`005`) hit the
-    unmatched response."""
+    unmatched response. `ACP-JSONRPC-203` FAILs because the `initialize` its probe needs never
+    matches."""
     result = _run_cli(
         FIXTURES_DIR_V2, "wrong_id_echo.py", protocol_version=2, k="jsonrpc", startup_timeout="1"
     )  # initialize never matches
@@ -94,6 +95,7 @@ def test_v2_wrong_id_echo_fails_id_dependent_requirements():
         "ACP-JSONRPC-004",
         "ACP-JSONRPC-005",
         "ACP-JSONRPC-202",
+        "ACP-JSONRPC-203",
     }, result.stdout
     assert statuses.get("ACP-JSONRPC-001") == "FAIL", result.stdout
     assert statuses.get("ACP-JSONRPC-002") == "FAIL", result.stdout
@@ -137,6 +139,18 @@ def test_v2_answers_mcp_notification_fails_jsonrpc_003_only(fixture: str):
 
     statuses = _table_statuses(result.stdout)
     assert _fails(statuses) == {"ACP-JSONRPC-003"}, result.stdout
+
+
+def test_null_id_request_method_not_found_fails_jsonrpc_203_only():
+    """`null_id_request_method_not_found.py` answers a message with a `method` and `id: null`
+    with `-32601` instead of `-32600` (overview.mdx:20). `ACP-JSONRPC-203` is ADVISORY, so it is
+    the only FAIL and the verdict stays CONFORMANT (the run is full, so no id is NOT_TESTED)."""
+    result = _run_cli(FIXTURES_DIR_V2, "null_id_request_method_not_found.py", protocol_version=2)
+    assert result.returncode == 0, result.stdout
+    statuses = _table_statuses(result.stdout)
+    assert _fails(statuses) == {"ACP-JSONRPC-203"}, result.stdout
+    assert "expected code -32600, got -32601" in result.stdout, result.stdout
+    assert "VERDICT: CONFORMANT" in result.stdout, result.stdout
 
 
 def test_v2_pushes_status_notifications_passes_everything():

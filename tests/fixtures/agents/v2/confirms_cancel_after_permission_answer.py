@@ -46,6 +46,9 @@ class ConfirmsCancelAfterPermissionAnswerAgent(ConformingAgent):
         self._resend_background_state(session_id)
 
     def _handle_tool_call_cancel(self, msg_id: Any, params: dict[str, Any]) -> None:
+        if not self._item_session_active(params.get("sessionId")):
+            self._unknown_session(msg_id, params.get("sessionId"))  # error.mdx:56-58, before the item
+            return
         session_id, tool_call_id = params.get("sessionId"), str(params.get("toolCallId"))
         if self._cancellable.get(session_id) != tool_call_id:
             self._error(msg_id, -32602, "Unknown, final or not cancellable tool call")

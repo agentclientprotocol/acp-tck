@@ -74,6 +74,28 @@ def test_answers_unadvertised_delete_fails_error_006_only():
     assert "VERDICT: NOT CONFORMANT" in result.stdout, result.stdout
 
 
+def test_answers_unadvertised_auth_status_fails_error_006_only():
+    """`answers_unadvertised_auth_status.py` serves `auth/status` without advertising
+    `auth.status` -- MANDATORY, so the verdict is NOT CONFORMANT."""
+    result = _run_cli(FIXTURES_DIR_V2, "answers_unadvertised_auth_status.py", protocol_version=2, k=_ERROR_K)
+    statuses = _table_statuses(result.stdout)
+    fails = {r for r, status in statuses.items() if status == "FAIL"}
+    assert fails == {"ACP-ERROR-006"}, result.stdout
+    assert "auth/status" in result.stdout, result.stdout
+    assert "VERDICT: NOT CONFORMANT" in result.stdout, result.stdout
+
+
+def test_answers_unadvertised_quota_status_fails_error_006_only():
+    """`answers_unadvertised_quota_status.py` serves `quota/status` without advertising `quota`
+    -- MANDATORY, so the verdict is NOT CONFORMANT."""
+    result = _run_cli(FIXTURES_DIR_V2, "answers_unadvertised_quota_status.py", protocol_version=2, k=_ERROR_K)
+    statuses = _table_statuses(result.stdout)
+    fails = {r for r, status in statuses.items() if status == "FAIL"}
+    assert fails == {"ACP-ERROR-006"}, result.stdout
+    assert "quota/status" in result.stdout, result.stdout
+    assert "VERDICT: NOT CONFORMANT" in result.stdout, result.stdout
+
+
 def test_reserved_range_custom_code_fails_error_008_only():
     fails, statuses, out = _fails_for("reserved_range_custom_code.py", _ERROR_K)
     assert fails == {"ACP-ERROR-008"}, out

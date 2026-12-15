@@ -19,6 +19,9 @@ from _base import ConformingAgent  # noqa: E402
 
 class RepeatToolCancelAcceptedAgent(ConformingAgent):
     def _handle_tool_call_cancel(self, msg_id: Any, params: dict[str, Any]) -> None:
+        if not self._item_session_active(params.get("sessionId")):
+            self._unknown_session(msg_id, params.get("sessionId"))  # error.mdx:56-58, before the item
+            return
         item_id = str(params.get("toolCallId", ""))
         if item_id.startswith("tool-live-") and item_id not in self._open_tool_calls.get(params.get("sessionId"), []):
             self._reply(msg_id, {})  # already cancelled and final: should be -32602

@@ -13,6 +13,7 @@ from .._expectations import (
     _STALE_CANCEL_IDS,
     _UNCANCELLABLE_CANCEL_IDS,
     _UNKNOWN_CANCEL_IDS,
+    _UNKNOWN_SESSION_CANCEL_IDS,
 )
 from .._runner import FIXTURES_DIR_V2, _run_cli, _table_statuses
 
@@ -172,7 +173,8 @@ def test_missing_cancel_methods_are_not_hidden_by_the_race_excuse(tmp_path):
     `-32601` after its items finished. Only `-32602` is the documented answer for an already-final
     item, so the race excuse does not apply: both acceptance rows FAIL, their confirmation rows
     SKIP. The unknown-id requests get the same `-32601`: rejected (`-206` PASS), but with the wrong
-    code, so the ADVISORY `-207` rows FAIL."""
+    code, so the ADVISORY `-207` rows FAIL. So do the `-212` rows: a request naming a session no one
+    created gets the same `-32601`, not `-32002`."""
     statuses, stdout = _item_cancel_statuses("cancel_missing_after_completion.py", tmp_path)
     expected = {
         "ACP-TOOLCANCEL-201": "FAIL",
@@ -181,6 +183,8 @@ def test_missing_cancel_methods_are_not_hidden_by_the_race_excuse(tmp_path):
         "ACP-TERMCANCEL-206": "PASS",
         "ACP-TOOLCANCEL-207": "FAIL",
         "ACP-TERMCANCEL-207": "FAIL",
+        "ACP-TOOLCANCEL-212": "FAIL",
+        "ACP-TERMCANCEL-212": "FAIL",
     }
     for req_id, status in statuses.items():
         assert status == expected.get(req_id, "SKIPPED"), f"{req_id}:\n{stdout}"
@@ -378,3 +382,19 @@ def test_uncancellable_items_are_not_probed_without_the_gate(tmp_path):
         assert "advertised capabilities.cancel during the driven turn" in _skip_message(by_id, req_id), (
             f"{req_id}:\n{stdout}"
         )
+
+
+def test_unknown_session_cancel_with_invalid_params_fails_the_212_rows_only(tmp_path):
+    """`cancel_unknown_session_invalid_params.py` answers `tool_call/cancel` and `terminal/cancel`
+    naming a session no one created with `-32602` instead of `-32002` with `data.sessionId`
+    (error.mdx:56,58): both `-212` rows FAIL naming the code, and the happy-path rows still PASS."""
+    statuses, _by_id, stdout = _item_cancel_run("cancel_unknown_session_invalid_params.py", tmp_path)
+    for req_id, status in statuses.items():
+        if req_id in _UNKNOWN_SESSION_CANCEL_IDS:
+            expected = "FAIL"
+        elif req_id in _STALE_CANCEL_IDS | _UNCANCELLABLE_CANCEL_IDS:
+            expected = "SKIPPED"
+        else:
+            expected = "PASS"
+        assert status == expected, f"{req_id}:\n{stdout}"
+    assert "expected code -32002, got -32602" in stdout, stdout

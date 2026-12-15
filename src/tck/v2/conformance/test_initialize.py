@@ -1,4 +1,4 @@
-"""`initialize` handshake conformance: ACP-INIT-001/003/004/201/202/204..208/210..215,
+"""`initialize` handshake conformance: ACP-INIT-001/003/004/201/202/204..208/210..214,
 ACP-ERROR-005, ACP-SCHEMA-001 (see `tck.v2.requirements`'s module docstring for the id
 convention).
 
@@ -7,12 +7,12 @@ supports that is <= the requested one, rejects with `-32022` when there is none,
 malformed `protocolVersion` with `-32602`. A failed `initialize` leaves the connection
 uninitialized and can be retried, and `initialize` may be repeated before any other request
 (initialization.mdx:90-92,135-141); the probes that do not depend on such state still run in
-their own process, and the ones that do (`ACP-ERROR-005`, `ACP-INIT-210`..`215`) deliberately
+their own process, and the ones that do (`ACP-ERROR-005`, `ACP-INIT-210`..`214`) deliberately
 reuse a connection after a failed or repeated `initialize`.
 
 `ACP-INIT-201`/`003`/`202`/`208` judge the negotiation outcome only, so they hold for a legacy
 v1-only agent too and carry the `negotiation` marker (they still run if the main handshake is
-rejected with `-32022`). `ACP-INIT-205`..`207`/`210`..`215` and `ACP-ERROR-005` are obligations of agents
+rejected with `-32022`). `ACP-INIT-205`..`207`/`210`..`214` and `ACP-ERROR-005` are obligations of agents
 that implement v2 (a v1-only agent "may not accept a repeated `initialize`",
 initialization.mdx:141), so they SKIP with `VERSION-MISMATCH:` unless the main handshake
 selected 2 and carry no `negotiation` marker.
@@ -679,6 +679,29 @@ async def test_initialize_repeated_before_other_requests_is_handled_like_the_fir
         await _assert_initialized(agent, agent_launch, "after a repeated initialize failed")
 
 
+@pytest.mark.requirement("ACP-INIT-212")
+async def test_initialize_repeat_with_version_zero_leaves_the_initialization_in_effect(
+    agent_launch, agent_initialize_result
+):
+    """ACP-INIT-212 (initialization.mdx:133,139). After a successful `initialize(2)`, a repeat
+    with `protocolVersion: 0` is a version mismatch (`-32022`), and "A repeat that fails leaves
+    the previous successful initialization in effect", although a mismatch on a first
+    `initialize` does not initialize the connection (:133). After any error reply to the repeat
+    (:139 covers every failed repeat, not only `-32022`) an unknown `_tck/...` request is not
+    answered `-32600`. A repeat that is not rejected (version 0 accepted) leaves nothing to judge
+    and SKIPs."""
+    _skip_unless_v2_endpoint(agent_initialize_result)
+    async with connected_agent(agent_launch, handshake=False) as agent:
+        await _request_or_fail(agent, agent_launch, "initialize", SPEC.initialize_params(), "initialize")
+        repeat = await _request_or_fail(
+            agent, agent_launch, "initialize", {**SPEC.initialize_params(), "protocolVersion": 0},
+            "repeat of initialize with protocolVersion 0",
+        )
+        if not _is_error(repeat):
+            pytest.skip(f"initialize with protocolVersion 0 was accepted: {repeat.text!r}")
+        await _assert_initialized(agent, agent_launch, "after a repeated initialize(0) failed")
+
+
 async def _initialize_after_request(agent_launch):
     """`initialize(2)`, an unknown `_tck/...` request (any outcome), then `initialize(2)`
     again; returns the last reply entry. The first `initialize` and the in-between request are
@@ -699,32 +722,16 @@ async def _initialize_after_request(agent_launch):
 async def test_initialize_repeated_after_another_request_is_rejected(agent_launch, agent_initialize_result):
     """ACP-INIT-213 (error.mdx:29,66; initialization.mdx:139). An `initialize` sent after another
     request ("any request": here an unknown `_`-prefixed method, answered `-32601` by a
-    conforming agent) MUST be rejected: a result FAILs. The TCK deliberately breaks the client's
-    MUST NOT here, as `ACP-INIT-206` does with malformed versions. The exact code is
-    `ACP-INIT-215`'s."""
+    conforming agent) MUST be rejected with `-32600`: a result and any other code FAIL. The TCK
+    deliberately breaks the client's MUST NOT here, as `ACP-INIT-206` does with malformed
+    versions."""
     _skip_unless_v2_endpoint(agent_initialize_result)
     entry = await _initialize_after_request(agent_launch)
     assert _is_error(entry), (
-        f"an initialize repeated after another request must be rejected, got {entry.text!r}"
+        f"an initialize repeated after another request must be rejected with -32600, got {entry.text!r}"
     )
-
-
-@pytest.mark.requirement("ACP-INIT-215")
-async def test_initialize_repeated_after_another_request_gets_invalid_request(
-    agent_launch, agent_initialize_result
-):
-    """ACP-INIT-215 (ADVISORY; error.mdx:29,66). The rejection of an `initialize` repeated after
-    another request carries `-32600`. A reply that is not an error is `ACP-INIT-213`'s FAIL and
-    SKIPs here."""
-    _skip_unless_v2_endpoint(agent_initialize_result)
-    try:
-        entry = await _initialize_after_request(agent_launch)
-    except pytest.fail.Exception:
-        pytest.skip("no reply to the repeated initialize (ACP-INIT-213 judges it)")
-    if not _is_error(entry):
-        pytest.skip("the repeated initialize was not rejected (ACP-INIT-213 judges it)")
     assert _error_code(entry.parsed) == INVALID_REQUEST, (
-        f"an initialize repeated after another request should be rejected with -32600, got {entry.text!r}"
+        f"an initialize repeated after another request must be rejected with -32600, got {entry.text!r}"
     )
 
 
