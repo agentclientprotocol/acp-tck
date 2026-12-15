@@ -3,7 +3,7 @@
 is an unrecognized value that does not begin with `_` (`"teleport"`).
 
 FAILs `ACP-ENUM-201` only: `DiffChange`'s `other` branch requires just a string `operation`, so
-`ACP-SCHEMA-001` does not cascade (`tool-calls.mdx:685-686`).
+`ACP-SCHEMA-001` does not cascade (`tool-calls.mdx:699-700`).
 """
 
 import sys

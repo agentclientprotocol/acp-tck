@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: sends the current-state `state_update` snapshot before `replay_complete`
 on a `session/resume` with `replayFrom: start`, so a non-history update sits in the replay window
-(session-setup.mdx:384). The snapshot after it is repeated. Violates `ACP-RESUME-220` only.
+(session-setup.mdx:383). The snapshot after it is repeated. Violates `ACP-RESUME-220` only.
 """
 
 import sys

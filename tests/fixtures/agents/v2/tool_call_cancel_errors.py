@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: its tool call advertises `capabilities.cancel` and is still running,
 but `tool_call/cancel` for it is answered with an error instead of an empty result once
-accepted (tool-calls.mdx:458): FAILs exactly `ACP-TOOLCANCEL-201`. `ACP-TOOLCANCEL-202`
+accepted (tool-calls.mdx:464): FAILs exactly `ACP-TOOLCANCEL-201`. `ACP-TOOLCANCEL-202`
 judges only an accepted cancel, so it SKIPs. An unknown id still gets `-32602`
 (`ACP-TOOLCANCEL-206/207` PASS). Within the `-k` scope of the `test_item_controls.py`
 module, with `--cancel-prompt __hang__`.

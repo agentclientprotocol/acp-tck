@@ -2,7 +2,7 @@
 """Non-conforming fixture: asks permission with a `tool_call` subject
 (`permission_tool_call=True`), but treats any outcome it does not understand (anything other
 than `selected`/`cancelled`) as approval and reports the tool call `completed`. An agent that
-does not understand an outcome MUST NOT treat it as approval (tool-calls.mdx:348-349): FAILs
+does not understand an outcome MUST NOT treat it as approval (tool-calls.mdx:352-354): FAILs
 exactly `ACP-PERM-204`.
 """
 

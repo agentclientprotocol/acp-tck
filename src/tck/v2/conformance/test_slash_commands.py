@@ -103,7 +103,7 @@ async def test_advertised_commands_are_typed_unique_and_whitespace_free(agent_la
 async def test_an_agent_listing_skills_advertises_prompt_skill(agent_launch, tmp_path):
     """ACP-COMMANDS-202. On a connection that advertises `session.commands.skill: {}`, an agent
     that lists a `skill` entry carries `capabilities.session.prompt.skill` as an object
-    (slash-commands.mdx:173; initialization.mdx:417-418). The row checks the agent's own marker,
+    (slash-commands.mdx:174; initialization.mdx:437-438). The row checks the agent's own marker,
     so it cannot be gated on it: `inferred:skills` is documentation-only and the test SKIPs when no
     skill entry is seen."""
     init_result, lists = await _command_lists(agent_launch, tmp_path, _SKILL_CLIENT)

@@ -38,7 +38,7 @@ _FIRST_PROMPT_TEXT = "Summarize what you can help me with in this project."
 _SECOND_PROMPT_TEXT = "Thanks. What would you suggest we do next in this project?"
 _ALLOWED_BLOCK_TYPES = ("text", "resource_link")
 """The content blocks a suggestion may hold when the client advertised `promptSuggestions: {}`
-and no per-type opt-in (`docs/protocol/v2/draft/prompt-lifecycle.mdx:747-748`)."""
+and no per-type opt-in (`docs/protocol/v2/draft/prompt-lifecycle.mdx:768-769`)."""
 
 _CONNECTION_KEY = pytest.StashKey[dict[str, Any]]()
 """The run's one connection, in `config.stash`: `connection` once it completed, or `error` (the

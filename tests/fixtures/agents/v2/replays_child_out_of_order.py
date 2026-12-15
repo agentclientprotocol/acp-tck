@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: `replays_subagent_history.py`, except that a replay sends the child's
 recorded messages in reverse order (each message's own updates still in order, its empty primer
-first). Replayed child updates must keep their order within each session (subagents.mdx:482), so
+first). Replayed child updates must keep their order within each session (subagents.mdx:486), so
 it violates ACP-RESUME-226 only.
 """
 

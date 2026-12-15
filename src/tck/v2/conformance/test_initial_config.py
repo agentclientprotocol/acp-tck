@@ -2,7 +2,7 @@
 
 An agent that advertises `capabilities.session.options` accepts a `configOptions` list of
 `{configId, type, value}` entries on `session/new` (and resume, and fork when supported). Every row
-is gated on that capability (the TCK may not send entries otherwise, `session-config-options.mdx:482`)
+is gated on that capability (the TCK may not send entries otherwise, `session-config-options.mdx:485`)
 and every test judges its own fresh connection. The entries come from `session/options` of the same
 agent: a select option with an alternative value for the rows that apply one, a real id for the
 duplicate probe. Probes are `session/new` requests, repeated by ACP-OPTIONS-004..006 and -008 as

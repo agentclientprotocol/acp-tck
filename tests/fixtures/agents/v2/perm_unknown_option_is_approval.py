@@ -2,7 +2,7 @@
 """Non-conforming fixture: asks permission with a `tool_call` subject
 (`permission_tool_call=True`), but treats any `selected` outcome as approval, even one naming
 an `optionId` it never offered, and reports the tool call `completed`. An unmatched `optionId`
-MUST be treated as not approved (tool-calls.mdx:346-347): FAILs exactly `ACP-PERM-002`.
+MUST be treated as not approved (tool-calls.mdx:349-354): FAILs exactly `ACP-PERM-002`.
 """
 
 import sys

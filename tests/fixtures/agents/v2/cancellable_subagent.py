@@ -7,13 +7,13 @@ an empty `background` list (re-sent once the children are announced), so both ch
 foreground work.
 
 - `session/cancel` for child A stops that child only: it reports `idle` with `stopReason:
-  "cancelled"` on its own session and on the parent association (`subagents.mdx:398,400`). A
+  "cancelled"` on its own session and on the parent association (`subagents.mdx:402,404`). A
   cancel for a child that is no longer running is ignored (a cancel racing with ended work does
   not rewrite its outcome).
 - `session/cancel` for the parent also stops every child it is waiting on, before the parent's own
-  `idle`/`cancelled` (`subagents.mdx:405`).
+  `idle`/`cancelled` (`subagents.mdx:409`).
 - `tool_call/cancel` / `terminal/cancel` with child B's `sessionId` are accepted and confirmed
-  (tool-calls.mdx:457,603), and leave B running.
+  (tool-calls.mdx:463,619), and leave B running.
 
 Must PASS `ACP-SUBAGENT-016/017/202`, `ACP-TOOLCANCEL-203` and `ACP-TERMCANCEL-203` under
 `--cancel-prompt __hang__`; other prompts expose no child. The `_`-hooks below are the seams the
@@ -41,7 +41,7 @@ class CancellableSubagentAgent(ConformingAgent):
         self._spawn_child(session_id, child_b, cancellable=False)
         self._start_child_items(child_b)
         # The children are announced after the turn's first snapshot, so the agent re-sends the
-        # state with its (still empty) `background` list (prompt-lifecycle.mdx:215): a client may
+        # state with its (still empty) `background` list (prompt-lifecycle.mdx:219): a client may
         # tell from it that they are foreground work.
         self._send_update(session_id, {"sessionUpdate": "state_update", "state": "running"})
 

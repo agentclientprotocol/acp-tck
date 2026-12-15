@@ -11,7 +11,7 @@ Each test instead performs its own `session/new` and manually `pytest.skip`s wit
 Must NOT assert that a `configId`'s value scheme means anything beyond schema validity, or that
 `session/set_config_option`'s *new* value is reflected anywhere besides its own response/an
 observed `config_option_update` (the spec lets the response report a different `currentValue`
-than the one requested, `session-config-options.mdx:251`).
+than the one requested, `session-config-options.mdx:254`).
 
 `ACP-CONFIG-001`/`210` also judge the `configOptions` of a `session/options` result when
 `capabilities.session.options` is advertised (`_config_option_lists`).
@@ -312,7 +312,7 @@ async def _config_option_lists(
 ) -> list[tuple[str, list[Any]]]:
     """`(source, configOptions)` for every non-empty list the passive rows judge: `session/new`'s
     and, when `session.options` is advertised, a `session/options` result's (same type and rules
-    as on `NewSessionResponse`, `session-config-options.mdx:549`). A `session/options` that does not
+    as on `NewSessionResponse`, `session-config-options.mdx:553`). A `session/options` that does not
     answer with a result contributes nothing: ACP-OPTIONS-001 judges that. SKIPs when both are
     empty."""
     result = await _new_session_full_result(agent, cwd, timeout=timeout)
@@ -447,7 +447,7 @@ async def test_rejected_config_set_leaves_configuration_unchanged(agent_launch, 
     whose only option is the follow-up's has nothing to observe through and SKIPs. Only rejected
     probes are judged: after an accepted one (`207`/`208`'s FAIL) the baseline is re-taken. SKIPs
     if a `config_option_update` arrived before a follow-up: the agent may change its own
-    configuration (`session-config-options.mdx:474-478`)."""
+    configuration (`session-config-options.mdx:477-481`)."""
     async with v2_only_agent(agent_launch, require_session=True) as agent:
         session_id, config_options = await _advertised_config(
             agent, tmp_path, timeout=agent_launch.default_timeout

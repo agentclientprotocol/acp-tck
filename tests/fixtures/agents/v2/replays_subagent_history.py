@@ -2,10 +2,10 @@
 """Conforming fixture: `exposes_subagent.py`'s child per turn, and `session/resume` replays that
 child's history under the child's own `sessionId`, announced by a `subagent_update` on the
 resumed session first and ended by the child's own `replay_complete` (`_send_child_replay_complete`,
-session-setup.mdx:414). The replayed child history also holds a `user_message` carrying the
+session-setup.mdx:415). The replayed child history also holds a `user_message` carrying the
 parent's prompt text under its own `messageId` (the child's task, not the parent's message).
 Every resume, with or without replay, re-announces each child (`_reannounce_child`,
-subagents.mdx:469) and then emits a live child chunk before the response. Must PASS everything
+subagents.mdx:473) and then emits a live child chunk before the response. Must PASS everything
 `exposes_subagent.py` does, including `ACP-RESUME-002` and `-205` (live child traffic is not
 history or replayed chunks of the resumed session), `ACP-RESUME-204` (a child's own
 `user_message` is not the parent's), `ACP-RESUME-209` (announced child updates are legal during

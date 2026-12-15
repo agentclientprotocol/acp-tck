@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: `replays_subagent_history.py`, except a replayed child gets no
 `replay_complete` of its own: only the resumed session's replay ends with one. Each session has its
-own `replay_complete` (session-setup.mdx:414). FAILs exactly `ACP-RESUME-223` within its `-k`
+own `replay_complete` (session-setup.mdx:415). FAILs exactly `ACP-RESUME-223` within its `-k`
 scope.
 """
 

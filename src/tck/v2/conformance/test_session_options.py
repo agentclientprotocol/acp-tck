@@ -2,7 +2,7 @@
 
 `session/options` (unstable) returns the config options a session would start with, without
 creating or resuming one. Every row is gated on `capabilities.session.options` (the TCK may not
-call the method otherwise, `session-config-options.mdx:482`) and judges its own fresh connection,
+call the method otherwise, `session-config-options.mdx:485`) and judges its own fresh connection,
 so none depends on another row's outcome. The rows that rest on the method working SKIP, not pass
 vacuously, when a plain `session/options {cwd}` is not answered with a result (ACP-OPTIONS-001
 judges that). The result's own lists are also judged by ACP-CONFIG-001/210, ACP-COMMANDS-201 and

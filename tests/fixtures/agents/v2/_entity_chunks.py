@@ -1,6 +1,6 @@
 """Shared mixin for fixtures that replay chunked entities beyond messages (ACP-RESUME-205): a
 session message, a tool call's content, a terminal's output and a compaction's summary, each
-rebuilt from chunks (session-setup.mdx:303-321).
+rebuilt from chunks (session-setup.mdx:302-320).
 
 The extra updates follow the base replay and never enter the session's history. A kind listed in
 `UNPRIMED` is replayed without the whole-entity update that must open it; the others get it,

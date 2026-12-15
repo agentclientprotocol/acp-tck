@@ -15,10 +15,10 @@ parent's turn: must PASS `ACP-PROMPT-002/203`, `ACP-SUBAGENT-001..009`, `-011..0
 permission request or `session` content (`_SUBAGENT_EXERCISED_IDS` in
 `tests/v2/cli/subagents/test_subagents.py`). The mock client answers the permission requests; the
 child's is not awaited. A Client-initiated request naming an announced child gets `-32602`
-(`_answer_child_request`, `subagents.mdx:380`), so the child-session probes (`ACP-SUBAGENT-018`,
+(`_answer_child_request`, `subagents.mdx:384`), so the child-session probes (`ACP-SUBAGENT-018`,
 `-019`) and `ACP-LIST-004` PASS: the child is never listed, and a later `session/new` never reuses
 its ID. `session/close` for a session first cancels its descendants' still-unanswered permission
-requests with `$/cancel_request` (`_withdraw_child_requests_on_close`, `subagents.mdx:427`), so
+requests with `$/cancel_request` (`_withdraw_child_requests_on_close`, `subagents.mdx:431`), so
 `ACP-SUBAGENT-203` PASSes.
 
 The `_`-hooks below are the seams the violator fixtures override.

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: its terminal advertises `capabilities.cancel` and is cancelled like
 `conforming_full.py`'s, but `terminal/cancel` for a `terminalId` it never announced is rejected
-with `-32603` instead of `-32602` (tool-calls.mdx:605). The rejection itself is right, so FAILs
+with `-32603` instead of `-32602` (tool-calls.mdx:621). The rejection itself is right, so FAILs
 exactly the ADVISORY `ACP-TERMCANCEL-207`. Within the `-k` scope of the `test_item_controls.py`
 module, with `--cancel-prompt __hang__`.
 """

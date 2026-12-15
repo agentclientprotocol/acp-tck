@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: lists a `skill` command entry, in the `session/new` result and in an
 `available_commands_update`, although the client never advertised
-`capabilities.session.commands.skill` (slash-commands.mdx:171). It advertises
+`capabilities.session.commands.skill` (slash-commands.mdx:172). It advertises
 `session.prompt.skill`, so only ACP-CLIENTCAP-203 is violated.
 """
 

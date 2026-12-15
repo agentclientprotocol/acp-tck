@@ -438,7 +438,7 @@ def test_hold_permission_ignores_a_withdrawal_after_answering_at_the_deadline():
 
 
 def test_hold_permission_holds_a_request_sent_before_requires_action():
-    """The diagram order (prompt-lifecycle.mdx:256-257): the request is held while the session
+    """The diagram order (prompt-lifecycle.mdx:260-261): the request is held while the session
     is still `running`."""
     agent, turn = _drive(
         [_RESPONSE, _state("running"), _permission_request(_ALLOW_ONCE), _state("requires_action"),
@@ -780,7 +780,7 @@ def test_background_list_read_before_the_prompt_counts():
 
 def test_session_events_merge_permission_subjects_with_updates_in_wire_order():
     """A permission request is recorded with its line index, so `session_events` can place its
-    `tool_call` subject between the updates around it (tool-calls.mdx:270-273). Another
+    `tool_call` subject between the updates around it (tool-calls.mdx:274-277). Another
     session's traffic is left out."""
     subject = {"type": "tool_call", "toolCall": {"toolCallId": "t1", "title": "Edit"}}
     _, turn, _ = _recording(
@@ -846,7 +846,7 @@ def _drive_cancelling(steps: list[dict[str, Any]], *cancelled: str, **kwargs: An
 
 def test_requests_after_a_drivers_own_cancel_are_answered_cancelled_not_allowed():
     """The driver's `session/cancel` for the prompted session or for a subagent resolves that
-    session's later permission requests `cancelled` (prompt-lifecycle.mdx:1452: the Client MAY
+    session's later permission requests `cancelled` (prompt-lifecycle.mdx:1477: the Client MAY
     answer a request it knows belongs to the cancelled work); a request of a session nobody
     cancelled is still answered per the policy."""
     steps = [
@@ -941,7 +941,7 @@ def test_hold_children_answers_a_still_held_request_per_policy_at_the_turn_end()
 
 def test_hold_children_answers_cancelled_once_the_cancelled_child_reported_its_cancelled_idle():
     """A child the TCK cancelled that then reports `idle`/`cancelled` may have its request answered
-    `cancelled` (`subagents.mdx:419`); one that did not is still answered per the policy."""
+    `cancelled` (`subagents.mdx:423`); one that did not is still answered per the policy."""
     for child_idle, expected in ((True, {"outcome": "cancelled"}), (False, _selected("yes"))):
         hold = ChildPermissionHold()
         steps = [_RESPONSE, _state("running"), {"wait_method": "session/cancel"},
@@ -1040,7 +1040,7 @@ def _drive_child_cancel(steps: list[dict[str, Any]], before_cancel: list[dict[st
 
 
 def test_child_cancel_running_after_unknown_is_judged_as_unconfirmed():
-    """A later `running` replaces `unknown` (subagents.mdx:363): no confirmation then FAILs 016."""
+    """A later `running` replaces `unknown` (subagents.mdx:367): no confirmation then FAILs 016."""
     _, run = _drive_child_cancel([_state("unknown", _CHILD), _state("running", _CHILD)])
     assert (run.target, run.outcome) == (_CHILD, "unconfirmed")
     _, run = _drive_child_cancel([_state("unknown", _CHILD)])
@@ -1048,7 +1048,7 @@ def test_child_cancel_running_after_unknown_is_judged_as_unconfirmed():
 
 
 def test_child_cancel_non_cancelled_idle_straight_after_unknown_is_unobservable():
-    """The work ended while the Agent could not see it (subagents.mdx:365): not judged. After a
+    """The work ended while the Agent could not see it (subagents.mdx:369): not judged. After a
     `running` replaced `unknown` the same idle is `not_cancelled`; a cancelled idle confirms."""
     late_end = [{"sleep": 0.7}, _state("idle", _CHILD, stopReason="end_turn")]
     _, run = _drive_child_cancel([_state("unknown", _CHILD), *late_end])
@@ -1087,7 +1087,7 @@ def test_child_cancel_confirmed_right_after_the_release_waited_for_it():
 
 
 def test_stopped_child_requests_for_listed_background_work_are_not_judged():
-    """prompt-lifecycle.mdx:1452: a request whose `subject` names an item in the child's latest
+    """prompt-lifecycle.mdx:1477: a request whose `subject` names an item in the child's latest
     `background` list is not cancelled, so 204 does not require its withdrawal."""
     tool_call = {"sessionUpdate": "tool_call", "toolCallId": "bg", "title": "bg", "status": "in_progress"}
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: advertises `capabilities.session.title` and stores a title set with
 `session/set_title`, but never sends the `session_info_update` for the change
-(session-list.mdx:162, SHOULD). Violates ACP-LIST-208 (ADVISORY) only.
+(session-list.mdx:164, SHOULD). Violates ACP-LIST-208 (ADVISORY) only.
 """
 
 import sys

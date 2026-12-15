@@ -4,7 +4,7 @@
 as a handler that validates the envelope and reports the failure might (the Draft MCP-over-ACP
 RFD says malformed notifications get no synthetic reply). The well-formed probe and other
 notifications are ignored. Violates ACP-JSONRPC-003 only, through its malformed probe --
-notifications never receive a response (overview.mdx:231).
+notifications never receive a response (overview.mdx:333).
 
 v2's `_base.py` has no notification hook, so this overrides `_handle` for the one method.
 """

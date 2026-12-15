@@ -2,7 +2,7 @@
 """Non-conforming fixture: `terminal/cancel` for its advertised, running terminal is answered
 with an empty result, but no `terminal_update` sets `exitStatus` in response (it is only
 finalized when the turn ends). The Agent confirms an accepted cancel with a `terminal_update`
-that sets `exitStatus` (tool-calls.mdx:604): FAILs exactly `ACP-TERMCANCEL-202`. Within the
+that sets `exitStatus` (tool-calls.mdx:620): FAILs exactly `ACP-TERMCANCEL-202`. Within the
 `-k` scope of the `test_item_controls.py` module, with `--cancel-prompt __hang__`.
 """
 

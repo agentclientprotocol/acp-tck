@@ -2,7 +2,7 @@
 """Conforming fixture: its tool call and terminal advertise `capabilities.cancel` while live.
 When the request arrives it answers `-32602` ("already final") and only then sends the item's
 final status or `exitStatus`, as an agent whose item ended internally before the notification was
-flushed (tool-calls.mdx:459,605). The `-32602` comes with the final update, so it is not a
+flushed (tool-calls.mdx:465,621). The `-32602` comes with the final update, so it is not a
 rejection: `ACP-TOOLCANCEL-*` and `ACP-TERMCANCEL-*` SKIP and nothing FAILs, except the unknown-id
 rows (`-206/207`), which PASS. Within the `-k`
 scope of the `test_item_controls.py` module, with `--cancel-prompt __hang__`.

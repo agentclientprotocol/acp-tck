@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A defect fixture for ACP-AUTH-001 (MANDATORY, authentication.mdx:51): advertises two
+"""A defect fixture for ACP-AUTH-001 (MANDATORY, authentication.mdx:54): advertises two
 `authMethods` entries sharing the same `methodId`. Fails ACP-AUTH-001 only, so the run is NOT
 CONFORMANT.
 """

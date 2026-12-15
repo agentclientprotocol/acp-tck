@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: advertises `capabilities.session.title`, stores a title set with
 `session/set_title` and sends the `session_info_update` for the change, but after the response
-instead of before it (session-list.mdx:163-165 with session-config-options.mdx:392-394, SHOULD).
+instead of before it (session-list.mdx:165-167 with session-config-options.mdx:395-397, SHOULD).
 FAILs exactly `ACP-LIST-209` (ADVISORY); `ACP-LIST-208` PASSes, since the update still arrives
 within the quiet drain.
 """

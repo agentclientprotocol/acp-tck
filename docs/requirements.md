@@ -132,7 +132,7 @@ helper from its `SCHEMA_REVISION`). Take the rule from the spec text, not from m
   stage at the pinned revision, e.g. `(Preview RFD)`, in the row text and in any failure message that relies on it,
   because an RFD is not yet part of the protocol docs. The stage is the nearest enclosing sidebar group in the spec
   repo's `docs/docs.json` whose name is a stage (Draft, Preview, Completed); an RFD nested under a stage, such as
-  `rfds/v2/*` in "Draft > v2", takes that stage. A Completed RFD is labelled `(Completed RFD)`; prefer the docs
+  `rfds/v2/*` in "Preview > v2", takes that stage. A Completed RFD is labelled `(Completed RFD)`; prefer the docs
   that absorbed it and keep the RFD only as secondary context. A rule stated only in an RFD is capped below
   `MANDATORY` ([Tiers](#tiers)). A spec update refreshes these labels when the pin moves
   ([spec-updates.md](spec-updates.md#re-vendor)).

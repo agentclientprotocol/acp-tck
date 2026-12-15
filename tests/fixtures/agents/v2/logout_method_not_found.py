@@ -2,7 +2,7 @@
 """Non-conforming fixture for ACP-AUTH-004 (CAPABILITY, `inferred:authMethods`): otherwise
 conforming, advertises a `type: "agent"` auth method but answers `auth/logout` with `-32601`
 (Method not found), though an agent advertising `authMethods` MUST implement it
-(authentication.mdx:51-52). Run with `--allow-logout` and no `--auth-method`: FAILs exactly
+(authentication.mdx:53-54). Run with `--allow-logout` and no `--auth-method`: FAILs exactly
 `ACP-AUTH-004` (the standalone path judges only `-32601`); `ACP-AUTH-211` SKIPs.
 """
 

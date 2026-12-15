@@ -5,8 +5,9 @@ It launches an agent implementation as a stdio subprocess and drives it through 
 check conformance, reporting which requirements pass, fail, are not applicable, or were never
 exercised.
 
-- `src/tck/common/` is the version-agnostic core; `src/tck/v1/` and `src/tck/v2/` (Draft) are
-  self-contained per-version packages that never import each other.
+- `src/tck/common/` is the version-agnostic core; `src/tck/v1/` and `src/tck/v2/` are
+  self-contained per-version packages that never import each other. v2 is in Preview upstream (schema
+  `2.0.0-beta.N`); the TCK checks the v2 *draft* pages and the unstable schema, which may still change.
 - `src/tck/v{1,2}/requirements.py` is the source of truth for what each version checks.
 - `spec-tracker/` and `cross-check/` are separate uv projects for maintenance tooling; read their
   READMEs before working on them.

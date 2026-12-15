@@ -2,7 +2,7 @@
 """Conforming fixture: its `__hang__` turn reports a tool call and a terminal that advertise
 `capabilities.cancel` and then finish at once (a final status and an `exitStatus`, both clearing
 `capabilities`), so nothing is cancellable by the time the client could act. `tool_call/cancel`
-and `terminal/cancel` for them are answered `-32602`, as tool-calls.mdx:459,605 require for an
+and `terminal/cancel` for them are answered `-32602`, as tool-calls.mdx:465,621 require for an
 item that is already final. `ACP-TOOLCANCEL-201/202` and `ACP-TERMCANCEL-201/202` judge nothing
 and SKIP; nothing FAILs. The items did advertise `cancel`, so the unknown-id rows
 (`-206/207`) are judged and PASS. Within the `-k` scope of the `test_item_controls.py` module, with

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: sends `replay_complete` twice on a `session/resume` with
-`replayFrom: start`, back to back (session-setup.mdx:379). Violates `ACP-RESUME-218` only.
+`replayFrom: start`, back to back (session-setup.mdx:378). Violates `ACP-RESUME-218` only.
 """
 
 import sys

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: `idempotencyKey`s are recorded for the whole agent, not per session, so
 the same key in another session is answered as a retry of the first session's message instead of
-being a new submission (prompt-lifecycle.mdx:461). FAILs `ACP-PROMPT-217` only.
+being a new submission (prompt-lifecycle.mdx:480). FAILs `ACP-PROMPT-217` only.
 """
 
 import sys

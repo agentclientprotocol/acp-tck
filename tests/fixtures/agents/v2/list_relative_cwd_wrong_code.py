@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: `session/list` rejects a relative `cwd` filter with `-32600` (Invalid
-Request) instead of `-32602` (session-list.mdx:64-65). The rejection itself is right, so
+Request) instead of `-32602` (session-list.mdx:66-67). The rejection itself is right, so
 `ACP-LIST-205` PASSes. FAILs exactly `ACP-LIST-207` (ADVISORY).
 """
 

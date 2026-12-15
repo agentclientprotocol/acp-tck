@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: it persists sessions and their message history, so a fresh process
 resumes a session and replays its messages, but it keeps `idempotencyKey`s only in memory, so
-after a restart a retry of a retained message inserts it again (prompt-lifecycle.mdx:465). FAILs
+after a restart a retry of a retained message inserts it again (prompt-lifecycle.mdx:484). FAILs
 `ACP-PROMPT-218` only: within one connection the keys work.
 """
 

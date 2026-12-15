@@ -89,7 +89,7 @@ def test_child_that_ends_first_leaves_the_child_cancel_rows_nothing_to_judge():
 
 def test_child_that_reports_unknown_after_the_cancel_skips_the_confirmation_row(tmp_path):
     """`child_state_unknown_after_cancel.py` can no longer observe the cancelled child and reports
-    `unknown` instead of a confirmation, which the docs allow (`subagents.mdx:401`): the
+    `unknown` instead of a confirmation, which the docs allow (`subagents.mdx:405`): the
     cancellation is not observable, so `-016` SKIPs (not FAIL) and `-017`, which judges the
     parent, still PASSes."""
     report_path = tmp_path / "report.json"
@@ -120,7 +120,7 @@ def test_child_that_reports_unknown_and_then_cancelled_still_confirms():
 def test_child_cancel_confirmed_only_by_the_mirror_fails_the_confirmation_row():
     """`child_cancel_confirmed_by_mirror_only.py` reports `idle`/`cancelled` only on the parent's
     `subagent_update.state`. The docs name the child's own `state_update` as the confirmation and
-    make the mirror a SHOULD (`subagents.mdx:330,400`), so `-016` FAILs and the rest PASS."""
+    make the mirror a SHOULD (`subagents.mdx:334,404`), so `-016` FAILs and the rest PASS."""
     statuses, stdout = _child_control_statuses("child_cancel_confirmed_by_mirror_only.py")
     for req_id, status in statuses.items():
         assert status == ("FAIL" if req_id == "ACP-SUBAGENT-016" else "PASS"), f"{req_id}:\n{stdout}"
@@ -168,7 +168,7 @@ def test_child_that_asks_after_the_parent_turn_ended_is_still_answered():
 
 def test_child_stop_that_also_stops_a_sibling_is_recorded_not_judged(tmp_path):
     """The per-child `cancel` capability does not prevent the Agent from cancelling its own
-    delegated work (`subagents.mdx:398`), which is indistinguishable from a leaked cancel, so
+    delegated work (`subagents.mdx:402`), which is indistinguishable from a leaked cancel, so
     `child_cancel_stops_sibling_too.py` PASSes `-016`/`-017` and the sibling is only recorded.
     Nothing is left running for the parent's cascade (`-202` SKIPs)."""
     report_path = tmp_path / "report.json"

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: it records an `idempotencyKey` with the message it inserts but never
 looks it up, so a retry (the same key, the same or a different prompt) inserts a second message
-under a new `messageId` (prompt-lifecycle.mdx:452,457). FAILs `ACP-PROMPT-212` and `ACP-PROMPT-214`
+under a new `messageId` (prompt-lifecycle.mdx:471,476). FAILs `ACP-PROMPT-212` and `ACP-PROMPT-214`
 (the reused-key probe inserts too).
 """
 

@@ -83,7 +83,7 @@ class OpenEnumScan:
     def scan_permission_request(self, params: dict[str, Any]) -> None:
         """`session/request_permission` params: option kinds, the `subject` type, and a
         `tool_call` subject's `toolCall`, which the client applies exactly like a
-        `tool_call_update` (`tool-calls.mdx:270-273`)."""
+        `tool_call_update` (`tool-calls.mdx:274-277`)."""
         options = params.get("options")
         for option in options if isinstance(options, list) else []:
             if isinstance(option, dict) and "kind" in option:

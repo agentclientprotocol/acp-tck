@@ -4,12 +4,12 @@ ACP-TOOLCANCEL-203 and ACP-TERMCANCEL-203; and closing the parent, ACP-SUBAGENT-
 A child that advertises `capabilities.cancel` (`SubagentSessionCapabilities`) may be cancelled with
 `session/cancel` carrying the child's `sessionId`; that cancels the child's current work, not its
 parent or its siblings, and the child confirms with `idle` and `stopReason: "cancelled"` in its own
-`state_update` (`subagents.mdx:386,398,400`; the mirror on the parent is a SHOULD, judged by
+`state_update` (`subagents.mdx:390,402,404`; the mirror on the parent is a SHOULD, judged by
 `ACP-SUBAGENT-201`), or reports `unknown` when it can no longer observe the child
-(`subagents.mdx:401`: the row SKIPs). Cancelling a session's work also cancels the descendant work it waits on
-(`subagents.mdx:405`). A child's tool call or terminal that advertises its own `cancel` is cancelled with
+(`subagents.mdx:405`: the row SKIPs). Cancelling a session's work also cancels the descendant work it waits on
+(`subagents.mdx:409`). A child's tool call or terminal that advertises its own `cancel` is cancelled with
 `tool_call/cancel` / `terminal/cancel` sent with the child's `sessionId`, whether or not the child
-advertises `cancel` (tool-calls.mdx:457,603).
+advertises `cancel` (tool-calls.mdx:463,619).
 
 No `initialize` marker announces any of this (the per-child capability is not an `initialize`
 capability), so each `Requirement.capability` is a documentation-only `inferred:` string
@@ -28,7 +28,7 @@ did not wait for them (`_child_cancel.py`).
 
 203 has its own connection: one turn of `--subagent-prompt` (else `hi`) whose child permission
 requests are held, and `session/close` for the prompted session once the first arrives. Before the
-close response the Agent cancels them with `$/cancel_request` (`subagents.mdx:427`), the
+close response the Agent cancels them with `$/cancel_request` (`subagents.mdx:431`), the
 `ACP-CLOSE-205` scenario on a descendant's requests. It is gated on `capabilities.session`, which
 makes `session/close` baseline.
 
@@ -101,12 +101,12 @@ async def test_child_stop_is_confirmed_by_the_child(request, agent_launch, tmp_p
     """ACP-SUBAGENT-016 (CAPABILITY, `inferred:subagentCancel`). After `session/cancel` for a
     running child that advertises `capabilities.cancel`, the child reports `idle` with
     `stopReason: "cancelled"` in a `state_update` on its own session; a mirror on the parent
-    association alone does not confirm it (`subagents.mdx:400`; the mirror is a SHOULD, judged by
+    association alone does not confirm it (`subagents.mdx:404`; the mirror is a SHOULD, judged by
     `ACP-SUBAGENT-201`). SKIPs when no such child was running or it ended on its own within the
     race window, and when the child reported `unknown` after the request and no `idle` followed, or
     a non-cancelled one came straight after it: an Agent that can no longer observe the child
-    reports `unknown` instead of a confirmation (`subagents.mdx:401`), so the cancellation is not
-    observable. A later `running` or `requires_action` replaces `unknown` (`subagents.mdx:363`)."""
+    reports `unknown` instead of a confirmation (`subagents.mdx:405`), so the cancellation is not
+    observable. A later `running` or `requires_action` replaces `unknown` (`subagents.mdx:367`)."""
     run = await _child_run(request, agent_launch, tmp_path, subagent_cancel_prompt_text)
     _skip_unless_child_cancelled(run)
     if run.outcome == "unobservable":
@@ -134,7 +134,7 @@ async def test_child_stop_leaves_the_parent_running(
     """ACP-SUBAGENT-017 (CAPABILITY, `inferred:subagentCancel`). `session/cancel` for a child
     cancels that child's work, not its parent: the parent does not report `idle`/`cancelled`
     because of it. Siblings are not judged, since the per-child capability does not prevent the
-    Agent from cancelling its own delegated work (`subagents.mdx:398`) and that is indistinguishable
+    Agent from cancelling its own delegated work (`subagents.mdx:402`) and that is indistinguishable
     from a leaked cancel; a sibling that reports `idle`/`cancelled` is recorded as
     `acp_tck_cancelled_siblings`. SKIPs when no such child was running or it ended on its own
     within the race window."""
@@ -178,10 +178,10 @@ async def test_stopped_childrens_permission_requests_are_withdrawn(
     permission request is held. For each child that reports its own `idle`/`cancelled` after a TCK
     cancellation covering it, each request it sent before that and the TCK had not answered by then
     is withdrawn with `$/cancel_request` before that `idle` or within `quiet_period` after it
-    (`subagents.mdx:417`), unless its `subject` names an item in the child's latest `background`
-    list as of that `idle` (prompt-lifecycle.mdx:1452; `stopped_requests_kept`). A cancelled child
+    (`subagents.mdx:421`), unless its `subject` names an item in the child's latest `background`
+    list as of that `idle` (prompt-lifecycle.mdx:1477; `stopped_requests_kept`). A cancelled child
     that settled within `quiet_period` after the TCK answered its held requests at `timeout / 2`
-    waited for them (`subagents.mdx:421`). SKIPs when no held request was pending when its
+    waited for them (`subagents.mdx:425`). SKIPs when no held request was pending when its
     session was stopped and no cancelled child waited for its requests."""
     run = await _child_run(request, agent_launch, tmp_path, subagent_cancel_prompt_text)
     transcript = request.config.stash[_RUN_KEY]["agent"].transcript
@@ -214,7 +214,7 @@ async def test_closing_the_parent_withdraws_child_permission_requests(
     the prompted session sent when the first arrives (else after `timeout / 2`): every request of
     an announced descendant that arrived before the close response, and that the TCK had not
     answered by then, needs a `$/cancel_request` naming it before that response
-    (`subagents.mdx:427`). SKIPs when no child request was held when the close was sent, the
+    (`subagents.mdx:431`). SKIPs when no child request was held when the close was sent, the
     close did not succeed, or the turn never ended (the close-cancels-work rows judge that)."""
     timeout = agent_launch.default_timeout
     hold = ChildPermissionHold()
@@ -301,7 +301,7 @@ async def test_child_tool_call_request_is_accepted_and_confirmed(
     """ACP-TOOLCANCEL-203 (CAPABILITY, `inferred:toolCallCancel`). `tool_call/cancel` sent with
     the child's `sessionId` for a child tool call that advertises `capabilities.cancel` and is not
     final gets an empty result, then a `tool_call_update` to a final status, even when the child
-    itself advertises no `cancel` (tool-calls.mdx:457-459). SKIPs when no child tool call
+    itself advertises no `cancel` (tool-calls.mdx:463-465). SKIPs when no child tool call
     advertises `cancel` while live."""
     run = await _child_run(request, agent_launch, tmp_path, subagent_cancel_prompt_text)
     _judge_child_item(
@@ -321,7 +321,7 @@ async def test_child_terminal_request_is_accepted_and_confirmed(
     """ACP-TERMCANCEL-203 (CAPABILITY, `inferred:terminalCancel`). `terminal/cancel` sent with the
     child's `sessionId` for a child terminal that advertises `capabilities.cancel` and has no
     `exitStatus` gets an empty result, then a `terminal_update` that sets `exitStatus`, even when
-    the child itself advertises no `cancel` (tool-calls.mdx:603-605). SKIPs when no child terminal
+    the child itself advertises no `cancel` (tool-calls.mdx:619-621). SKIPs when no child terminal
     advertises `cancel` while running."""
     run = await _child_run(request, agent_launch, tmp_path, subagent_cancel_prompt_text)
     _judge_child_item(

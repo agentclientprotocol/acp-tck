@@ -2,7 +2,7 @@
 """Non-conforming fixture: its terminal keeps advertising `capabilities.cancel` after it reports
 `exitStatus` (as `keeps_cancel_after_final.py`), and a further `terminal/cancel` for it is
 answered with an empty result instead of an error. The agent responds with an error for an exited
-terminal (tool-calls.mdx:605): FAILs exactly `ACP-TERMCANCEL-204` (`-205` SKIPs: nothing was
+terminal (tool-calls.mdx:621): FAILs exactly `ACP-TERMCANCEL-204` (`-205` SKIPs: nothing was
 rejected). Within the `-k` scope of the `test_item_controls.py` module, with `--cancel-prompt
 __hang__`.
 """

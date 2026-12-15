@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Defect fixture for ACP-AUTH-208: advertises one `type: "agent"` method but answers
 `auth/login` with `{}` for any `methodId`, advertised or not, instead of rejecting an
-unadvertised one (authentication.mdx:191). Fails ACP-AUTH-208 only; ACP-AUTH-210 SKIPs (nothing
+unadvertised one (authentication.mdx:195). Fails ACP-AUTH-208 only; ACP-AUTH-210 SKIPs (nothing
 was rejected, so there is no code to judge).
 """
 

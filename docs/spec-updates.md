@@ -40,7 +40,7 @@ Besides the protocol docs, a spec update tracks RFDs that already govern agent b
 
 **Stage.** An RFD's stage is the nearest enclosing sidebar group in the spec repo's `docs/docs.json` whose name is a
 stage: Draft, Preview or Completed (upstream has no Active stage). RFDs nested under a stage, such as the
-`rfds/v2/*` pages in "Draft > v2", take that stage, and one that reaches Preview is tracked for v2 only.
+`rfds/v2/*` pages in "Preview > v2", take that stage, and one that reaches Preview is tracked for v2 only.
 
 **Tracked set:**
 

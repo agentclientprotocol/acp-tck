@@ -2,7 +2,7 @@
 """Non-conforming fixture: its tool call advertises `capabilities.cancel` and is cancelled like
 `conforming_full.py`'s, but `tool_call/cancel` for a `toolCallId` it never announced is answered
 with an empty result instead of an error. The agent responds with an error for an unknown tool
-call (tool-calls.mdx:459): FAILs exactly `ACP-TOOLCANCEL-206` (`-207` SKIPs: nothing was
+call (tool-calls.mdx:465): FAILs exactly `ACP-TOOLCANCEL-206` (`-207` SKIPs: nothing was
 rejected). Within the `-k` scope of the `test_item_controls.py` module, with `--cancel-prompt
 __hang__`.
 """

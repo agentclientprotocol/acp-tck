@@ -2,7 +2,7 @@
 """Non-conforming fixture, for `--cancel-prompt __hang__`: a second request for an `idempotencyKey`
 whose prompt is already held while a `__hang__` turn runs is rejected at once with `-32602`
 ("duplicate key") instead of being answered together with the held one, which the cancel answers
-`-32800` (prompt-lifecycle.mdx:453). FAILs `ACP-PROMPT-215` only.
+`-32800` (prompt-lifecycle.mdx:472). FAILs `ACP-PROMPT-215` only.
 """
 
 import sys

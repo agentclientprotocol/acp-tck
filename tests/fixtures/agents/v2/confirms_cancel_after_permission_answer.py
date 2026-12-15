@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Conforming fixture: after each turn's idle it starts background work, a tool call that
 advertises `capabilities.cancel` and is listed in `background`. `tool_call/cancel` for it is
-accepted, but the agent asks the client's permission before it stops (tool-calls.mdx:268 allows a
+accepted, but the agent asks the client's permission before it stops (tool-calls.mdx:272 allows a
 request for background work at any time) and confirms with the final status only once the request
 is answered. The TCK must answer agent requests it reads after the turn's idle:
 `ACP-TOOLCANCEL-201/202` PASS (nothing FAILs). Within the `-k` scope of the `test_item_controls.py`

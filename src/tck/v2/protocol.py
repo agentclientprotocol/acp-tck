@@ -1,11 +1,14 @@
-"""ACP v2 (Draft) protocol-level constants and method inventories.
+"""ACP v2 protocol-level constants and method inventories.
+
+v2 is in Preview upstream (schema `2.0.0-beta.N`). The TCK checks the v2 *draft* pages and the
+unstable schema, which may still change.
 
 Everything here is derived from the vendored spec artifacts in `tck/v2/schema/` (see
 `tck/v2/schema/VENDORED.md` for provenance) rather than hand-copied from documentation, so a
 schema refresh re-derives these automatically. Deliberately duplicated from `tck.v1.protocol`
 rather than imported -- each version's schema-derivation code is honest duplication, not shared
 machinery that would couple the two versions' schema shapes together, since the two will drift
-as v2 (still Draft) evolves.
+as v2 evolves.
 """
 
 from __future__ import annotations
@@ -21,14 +24,15 @@ string, same as v1."""
 
 SCHEMA_DIR = Path(__file__).parent / "schema"
 
-SCHEMA_REVISION = "3ea94133bb4e7cfdb1105df75660ff83e66acf62"
+SCHEMA_REVISION = "6cfd016aa671d049c7ae35a0354f09b68168050c"
 """The spec commit the vendored `schema/{schema,meta}.unstable.json` -- and every
 requirement citation in `tck.v2.requirements` -- are pinned to (see `schema/VENDORED.md`). v2 is
-Draft (schema version `2.0.0-alpha.16` at this commit); expect this to change more often than
-v1's pin."""
+in Preview upstream (schema `2.0.0-beta.7` at this commit). The TCK checks the v2 *draft* pages
+and the unstable schema, which may still change; expect this pin to move more often than v1's."""
 
-# JSON-RPC / ACP error codes (schema/v2/schema.unstable.json#/$defs/ErrorCode; `error.mdx:26-36`).
-# Unchanged from v1, plus `UNSUPPORTED_PROTOCOL_VERSION`.
+# JSON-RPC / ACP error codes (schema/v2/schema.unstable.json#/$defs/ErrorCode; `error.mdx:26-36,75-76`).
+# Unchanged from v1, plus `UNSUPPORTED_PROTOCOL_VERSION` and the unstable `-32003` (Quota exceeded)
+# and `-32004` (Overloaded), which `ERROR_CODES` also carries.
 PARSE_ERROR = -32700
 INVALID_REQUEST = -32600
 METHOD_NOT_FOUND = -32601
@@ -106,6 +110,7 @@ SESSION_UPDATE_KIND = frozenset(
         "cursor_update",
         "prompt_suggestions_update",
         "replay_complete",
+        "session_rewound",
     }
 )
 STATE_UPDATE_STATE = frozenset({"running", "idle", "requires_action", "unknown"})
@@ -122,7 +127,7 @@ AVAILABLE_COMMAND_TYPE = frozenset({"command", "skill"})
 # any string, and says values that do not begin with `_` are reserved for future ACP variants.
 BACKGROUND_WORK_TYPE = frozenset({"terminal", "tool_call", "subagent"})
 # `CursorAnchor.type` and `CursorAnchorPosition` (a `cursor_update`'s `anchor`); the schema's
-# fallbacks accept any string, and `prompt-lifecycle.mdx:984` says both take custom and future values.
+# fallbacks accept any string, and `prompt-lifecycle.mdx:1008` says both take custom and future values.
 CURSOR_ANCHOR_TYPE = frozenset(
     {"user_message", "agent_message", "agent_thought", "session_message", "tool_call", "compaction"}
 )
@@ -154,7 +159,7 @@ def agent_content_blocks(method: Any, params: Any) -> list[tuple[str, Any]]:
     prompt-suggestion prompts) and a `session/request_permission`'s `subject.toolCall.content`.
     User messages (`user_message`, `user_message_chunk`) and inter-session messages
     (`session_message*`, whose participants the spec does not call users) are not read, so a
-    caller finds content that appears outside user messages (`content.mdx:252`). A malformed
+    caller finds content that appears outside user messages (`content.mdx:270`). A malformed
     value yields nothing for its site."""
     if not isinstance(params, dict):
         return []
@@ -338,7 +343,7 @@ KNOWN_METHODS: frozenset[str] = AGENT_METHODS | CLIENT_METHODS | PROTOCOL_METHOD
 
 
 ERROR_CODES: frozenset[int] = _const_members("ErrorCode")
-"""The named `ErrorCode` values (`error.mdx`'s codes plus `-32800`); any other code is "other"."""
+"""The named `ErrorCode` values (`error.mdx:26-36,75-76`); any other code is "other"."""
 
 AUTH_STATES: frozenset[str] = _const_members("AuthState")
 """The defined `AuthState` values; any other string must start with `_`."""

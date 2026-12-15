@@ -3,7 +3,7 @@
 the listed child's `subagent_update` at the end of the replay, before the session's
 `replay_complete`, and none after it. A replayed `subagent_update` is historical and never delivers
 the child's current state, so the current one must follow `replay_complete`
-(session-setup.mdx:431). A resume without replay still announces the child before the snapshot.
+(session-setup.mdx:432). A resume without replay still announces the child before the snapshot.
 FAILs exactly `ACP-RESUME-224` within its `-k` scope.
 """
 

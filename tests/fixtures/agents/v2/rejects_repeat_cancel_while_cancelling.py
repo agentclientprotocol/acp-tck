@@ -4,9 +4,9 @@
 `cancel`. When `tool_call/cancel` or `terminal/cancel` for one of the latter arrives, the item has
 just become cancellable: the agent advertises `cancel` on it, accepts, and keeps cancelling it
 until the turn ends. It answers a repeated request for that item `-32602` ("already being
-cancelled", tool-calls.mdx:459,605) while the item stays live and advertised. Accepting also
+cancelled", tool-calls.mdx:465,621) while the item stays live and advertised. Accepting also
 starts a new cancellable tool call or terminal, which it cancels and confirms normally
-(tool-calls.mdx:458,604).
+(tool-calls.mdx:464,620).
 
 The TCK sent one request per item, so its main request goes to the new item: `-201/202` PASS,
 the not-cancellable rows (`-208/209`) SKIP for the race, the unknown-id rows (`-206/207`) PASS

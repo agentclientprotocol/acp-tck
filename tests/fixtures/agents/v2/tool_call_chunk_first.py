@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: the first report of its tool call is a `tool_call_content_chunk`,
-which creates the tool call without a title (tool-calls.mdx:198-200); only the
+which creates the tool call without a title (tool-calls.mdx:199-201); only the
 `tool_call_update` that follows carries one. The title SHOULD be on the first report
-(tool-calls.mdx:41-43): FAILs exactly `ACP-PATCH-208`. The tool call still ends `completed`.
+(tool-calls.mdx:41-44): FAILs exactly `ACP-PATCH-208`. The tool call still ends `completed`.
 """
 
 import sys

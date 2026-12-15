@@ -50,7 +50,7 @@ _ANCHOR_ID_FIELD = {
     "tool_call": "toolCallId",
     "compaction": "compactionId",
 }
-"""The defined anchor `type`s and the ID field naming the entity (`prompt-lifecycle.mdx:968-975`)."""
+"""The defined anchor `type`s and the ID field naming the entity (`prompt-lifecycle.mdx:992-999`)."""
 
 _ENTITY_OF_UPDATE = {
     "user_message": ("user_message", "messageId"),

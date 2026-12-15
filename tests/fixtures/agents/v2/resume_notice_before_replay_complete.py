@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: sends a live `notice` before `replay_complete` on a `session/resume`
-with `replayFrom: start`, instead of holding it until after (session-setup.mdx:384). Violates
+with `replayFrom: start`, instead of holding it until after (session-setup.mdx:383). Violates
 `ACP-RESUME-220` only.
 """
 

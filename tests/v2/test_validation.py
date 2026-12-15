@@ -62,7 +62,7 @@ def test_null_result_fails_for_an_object_response_schema():
     assert issues, "a null result must fail validation against InitializeResponse's object schema"
 
 
-# --- RequestId is never null, except on an error response (overview.mdx:15-17) ---
+# --- RequestId is never null, except on an error response (overview.mdx:17-19) ---
 
 _ERROR = {"code": -32600, "message": "Invalid Request"}
 
@@ -329,9 +329,9 @@ def test_enum_sets_match_the_schema():
 
 def test_error_codes_are_the_ones_error_mdx_lists():
     """`ERROR_CODES` is derived from the schema's `ErrorCode` members; pin it to the codes
-    `error.mdx:26-36` lists so a schema refresh that adds or drops one is noticed."""
+    `error.mdx:26-36,75-76` lists so a schema refresh that adds or drops one is noticed."""
     assert protocol.ERROR_CODES == {
-        -32700, -32600, -32601, -32602, -32603, -32800, -32000, -32002, -32022
+        -32700, -32600, -32601, -32602, -32603, -32800, -32000, -32002, -32022, -32003, -32004
     }
 
 

@@ -442,7 +442,7 @@ async def set_config_option(
 
 
 def assert_unknown_session_error(entry: TranscriptEntry, method: str, session_id: str) -> None:
-    """Assert `entry` is the `error.mdx:54-56` answer to a session-scoped request naming a
+    """Assert `entry` is the `error.mdx:56-58` answer to a session-scoped request naming a
     session that is not active: error `-32002` with `data.sessionId` equal to `session_id`. A
     success, a wrong code and a missing or wrong `data.sessionId` are reported together. Shared
     by `ACP-ERROR-003` and `ACP-ERROR-004`; the schema's `Other` error-data branch accepts any
@@ -496,7 +496,7 @@ async def _route_from_list(
 ) -> str:
     """Route (3), tried last: a `session/list` entry whose `cwd` is the TCK's own `cwd`, resumed
     with that same `cwd` (resume is only defined when the request `cwd` matches the session's,
-    session-setup.mdx:524).
+    session-setup.mdx:527).
 
     Safety: `cwd` is a per-test temporary directory, so a session listed under it was created by
     the TCK. Entries with any other `cwd` -- possibly the operator's own saved sessions -- are
@@ -522,7 +522,7 @@ async def _route_from_list(
             if isinstance(session_id, str) and session_id:
                 return session_id
         # Only an omitted or `null` `nextCursor` ends the results; `""` is a valid cursor
-        # (session-list.mdx:154).
+        # (session-list.mdx:156).
         cursor = result.get("nextCursor")
         if not isinstance(cursor, str):
             break
@@ -842,7 +842,7 @@ _GIT_PATH_LINES = ("--- ", "+++ ", "rename from ", "rename to ", "copy from ", "
 def git_unquote(token: str) -> str:
     """`token` with Git's `core.quotePath` quoting removed: a double-quoted token holds C-style
     escapes (backslash, quote, control characters, octal bytes) and decodes as UTF-8; anything
-    else is returned as is (tool-calls.mdx:659-660)."""
+    else is returned as is (tool-calls.mdx:675-676)."""
     if not (len(token) >= 2 and token.startswith('"') and token.endswith('"')):
         return token
     body, out, i = token[1:-1], bytearray(), 0
@@ -864,8 +864,8 @@ def git_unquote(token: str) -> str:
 
 def git_patch_paths(text: str) -> list[tuple[str, str]]:
     """`(header line prefix, unquoted path)` for the path-bearing header lines of a `git_patch`
-    (`---`, `+++`, `rename from/to`, `copy from/to`), in order (tool-calls.mdx:653-660). The
-    `diff --git` line is left out (ambiguous when a path has spaces, :674-676), and so are hunk
+    (`---`, `+++`, `rename from/to`, `copy from/to`), in order (tool-calls.mdx:669-676). The
+    `diff --git` line is left out (ambiguous when a path has spaces, :688-690), and so are hunk
     bodies, so a removed line that reads `-- x` is not mistaken for a header. A trailing TAB, which
     Git writes after a path with spaces, is dropped, and so is the `\r` of a CRLF line ending (Git
     quotes a path that contains one)."""
@@ -909,7 +909,7 @@ def subagent_updates(
     transcript: list[TranscriptEntry], client_sessions: set[str]
 ) -> SubagentUpdates:
     """Replay the agent's traffic in wire order and judge the `subagent_update` association
-    rules (`SubagentUpdate`; `subagents.mdx:68,126`): the outer `sessionId` is the immediate parent
+    rules (`SubagentUpdate`; `subagents.mdx:68,128`): the outer `sessionId` is the immediate parent
     of `update.sessionId`.
 
     The three association rules are disjoint by construction, so one defect FAILs one row. A
@@ -1002,7 +1002,7 @@ def session_messages(
     transcript: list[TranscriptEntry], client_sessions: set[str]
 ) -> SessionMessages:
     """Replay the agent's `session_message` upserts in wire order and judge the participant and
-    link consistency rules (Preview Subagents RFD, "Session-directed messages"). A message is the
+    link consistency rules (Completed Subagents RFD, "Session-directed messages"). A message is the
     transcript entry `(params.sessionId, messageId)`, and its participants and references follow
     the patch convention across upserts (omitted keeps, `null` clears, a value replaces).
 
@@ -1048,14 +1048,14 @@ def session_messages(
                 result.same_participants.append(
                     f"session_message {message_id!r} on session {outer!r} has {sender!r} as both "
                     f"senderSessionId and recipientSessionId; they must identify different "
-                    f"sessions (Preview RFD)"
+                    f"sessions (Completed RFD)"
                 )
         elif outer not in (sender, recipient) and ("foreign", outer, message_id) not in seen:
             seen.add(("foreign", outer, message_id))
             result.foreign_outer.append(
                 f"session_message {message_id!r} is sent on session {outer!r}, which is neither "
                 f"its sender {sender!r} nor its recipient {recipient!r}; the outer sessionId "
-                f"must be one of them (Preview RFD)"
+                f"must be one of them (Completed RFD)"
             )
 
     result.participants_judged = len(with_participants)
@@ -1077,7 +1077,7 @@ def session_messages(
             result.unlinked_views.append(
                 f"session_message {message_id!r} on session {outer!r} names {target_id!r} on "
                 f"session {target_session!r} as its other view, but that view's {back_name} "
-                f"is {other[back_ref]!r}; the two views must name each other (Preview RFD)"
+                f"is {other[back_ref]!r}; the two views must name each other (Completed RFD)"
             )
     return result
 
@@ -1131,7 +1131,7 @@ def child_state_mirrors(
     transcript: list[TranscriptEntry], client_sessions: set[str]
 ) -> ChildStateMirrors:
     """Replay the agent's traffic in wire order and judge the state mirroring rule
-    (`subagents.mdx:330,350-352`; `SubagentUpdate`): every state a child reports in its own
+    (`subagents.mdx:334,354-356`; `SubagentUpdate`): every state a child reports in its own
     `state_update` is also reported in the `state` of a `subagent_update` for that child on its
     immediate parent (the session that first announced it).
 
@@ -1171,7 +1171,7 @@ class ChildStateOrder:
 def child_state_order(
     transcript: list[TranscriptEntry], client_sessions: set[str]
 ) -> ChildStateOrder:
-    """Judge the ordering rule of the two copies of a child's state (`subagents.mdx:351`): the
+    """Judge the ordering rule of the two copies of a child's state (`subagents.mdx:355`): the
     Agent sends both copies of a transition before a later transition on either path.
 
     Per announced child, the distinct consecutive states of each path (the child's own
@@ -1231,7 +1231,7 @@ def child_stop_reasons(
     transcript: list[TranscriptEntry], client_sessions: set[str]
 ) -> ChildStopReasons:
     """Judge the stop reasons of an announced child's `idle` snapshots, as for any session
-    (`subagents.mdx:313`; `prompt-lifecycle.mdx:1059,1209`; `extensibility.mdx:238-243`).
+    (`subagents.mdx:317`; `prompt-lifecycle.mdx:1068,1216`; `extensibility.mdx:238-243`).
 
     A child is judged once a `subagent_update` on a known session announces it. A `stopReason` on
     one of its idle snapshots, in its own `state_update` or mirrored in a `subagent_update.state`
@@ -1337,7 +1337,7 @@ def child_replay_complete_problems(
     messages: list[dict[str, Any]], session_id: str
 ) -> tuple[list[str], list[str]]:
     """Judge the per-child `replay_complete` rule over the messages of one replay resume exchange,
-    request to response, in wire order (`session-setup.mdx:414-415`; `subagents.mdx:464,486`).
+    request to response, in wire order (`session-setup.mdx:415-416`; `subagents.mdx:468,490`).
     A child is announced by a `subagent_update` on `session_id` or on a child already announced
     in the exchange. Each announced child gets exactly one `replay_complete` on its own
     `sessionId` after its announcement, and no `state_update` of its own before that. Returns
@@ -1379,7 +1379,7 @@ def child_replay_complete_problems(
 def unannounced_resumed_child_traffic(
     messages: list[dict[str, Any]], session_id: str, children: set[str]
 ) -> tuple[int, list[str]]:
-    """Judge the announcement rule after a resume without replay (`subagents.mdx:70,462,469`)
+    """Judge the announcement rule after a resume without replay (`subagents.mdx:70,466,473`)
     over the messages from the resume request on, in wire order: every `session/update` or agent
     request whose `params.sessionId` is one of `children` follows a `subagent_update` announcing
     it, sent within `messages` on `session_id` or on a child already announced there (ancestors
@@ -1449,7 +1449,7 @@ def replayed_child_history_problems(
     before: list[dict[str, Any]], exchange: list[dict[str, Any]], session_id: str
 ) -> tuple[list[str], list[str]]:
     """Judge replayed child history against what the client saw before a resume
-    (`subagents.mdx:482`): replayed child updates keep their known parent and their order within
+    (`subagents.mdx:486`): replayed child updates keep their known parent and their order within
     each session. `before` is the agent's traffic on the connection before the resume, `exchange`
     the replay resume's traffic from `resume_reaction_start` to the response, both in wire order.
 
@@ -1459,7 +1459,7 @@ def replayed_child_history_problems(
     on `session_id` or a child announced earlier in the exchange, must be sent on the child's
     parent from before. Each child's replayed updates are compared by entity (`_entity_key`):
     when one entity's updates all came before another's began, the replay must not report the
-    later one first. Entities replayed under other IDs are not compared (`session-setup.mdx:297`
+    later one first. Entities replayed under other IDs are not compared (`session-setup.mdx:296`
     only asks agents to preserve them). Returns `(judged, problems)`: the children with a judged
     announcement or replayed entity, and one message per violation."""
     parent: dict[str, Any] = {}
@@ -1555,7 +1555,7 @@ def child_task_reports(transcript: list[TranscriptEntry], client_sessions: set[s
     parent being the session that first announced it; the sender is stored across upserts of the
     `messageId`) is `unreported`. An incoming `session_message` that names no sender counts as
     reported: an Agent with no evidence of who sent the message omits `senderSessionId` and does
-    not assume the parent (`subagents.mdx:265`, `prompt-lifecycle.mdx:149-152`). Incoming means
+    not assume the parent (`subagents.mdx:269`, `prompt-lifecycle.mdx:153-156`). Incoming means
     its recipient, once stored, is the child or absent. A child that never produces output is not
     judged, and a child already in `user_message_tasks` is left out of `judged`."""
     result = ChildTasks()
@@ -1663,7 +1663,7 @@ def session_message_streams(
             result.late_participants.append(
                 f"session_message {key[1]!r} on session {key[0]!r} was streamed with "
                 f"`session_message_chunk` before any `session_message` upsert named its participants; "
-                f"participant IDs go on the first message when available (Preview RFD)"
+                f"participant IDs go on the first message when available (Completed RFD)"
             )
     return result
 
@@ -1681,7 +1681,7 @@ def child_config_selects(
     transcript: list[TranscriptEntry], client_sessions: set[str]
 ) -> ChildConfigSelects:
     """Replay the agent's traffic in wire order and judge the child configuration rule
-    (`subagents.mdx:250-252`, "Configuration"): a select option in a `config_option_update` for an
+    (`subagents.mdx:254-256`, "Configuration"): a select option in a `config_option_update` for an
     announced child offers only its current value, because no Client-initiated configuration
     change is permitted on a child. Values are counted across option groups. Updates for a
     session the client created, or for a child not yet announced (`child_session_traffic`'s), are
@@ -1955,8 +1955,8 @@ def skip_if_turn_end_race_not_exercised(
 
 
 ACTIVE_STATES = frozenset({"running", "requires_action"})
-"""The foreground-active `state_update.state` values (prompt-lifecycle.mdx:162,1346). Work may
-start directly in `requires_action` (:1353-1355), so both count as "active"."""
+"""The foreground-active `state_update.state` values (prompt-lifecycle.mdx:166,1355). Work may
+start directly in `requires_action` (:1362-1364), so both count as "active"."""
 
 
 def is_active_state(state: Any) -> bool:
@@ -1985,7 +1985,7 @@ BACKGROUND_ID_FIELDS = {"terminal": "terminalId", "tool_call": "toolCallId", "su
 def background_keys(update: dict[str, Any]) -> set[tuple[str, str]] | None:
     """`(type, id)` of every defined-type item in a `state_update`'s `background` list, or
     `None` when the list is omitted, `null` or not an array: not reported
-    (prompt-lifecycle.mdx:213-214). Items of other types, or without a string id, are left out."""
+    (prompt-lifecycle.mdx:217-218). Items of other types, or without a string id, are left out."""
     items = update.get("background")
     if not isinstance(items, list):
         return None
@@ -2017,7 +2017,7 @@ def last_known_background(agent: AgentProcess, session_id: str) -> set[tuple[str
 def permission_subject_keys(params: dict[str, Any]) -> set[tuple[str, str]]:
     """The `background` keys a `session/request_permission`'s `subject` references: a
     `tool_call` subject's `toolCall.toolCallId`, or a `command` subject's `toolCallId`/
-    `terminalId` (tool-calls.mdx:268)."""
+    `terminalId` (tool-calls.mdx:272)."""
     subject = params.get("subject")
     if not isinstance(subject, dict):
         return set()
@@ -2204,7 +2204,7 @@ class ChildPermissionHold:
     async def release(self, agent: AgentProcess, sessions: Any) -> int:
         """Answer every still-held request of `sessions` per `policy`, as a user who answers the
         prompt would: a response that arrives after the work was cancelled still resolves its
-        request (`subagents.mdx:420`). When no option fits the policy it is answered `cancelled`,
+        request (`subagents.mdx:424`). When no option fits the policy it is answered `cancelled`,
         without any `session/cancel`. Returns how many were answered."""
         released = self.pending(sessions)
         for held in released:
@@ -2313,29 +2313,29 @@ async def run_prompt(
     `requires_action`" and becomes true on either state during the turn. Then, once the response
     has been read:
     - the first `idle` after an active state ends the turn, whatever its `stopReason` (it is
-      SHOULD, and may be omitted; prompt-lifecycle.mdx:1209) -- `terminated_by="idle"`. The idle
-      may arrive before or after the response (:388). One read before the response is only a
+      SHOULD, and may be omitted; prompt-lifecycle.mdx:1216) -- `terminated_by="idle"`. The idle
+      may arrive before or after the response (:407). One read before the response is only a
       candidate: it ends the turn once `quiet_period(timeout)` passes after the response with no
       active state, and an active state voids it, because it may end earlier work rather than
       this prompt's (a prompt sent during active work may be held until that work ends,
-      :400-404);
+      :419-423);
     - an error response with no active state ends the turn after a short peek finds none
-      (a rejection with no foreground work needs no state transition, :415) --
+      (a rejection with no foreground work needs no state transition, :434) --
       `terminated_by="error"`. If work is active, the driver keeps waiting for the idle the
-      agent still owes (:415,1242);
+      agent still owes (:434,1249);
     - fallback for agents that never report an active state: an `idle` carrying a `stopReason`
       ends the turn once `quiet_period(timeout)` passes with no active state after it and after
       the response -- `terminated_by="idle_without_active"`. An active state inside that window
-      voids it, since repeated idle snapshots may carry the previous stopReason (:1357-1360).
+      voids it, since repeated idle snapshots may carry the previous stopReason (:1366-1369).
     `unknown` and custom states are recorded but neither start nor end a turn.
 
     The trigger (`on_cancel`/`on_action`) fires on the first transition to an active state, after
     a short race-aware peek, or once `cancel_wait` elapses. With `hold_permission=True` (needs a
     trigger), it instead fires when the first `session/request_permission` for `session_id`
     arrives, and that request is held: left unanswered, because after `session/cancel` the agent
-    must stop waiting for it (prompt-lifecycle.mdx:1452,1463-1464). It is answered `cancelled`
+    must stop waiting for it (prompt-lifecycle.mdx:1477,1485). It is answered `cancelled`
     only when the agent withdraws it with `$/cancel_request` (the client then answers it,
-    cancellation.mdx:20; tool-calls.mdx:326), when the turn ends (after `quiet_period(timeout)`
+    cancellation.mdx:30; tool-calls.mdx:330), when the turn ends (after `quiet_period(timeout)`
     for a late `$/cancel_request`), or when `timeout` expires with the turn still open: then the
     driver answers it and waits `quiet_period(timeout)` more, so a caller can tell "ended only
     once answered" (`held_answered_on == "timeout"`) from "never ended" (`AgentTimeout`).
@@ -2348,7 +2348,7 @@ async def run_prompt(
     the caller releases it (`ChildPermissionHold.release`). When the turn ends, the driver waits
     `quiet_period(timeout)` for late withdrawals, then answers the rest: `cancelled` for a
     session that reported its own cancelled `idle` after the TCK cancelled it (the Client MAY
-    answer then, and leaves the request open before that, `subagents.mdx:419`), else per
+    answer then, and leaves the request open before that, `subagents.mdx:423`), else per
     `permission`. At the deadline it answers them the same way, once; requests read after that
     are answered as without the hold.
 
@@ -2362,12 +2362,12 @@ async def run_prompt(
     prompted session once the trigger has fired; any other
     agent -> client request gets `-32601` (the mock client advertises no capabilities).
     A request whose `subject` names an item in the session's latest `background` list is
-    background work, which `session/cancel` does not cover (prompt-lifecycle.mdx:1446,1452;
-    tool-calls.mdx:268): it is never held and is always answered per `permission`, and if the
+    background work, which `session/cancel` does not cover (prompt-lifecycle.mdx:1471,1477;
+    tool-calls.mdx:272): it is never held and is always answered per `permission`, and if the
     policy's kinds are not offered it is answered `cancelled` without `session/cancel`. A
-    `state_update` that omits the list leaves none known (:214).
+    `state_update` that omits the list leaves none known (:218).
 
-    v2 lets a client prompt in any state (prompt-lifecycle.mdx:400), but `run_prompt` cannot
+    v2 lets a client prompt in any state (prompt-lifecycle.mdx:419), but `run_prompt` cannot
     attribute an idle to one of several outstanding prompts, so callers serialize prompts per
     session. A second prompt during the turn is sent raw, as `on_action` (see
     `prompt_during_active_work`).
@@ -2647,7 +2647,7 @@ async def run_prompt(
                 )
             ) or (not for_this_session and isinstance(target, str) and client_cancelled(agent, target, turn_start))
             # A request of a session the TCK cancelled (this turn's trigger, or a driver on the
-            # same connection) is answered `cancelled` (prompt-lifecycle.mdx:1452: the Client
+            # same connection) is answered `cancelled` (prompt-lifecycle.mdx:1477: the Client
             # MAY answer a request it knows belongs to the cancelled work).
             if cancelled:
                 outcome: dict[str, Any] = {"outcome": "cancelled"}
@@ -2655,19 +2655,19 @@ async def run_prompt(
                 outcome, note = _answer_permission(req_params.get("options"), permission)
                 if note is not None and outcome["outcome"] == "cancelled" and for_background:
                     # `session/cancel` does not cover listed background work
-                    # (prompt-lifecycle.mdx:1446,1452), so only this request is declined
-                    # (tool-calls.mdx:340).
+                    # (prompt-lifecycle.mdx:1471,1477), so only this request is declined
+                    # (tool-calls.mdx:344).
                     permission_fallbacks.append(note)
                 elif note is not None and outcome["outcome"] == "cancelled" and not for_this_session:
                     # No option can be selected. A client MUST NOT cancel a subagent that does
-                    # not advertise `capabilities.cancel` (`subagents.mdx:373`), and this client
+                    # not advertise `capabilities.cancel` (`subagents.mdx:377`), and this client
                     # does not track which do, so it sends no `session/cancel` for a subagent
                     # and declines only this request.
                     permission_fallbacks.append(f"{note}; answered cancelled for session {target!r}")
                 elif note is not None and outcome["outcome"] == "cancelled":
                     # The policy's option kinds were not offered: cancel this turn's session
                     # first, then answer `cancelled` without waiting for `$/cancel_request`
-                    # (prompt-lifecycle.mdx:1452). The turn then drains to its `idle` like any
+                    # (prompt-lifecycle.mdx:1477). The turn then drains to its `idle` like any
                     # other cancelled turn.
                     await agent.send_notification("session/cancel", {"sessionId": session_id})
                     cancelled_at_index = len(agent.transcript) - 1
@@ -2825,7 +2825,7 @@ def session_events(turn: PromptTurn) -> list[tuple[int, str, dict[str, Any]]]:
     """The prompted session's `session/update` payloads (`"update"`) and
     `session/request_permission` params (`"permission"`) from `turn`, in wire order, as
     `(transcript_index, kind, payload)`. Clients apply a `tool_call` subject in the order it was
-    received relative to updates (tool-calls.mdx:270-273). A child session's traffic is left
+    received relative to updates (tool-calls.mdx:274-277). A child session's traffic is left
     out: entity ids are per session."""
     events: list[tuple[int, str, dict[str, Any]]] = []
     for index, entry in turn.updates:
@@ -2845,8 +2845,8 @@ def tool_call_report(kind: str, payload: dict[str, Any]) -> tuple[str, str, dict
     """`(toolCallId, source, fields)` if a `session_events` event reports a tool call, else
     `None`. Three things report one, and each creates it on a first-seen id: a
     `tool_call_update` (`fields` is the update), a `tool_call_content_chunk` (no tool-call fields
-    of its own, so `fields` is `{}`; tool-calls.mdx:198-200), and a `tool_call` permission
-    subject (`fields` is its `toolCall`, applied like an update; :270-273). A report without a
+    of its own, so `fields` is `{}`; tool-calls.mdx:199-201), and a `tool_call` permission
+    subject (`fields` is its `toolCall`, applied like an update; :274-277). A report without a
     non-empty string id is `ACP-PATCH-204`'s concern and yields `None`."""
     if kind == "permission":
         subject = payload.get("subject")
@@ -2871,12 +2871,13 @@ def tool_call_report(kind: str, payload: dict[str, Any]) -> tuple[str, str, dict
 
 
 FINAL_TOOL_CALL_STATUSES = frozenset({"completed", "failed", "cancelled"})
-"""The tool-call statuses that are final (tool-calls.mdx:423)."""
+"""The tool-call statuses that are final (tool-calls.mdx:429)."""
 
 
 def _advertises_cancel(capabilities: Any) -> bool:
     """Whether a `capabilities` patch value advertises `cancel`: only an object `cancel` does
-    (tool-calls.mdx:440). A malformed value means no controls (`#/$defs/ToolCallCapabilities`)."""
+    (tool-calls.mdx:446). A malformed value means no controls
+    (`x-deserialize-default-on-error`, `#/$defs/ToolCallUpdate/properties/capabilities`)."""
     return isinstance(capabilities, dict) and isinstance(capabilities.get("cancel"), dict)
 
 
@@ -2886,7 +2887,7 @@ class TrackedToolCall:
     cancel: bool = False
     terminal_ids: set[str] = field(default_factory=set)
     """Every `terminalId` a `terminal` content item of this tool call has referenced
-    (tool-calls.mdx:482-488)."""
+    (tool-calls.mdx:488-494)."""
 
 
 @dataclass
@@ -2898,16 +2899,16 @@ class TrackedTerminal:
 @dataclass
 class PatchTracker:
     """The effective tool-call and terminal state of one session, built by `apply`ing its
-    `session_events` in wire order. Patch rules (tool-calls.mdx:102-108,440,587): an omitted field
+    `session_events` in wire order. Patch rules (tool-calls.mdx:103-109,446,591): an omitted field
     is unchanged, `null` resets it to its default (`status` `pending`, no `capabilities`, no
     `exitStatus`), and a concrete value replaces it. Violations are collected, not raised."""
 
     tool_calls: dict[str, TrackedToolCall] = field(default_factory=dict)
     terminals: dict[str, TrackedTerminal] = field(default_factory=dict)
     status_violations: list[str] = field(default_factory=list)
-    """A status back to `pending`, or a change after a final status (tool-calls.mdx:421,423)."""
+    """A status back to `pending`, or a change after a final status (tool-calls.mdx:427,429)."""
     cancel_violations: list[str] = field(default_factory=list)
-    """`cancel` still advertised by a final tool call or an exited terminal (:440,600)."""
+    """`cancel` still advertised by a final tool call or an exited terminal (:446,604)."""
     tool_call_cancel_seen: bool = False
     """Some tool call advertised `cancel` at some point."""
     terminal_cancel_seen: bool = False
@@ -3024,7 +3025,7 @@ async def prompt_during_active_work(
     idempotency_key: str | None = None,
 ) -> ActiveWorkPrompt:
     """Send a second `session/prompt` while the first prompt's foreground work is active, then
-    `session/cancel` (prompt-lifecycle.mdx:400-404,1446).
+    `session/cancel` (prompt-lifecycle.mdx:419-423,1471).
 
     The first prompt (`first_text`, normally the cancel prompt) runs through `run_prompt`. The
     second (`SECOND_PROMPT_TEXT`) is its `on_action`, sent raw on the first `running`/
@@ -3132,10 +3133,10 @@ class ItemCancel:
     outcome: str = "none"
     """`none`: no item advertised `capabilities.cancel` while still live. `raced`: every such
     item was final, or had stopped advertising `cancel`, when the agent read the request, so it
-    rightly answered `-32602` (tool-calls.mdx:440,459,605). `rejected`: any other error, or a
+    rightly answered `-32602` (tool-calls.mdx:446,465,621). `rejected`: any other error, or a
     `-32602` for an item that stayed live and kept advertising `cancel`. `unanswered`: no
     response in time. `unconfirmed`: an empty result, but no final status or `exitStatus` in
-    time. `confirmed`: a result, then the final update (tool-calls.mdx:458,604). `claimed`: like
+    time. `confirmed`: a result, then the final update (tool-calls.mdx:464,620). `claimed`: like
     `none`, but an item did advertise `cancel` while live; every such item had already been sent
     a further request (`_ItemProbe.claimed`), which the main request never repeats."""
     item_id: str | None = None
@@ -3148,7 +3149,7 @@ class ItemCancel:
 @dataclass
 class FollowUpCancel:
     """What one further cancel request beside the main one showed, for a target the agent must
-    reject with `-32602` (tool-calls.mdx:459,605): an item that was final yet still advertised
+    reject with `-32602` (tool-calls.mdx:465,621): an item that was final yet still advertised
     `capabilities.cancel`, an id no update announced, a live item that did not advertise
     `cancel`, or the item the main request was accepted for once it is final and no longer
     advertises `cancel` (a repeat)."""
@@ -3283,7 +3284,7 @@ class _ItemProbe:
                 code = error.get("code") if isinstance(error, dict) else None
                 if code == INVALID_PARAMS:
                     # `-32602` is the documented answer for an item that is already final or
-                    # not cancellable (tool-calls.mdx:459,605). Either explains it: the final
+                    # not cancellable (tool-calls.mdx:465,621). Either explains it: the final
                     # update (it may be flushed after the response) or the agent no longer
                     # advertising `cancel`. Wait a moment for one, then judge.
                     if self.final_index is not None or self.withdrawn:
@@ -3367,7 +3368,7 @@ class _FollowUpProbe:
 class _StaleProbe(_FollowUpProbe):
     """The first item that is final yet still advertises `cancel`. Such an item is not live, but
     the client may send the request while the advertisement stands, and the agent must answer
-    `-32602` (tool-calls.mdx:440,459,600,605)."""
+    `-32602` (tool-calls.mdx:446,465,604,621)."""
 
     def _target(self, tracker: PatchTracker) -> str | None:
         if self.main.kind == "tool_call":
@@ -3383,7 +3384,7 @@ class _StaleProbe(_FollowUpProbe):
 
 class _UnknownProbe(_FollowUpProbe):
     """An id no update announced, in the prompted session, which the agent must answer `-32602`
-    (tool-calls.mdx:459,605). It breaks the client rule at :456/:602 (nothing advertises `cancel`
+    (tool-calls.mdx:465,621). It breaks the client rule at :462/:602 (nothing advertises `cancel`
     for it), which the probe rules allow because the spec defines the answer. Sent only once an
     item of the kind advertised `cancel` during the turn: an agent that never does may not
     implement the method, and then `-32601` is its answer (error.mdx:44)."""
@@ -3403,8 +3404,8 @@ class _UnknownProbe(_FollowUpProbe):
 
 class _UncancellableProbe(_FollowUpProbe):
     """The first live item (not final, no `exitStatus`) that does not currently advertise
-    `cancel`, which the agent must answer `-32602` (tool-calls.mdx:440,459,587,605). It breaks the
-    client rule at :456/:602, which the probe rules allow because the spec defines the answer.
+    `cancel`, which the agent must answer `-32602` (tool-calls.mdx:446,465,591,621). It breaks the
+    client rule at :462/:602, which the probe rules allow because the spec defines the answer.
     Gated like `_UnknownProbe`. An item the main probe already sent a request for is skipped: the
     agent may be cancelling it, and a repeat request would judge the main row's finding again.
 
@@ -3467,8 +3468,8 @@ class _UncancellableProbe(_FollowUpProbe):
 
 class _RepeatProbe(_FollowUpProbe):
     """The item the main request was accepted for, once it is final and no longer advertises
-    `cancel`: a request sent again must get `-32602` (tool-calls.mdx:459,605). It breaks the client
-    rule at :456/:602, which the probe rules allow because the spec defines the answer. An item that
+    `cancel`: a request sent again must get `-32602` (tool-calls.mdx:465,621). It breaks the client
+    rule at :462/:602, which the probe rules allow because the spec defines the answer. An item that
     still advertises `cancel` is `_StaleProbe`'s, and one a follow-up probe already sent a request
     for (`_ItemProbe.claimed`: the stale probe, before the agent withdrew `cancel`) is not sent
     another, so no item is asked twice."""
@@ -3488,7 +3489,7 @@ async def answer_post_turn_requests(agent: AgentProcess, entry: TranscriptEntry,
     as `run_prompt` would have: `session/request_permission` per the `allow` policy (`cancelled`
     for a session the TCK sent `session/cancel` for at or after transcript index `since`),
     anything else `-32601` (the mock client advertises no capabilities). Background work may ask
-    after the turn's idle (tool-calls.mdx:268), and an agent may wait for the answer."""
+    after the turn's idle (tool-calls.mdx:272), and an agent may wait for the answer."""
     if entry.direction is not Direction.RECEIVED:
         return
     for message in iter_messages(entry):
@@ -3521,7 +3522,7 @@ async def drive_item_cancel(
 ) -> ItemCancelRun:
     """Drive one turn of `prompt_text` and, for the first tool call and the first terminal that
     advertise `capabilities.cancel` while still live, send `tool_call/cancel` / `terminal/cancel`
-    and watch for the confirming final update (tool-calls.mdx:440,456-459,600-605). The client
+    and watch for the confirming final update (tool-calls.mdx:446,462-465,604-621). The client
     MUST NOT send either unless the item currently advertises `cancel`, so the main request goes
     only to an item that does. Further requests go to the first item that is final yet still
     advertises `cancel` (`_StaleProbe`) and, once an item of the kind advertised `cancel`, to an
@@ -3533,7 +3534,7 @@ async def drive_item_cancel(
     may still be cancelling.
 
     A candidate is judged on what the TCK had read when it chose it. A `-32602` is the documented
-    answer for an item that is already final or not cancellable (:459,605), so it is `raced`
+    answer for an item that is already final or not cancellable (:465,621), so it is `raced`
     when the item's final update, or the agent's withdrawal of `cancel`, arrives before it or
     within `quiet_period(timeout)` after it, and the next live item is tried; any other error is
     `rejected`. Items still live, or announced, after the turn's idle (background work) count
@@ -3668,13 +3669,13 @@ async def assert_prompt_rejected_not_inserted(
     extra_params: dict[str, Any] | None = None,
 ) -> None:
     """Send a prompt the agent must refuse and assert it was answered `-32602` and not inserted
-    (prompt-lifecycle.mdx:323,413). Shared by `ACP-PROMPT-211`, `ACP-PROMPT-213` (whose probe is
+    (prompt-lifecycle.mdx:332,432). Shared by `ACP-PROMPT-211`, `ACP-PROMPT-213` (whose probe is
     an `idempotencyKey` in `extra_params`) and `ACP-PROMPTCAP-201`.
 
     The prompt goes through `run_prompt` on a fresh session, so any `user_message`/
     `user_message_chunk` or `running`/`requires_action` update for that session means it was
     inserted (an accepted prompt also fails the "error" check; both are reported). A
-    rejection owes no state transition (:415), so a short `quiet_period` after the response
+    rejection owes no state transition (:434), so a short `quiet_period` after the response
     catches late updates too. `what` names the probe in the failure message."""
     turn = await run_prompt(agent, session_id, blocks, extra_params=extra_params, timeout=timeout)
     entry = turn.response_entry
@@ -3755,7 +3756,7 @@ async def send_prompt_attempt(
 ) -> PromptAttempt:
     """Send one `session/prompt` carrying `idempotency_key` and collect what follows: wait for
     its response (`AgentTimeout` if none), then read for `quiet_period(timeout)` more, since the
-    user-message update may arrive after the response (prompt-lifecycle.mdx:341) and a retry
+    user-message update may arrive after the response (prompt-lifecycle.mdx:350) and a retry
     that starts no work never ends in the `idle` that `run_prompt` waits for. Agent -> client
     requests are left unanswered."""
     start = len(agent.transcript)
@@ -3772,7 +3773,7 @@ async def send_prompt_attempt(
 
 def retry_problems(attempt: PromptAttempt, session_id: str, original_id: str) -> list[str]:
     """What is wrong with `attempt` as the answer to a retry of the message `original_id`
-    (prompt-lifecycle.mdx:452,457): an error, another `messageId`, or a user-message update for
+    (prompt-lifecycle.mdx:471,476): an error, another `messageId`, or a user-message update for
     any other message. An update repeating `original_id` is not an insertion."""
     problems = []
     error = attempt.error

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Conforming fixture: a `session/resume` replay rebuilds a session message, a tool call's content,
 a terminal's output and a compaction's summary from chunks, each opened by its emptied
-whole-entity update (session-setup.mdx:303-321). `ACP-RESUME-205` PASSes non-vacuously.
+whole-entity update (session-setup.mdx:302-320). `ACP-RESUME-205` PASSes non-vacuously.
 """
 
 import sys

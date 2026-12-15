@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: its terminal keeps advertising `capabilities.cancel` after it reports
 `exitStatus` (as `keeps_cancel_after_final.py`), and a further `terminal/cancel` for it is
-rejected with `-32603` instead of `-32602` (tool-calls.mdx:605). The rejection itself is right, so
+rejected with `-32603` instead of `-32602` (tool-calls.mdx:621). The rejection itself is right, so
 FAILs exactly the ADVISORY `ACP-TERMCANCEL-205`. Within the `-k` scope of the
 `test_item_controls.py` module, with `--cancel-prompt __hang__`.
 """

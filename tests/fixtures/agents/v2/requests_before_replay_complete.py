@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: sends a `session/request_permission` request for the session before
 `replay_complete` on a `session/resume` with `replayFrom: start`, instead of after it
-(session-setup.mdx:388). The request is not answered by the TCK and nothing waits for it.
+(session-setup.mdx:389). The request is not answered by the TCK and nothing waits for it.
 Violates `ACP-RESUME-222` (ADVISORY) only.
 """
 

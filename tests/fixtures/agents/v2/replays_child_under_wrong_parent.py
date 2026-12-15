@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: `replays_subagent_history.py`, except that a replay also announces the
 child's own nested child, with its own `replay_complete`, directly on the resumed session, though
-the child announced it. Replayed child updates must keep their known parent (subagents.mdx:482,
+the child announced it. Replayed child updates must keep their known parent (subagents.mdx:486,
 476), so it violates ACP-RESUME-226 only.
 """
 

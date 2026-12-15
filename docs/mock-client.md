@@ -77,7 +77,7 @@ track which do). Such a request is answered `cancelled` without any `session/can
 
 **After a cancel.** Once the TCK has sent `session/cancel` for a request's session since the turn began, that
 request is answered `cancelled`: a real client resolves a pending prompt that way rather than choosing for the user
-(v1 prompt-turn.mdx:851; v2 prompt-lifecycle.mdx:1452; Subagents RFD, "Pending permission and elicitation requests").
+(v1 prompt-turn.mdx:832; v2 prompt-lifecycle.mdx:1477; Subagents RFD, "Pending permission and elicitation requests").
 This covers the driver's own trigger, and also a `session/cancel` that a driver such as `drive_child_cancel` sent for the
 prompted session or for a child on the same connection, whichever session it names. A request of a session nobody
 cancelled, such as a sibling's, is still answered per the policy, since cancelling one session does not resolve
@@ -98,11 +98,11 @@ trigger and no `hold_permission`, the trigger fires when the first one arrives. 
 
 - `cancelled` when the agent withdraws it with `$/cancel_request` (`withdrawn_at` records the index);
 - per the policy when the caller calls `release(agent, sessions)`, as a user who answers the prompt would (a late
-  answer still resolves its request, v2 subagents.mdx:420);
+  answer still resolves its request, v2 subagents.mdx:424);
 - at the turn end, after a `quiet_period` wait for a late withdrawal: `cancelled` if the TCK cancelled its session and
   that session then reported its own `idle` with `stopReason: "cancelled"`, else per the policy. Before that idle
-  a Client leaves a child's request open (subagents.mdx:419), which the hold follows although
-  prompt-lifecycle.mdx:1452 and the Subagents RFD let a Client answer earlier;
+  a Client leaves a child's request open (subagents.mdx:423), which the hold follows although
+  prompt-lifecycle.mdx:1477 and the Subagents RFD let a Client answer earlier;
 - at the deadline, the same way and once. Requests read after the turn end or the deadline are answered as without
   the hold.
 
@@ -214,7 +214,7 @@ still held, the driver releases them (answered per the `allow` policy) and waits
 confirms within `quiet_period(timeout)` of the release waited for its requests, which FAILs 204 while 016 judges the
 confirmation. A later confirmation is a slow stop and only 016's. A request whose `subject` names an item in the
 child's latest reported `background` list is not judged by 204: that work is not cancelled
-(prompt-lifecycle.mdx:1452).
+(prompt-lifecycle.mdx:1477).
 
 The turn's own end is not judged (`ACP-CANCEL-*` own that), and agent requests read after the parent's turn ends are
 answered like `run_prompt` does.

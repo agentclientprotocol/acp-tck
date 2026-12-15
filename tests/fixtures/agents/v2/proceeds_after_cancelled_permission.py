@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: asks permission with a `tool_call` subject
 (`permission_tool_call=True`), but on a `cancelled` outcome it proceeds and reports the tool
-call `completed`. After a `cancelled` outcome the agent MUST NOT proceed (tool-calls.mdx:340):
+call `completed`. After a `cancelled` outcome the agent MUST NOT proceed (tool-calls.mdx:344):
 FAILs exactly `ACP-PERM-203`. An unoffered `optionId` is still not approval, so `ACP-PERM-002`
 PASSes.
 """

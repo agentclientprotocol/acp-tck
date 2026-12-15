@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A conforming ACP v2 (Draft) fixture agent: deterministic, offline, stdlib only.
+"""A conforming ACP v2 fixture agent: deterministic, offline, stdlib only.
 
 See `_base.ConformingAgent` for the behavior. Mirrors `tests/fixtures/agents/v1/conforming.py`'s
 role as the harness's known-good baseline, for the v2 conformance suite. Advertises

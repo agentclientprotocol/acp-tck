@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: its terminal advertises `capabilities.cancel` and is still running,
-but `terminal/cancel` for it is answered `-32602` (as for an exited terminal, tool-calls.mdx:605)
+but `terminal/cancel` for it is answered `-32602` (as for an exited terminal, tool-calls.mdx:621)
 and the terminal neither exits nor stops advertising `cancel`. `-32602` is only the right answer
 for a terminal that is no longer cancellable, so it is a rejection, judged once the grace window
 for an `exitStatus` or a withdrawal of `cancel` has passed: FAILs exactly `ACP-TERMCANCEL-201`.

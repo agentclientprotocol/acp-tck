@@ -16,7 +16,7 @@ See ["What is covered"](#what-is-covered) below for the exact per-version breakd
 > [!NOTE]
 > This project is in an experimental state. It does not provide 100% coverage. Requirements, CLI options, the JSON
 > report format, and verdicts may change without notice, and a result from this TCK is not an official statement of ACP conformance.
-> The v2 suite tracks a draft version of the protocol and is especially likely to change.
+> v2 is in Preview upstream (schema `2.0.0-beta.N`). The v2 suite checks the v2 *draft* pages and the unstable schema, which may still change, so it is especially likely to change.
 
 ## Install and run
 
@@ -295,7 +295,7 @@ spec commit recorded in `src/tck/v1/schema/VENDORED.md`.
 - Client-capability negatives: the agent must never call `fs/*`, `terminal/*`, or `elicitation/create`, or send
   notice, compaction, plan, subagent, prompt-suggestion or cursor updates, when the client didn't advertise the
   matching capability (`ACP-CLIENTCAP-001`..`009`)
-- Subagents (unstable): over a connection that advertises `clientCapabilities.subagents`, an agent that exposes a
+- Subagents: over a connection that advertises `clientCapabilities.subagents`, an agent that exposes a
   child must announce it before any traffic for it, keep the association and `session` references consistent, report
   absolute directories and schema-valid state, reject requests that name a child, and never list one in `session/list`
   (`ACP-SUBAGENT-*`, `ACP-LIST-004`; they SKIP when the agent exposes no child)
@@ -313,9 +313,10 @@ spec commit recorded in `src/tck/v1/schema/VENDORED.md`.
 
 ### v2
 
-v2 is checked against the upstream *draft* schema (the unstable superset, including RFD-gated fields and methods). Those
-extras are optional for agents, but are validated against the draft shapes when used. The schema is pinned to the spec
-commit recorded in `src/tck/v2/schema/VENDORED.md`.
+v2 is in Preview upstream (schema `2.0.0-beta.N`). The TCK checks the v2 *draft* pages and the unstable schema, which may
+still change, and the unstable schema includes RFD-gated fields and methods. Those extras are optional for agents, but are
+validated against the draft shapes when used. The schema is pinned to the spec commit recorded in
+`src/tck/v2/schema/VENDORED.md`.
 
 - `initialize` and version negotiation, including a v2-only agent's required behavior when asked for `1`, and the
   initialization rules (requests before `initialize`, repeated `initialize`)
@@ -328,7 +329,7 @@ commit recorded in `src/tck/v2/schema/VENDORED.md`.
 - Prompt `idempotencyKey` (a retry returns the original `messageId` without a second insertion), prompt suggestions,
   and skills (`skill` commands and prompt blocks)
 - `session/request_permission` flow and tool-call status rules, `tool_call/cancel` and `terminal/cancel`
-- Subagents (unstable): child announcement, mirroring and idle state, requests that name a child, `session/list`
+- Subagents: child announcement, mirroring and idle state, requests that name a child, `session/list`
   never returning one, pending child requests withdrawn when the parent is closed or the child is stopped, and
   children in resume replay (`ACP-SUBAGENT-*`; they SKIP when the agent exposes no child)
 - Agent -> client method rules (including the `_`/`$/`-prefix extensibility rule)

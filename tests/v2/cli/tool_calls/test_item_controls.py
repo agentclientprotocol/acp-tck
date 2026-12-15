@@ -61,7 +61,7 @@ def test_cancellable_items_pass_the_cancel_rows(tmp_path):
 
 def test_agent_that_keeps_advertising_cancel_gets_a_further_request(tmp_path):
     """`keeps_cancel_after_final.py` leaves `cancel` advertised on its final items (an
-    `ACP-PATCH-212` finding) and answers the further requests `-32602`, as tool-calls.mdx:459,605
+    `ACP-PATCH-212` finding) and answers the further requests `-32602`, as tool-calls.mdx:465,621
     say: the twelve rows up to `-207` PASS (the unknown-id requests get `-32602` too). It has no
     live item without `cancel`, so the not-cancellable rows SKIP although the gate holds."""
     statuses, by_id, stdout = _item_cancel_run("keeps_cancel_after_final.py", tmp_path)
@@ -149,7 +149,7 @@ def test_items_that_finish_first_leave_the_cancel_rows_nothing_to_judge(tmp_path
 )
 def test_legitimate_invalid_params_is_not_a_rejection(fixture: str, tmp_path):
     """A `-32602` is the documented answer for an item that is already final or not cancellable
-    (tool-calls.mdx:459,605). It is not judged when the item's final update came first
+    (tool-calls.mdx:465,621). It is not judged when the item's final update came first
     (`races_cancel_with_completion.py`), arrives right after it
     (`finalizes_after_rejecting_cancel.py`), or the agent stopped advertising `cancel`
     (`withdraws_cancel_on_request.py`). Every row SKIPs for the `raced` reason, never for "nothing

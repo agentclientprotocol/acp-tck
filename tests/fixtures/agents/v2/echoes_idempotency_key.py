@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: the `session_info_update` that a resume sends carries the session's
-`idempotencyKey` in its title (prompt-lifecycle.mdx:459). Keys are otherwise handled correctly.
+`idempotencyKey` in its title (prompt-lifecycle.mdx:478). Keys are otherwise handled correctly.
 FAILs `ACP-PROMPT-216` (ADVISORY) only.
 """
 

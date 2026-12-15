@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Defect fixture for ACP-AUTH-210 (ADVISORY): advertises one `type: "agent"` method and rejects
 `auth/login` for an unadvertised `methodId`, but with `-32000` instead of `-32602`
-(authentication.mdx:191). ACP-AUTH-208 (rejection at all) PASSes; the run stays CONFORMANT.
+(authentication.mdx:195). ACP-AUTH-208 (rejection at all) PASSes; the run stays CONFORMANT.
 """
 
 import sys

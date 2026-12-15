@@ -1,6 +1,6 @@
 """The v2 authentication surface: `authMethods` shape, the terminal-method client-capability
 gate, the `auth/login`/`auth/logout`/`session/new` flow, and the open-enum `type` rule
-(ACP-AUTH-001..006/206/208/210/211), plus the unstable `auth/status` query (ACP-AUTH-007/008).
+(ACP-AUTH-001..006/206/208/210/211), plus the `auth/status` query (ACP-AUTH-007/008).
 
 v2 renames v1's `authenticate`/`logout` to `auth/login`/`auth/logout` and drops the separate
 `agentCapabilities.auth.logout` marker. Ids shared with v1 name the same rule; the `2xx` ids are
@@ -13,8 +13,8 @@ bad/expired credentials -- that SKIPs with a diagnosable reason instead of FAILi
 
 The `auth/login` probe for an unadvertised `methodId` (ACP-AUTH-208/210) deliberately breaks the
 client rule to send only advertised ids: the spec defines the agent's answer
-(`authentication.mdx:191`). It uses a `_tck`-prefixed id that cannot collide with an agent's own
-and never targets a `terminal` id (a bold client MUST NOT, `authentication.mdx:176,217-218`).
+(`authentication.mdx:195`). It uses a `_tck`-prefixed id that cannot collide with an agent's own
+and never targets a `terminal` id (a bold client MUST NOT, `authentication.mdx:180,221-222`).
 """
 
 from __future__ import annotations
@@ -67,7 +67,7 @@ async def _initialized_agent(agent_launch, *, capabilities=None):
 @pytest.mark.requirement("ACP-AUTH-001")
 async def test_auth_methods_have_unique_method_ids(agent_initialize_result):
     """ACP-AUTH-001 (MANDATORY: "Each `methodId` MUST be unique within the list",
-    `authentication.mdx:51`). Schema-shape
+    `authentication.mdx:54`). Schema-shape
     validation of `authMethods` is already covered by ACP-SCHEMA-001; this adds the
     id-uniqueness check schema validation alone can't express. Uses the cached
     `agent_initialize_result` rather than a second connection -- the handshake result is already on
@@ -88,7 +88,7 @@ async def test_auth_methods_have_unique_method_ids(agent_initialize_result):
 async def test_auth_method_type_is_a_defined_or_prefixed_value(agent_initialize_result):
     """ACP-AUTH-206 (MANDATORY, new in v2). Every `authMethods[*].type` is `"agent"`,
     `"terminal"`, or begins with `_` -- the general open-enum extensibility rule applied to this
-    field (`docs/protocol/v2/draft/authentication.mdx:118-120`)."""
+    field (`docs/protocol/v2/draft/authentication.mdx:122-124`)."""
     outcome = agent_initialize_result
     assert outcome.result is not None, f"initialize did not succeed: {outcome.error_message}"
     skip_if_version_mismatch(outcome.result)
@@ -110,7 +110,7 @@ async def test_auth_method_type_is_a_defined_or_prefixed_value(agent_initialize_
 @pytest.mark.requirement("ACP-AUTH-002")
 async def test_no_terminal_auth_method_without_client_capability(agent_launch):
     """ACP-AUTH-002 (MANDATORY: "Agents MUST NOT advertise a `terminal` method unless this
-    capability is present", `authentication.mdx:149-151`). Connects with no
+    capability is present", `authentication.mdx:153-155`). Connects with no
     `capabilities.auth.terminal` (the default v2 handshake omits it entirely) and asserts no
     `authMethods[*].type == "terminal"` is advertised."""
     async with _initialized_agent(agent_launch) as (agent, init_result):
@@ -169,8 +169,8 @@ async def test_login_then_session_new_succeeds(agent_launch, tmp_path):
     `auth/login` succeeding is not a hard requirement -- an agent may legitimately reject
     bad/expired credentials, which SKIPs with a diagnosable reason instead of failing. But
     `-32601` FAILs: an agent advertising `authMethods` MUST implement `auth/login`
-    (authentication.mdx:51-53), and so does `-32602` for an advertised `type: "agent"` entry
-    (`authentication.mdx:191`: `-32602` is for an id that is not an advertised login method; a
+    (authentication.mdx:53-55), and so does `-32602` for an advertised `type: "agent"` entry
+    (`authentication.mdx:195`: `-32602` is for an id that is not an advertised login method; a
     custom `_`-prefixed type may legitimately answer it, so that SKIPs). After a successful login, a `session/new` on the same connection
     (only when `capabilities.session` is advertised) must not fail with `-32000`.
 
@@ -213,7 +213,7 @@ async def test_login_then_session_new_succeeds(agent_launch, tmp_path):
 
 @pytest.mark.requirement("ACP-AUTH-005")
 async def test_session_new_not_gated_when_no_auth_methods_advertised(agent_launch, tmp_path):
-    """ACP-AUTH-005 (ADVISORY; `schema.mdx:990` is a MAY). If `initialize` advertises no
+    """ACP-AUTH-005 (ADVISORY; `schema.mdx:1074` is a MAY). If `initialize` advertises no
     `authMethods` at all, `session/new` must not fail with `-32000` -- there would be no
     defined remedy. SKIPs when the agent does advertise auth methods (that case is
     ACP-AUTH-003's territory), or does not advertise `capabilities.session`."""
@@ -251,7 +251,7 @@ async def _login_with_unadvertised_method(agent_launch) -> dict | None:
 async def test_login_with_unadvertised_method_id_is_rejected(agent_launch):
     """ACP-AUTH-208 (CAPABILITY, `capability="inferred:authMethods"`). `auth/login` with a
     `methodId` that is not advertised is rejected with an error, not answered with a result
-    (`authentication.mdx:191`). The probe breaks the client rule to send only an advertised id on
+    (`authentication.mdx:195`). The probe breaks the client rule to send only an advertised id on
     purpose: the spec defines the agent's answer. Only error-vs-result is asserted: the sentence
     naming `-32602` carries no RFC keyword, so the code is ACP-AUTH-210's (ADVISORY) concern."""
     msg = await _login_with_unadvertised_method(agent_launch)
@@ -263,7 +263,7 @@ async def test_login_with_unadvertised_method_id_is_rejected(agent_launch):
 @pytest.mark.requirement("ACP-AUTH-210")
 async def test_unadvertised_method_id_rejection_code_is_invalid_params(agent_launch):
     """ACP-AUTH-210 (ADVISORY). The rejection of `auth/login` for an unadvertised `methodId` is
-    `-32602` (`authentication.mdx:191`; no RFC keyword, hence ADVISORY). SKIPs when the probe was
+    `-32602` (`authentication.mdx:195`; no RFC keyword, hence ADVISORY). SKIPs when the probe was
     not rejected: that is ACP-AUTH-208's failure, not a second one."""
     msg = await _login_with_unadvertised_method(agent_launch)
     error = msg.get("error") if msg is not None else None
@@ -290,7 +290,7 @@ async def _fresh_auth_status(agent_launch) -> tuple[dict | None, str]:
 @pytest.mark.requirement("ACP-AUTH-007")
 @pytest.mark.capability("capabilities.auth.status")
 async def test_auth_status_succeeds_before_login(agent_launch, agent_initialize_result):
-    """ACP-AUTH-007 (CAPABILITY, `capability="capabilities.auth.status"`; unstable). `auth/status`
+    """ACP-AUTH-007 (CAPABILITY, `capability="capabilities.auth.status"`). `auth/status`
     right after `initialize`, with no `auth/login`, returns a result that validates as
     `AuthStatusResponse`. An error is a FAIL, `-32000` (auth-gated) and `-32601` (advertised, yet
     not found) above all. Not run through `skip_if_auth_gated`: the method exists to be
@@ -321,7 +321,7 @@ async def test_auth_status_succeeds_before_login(agent_launch, agent_initialize_
 async def test_auth_status_state_is_defined_or_underscore_prefixed(
     agent_launch, agent_initialize_result
 ):
-    """ACP-AUTH-008 (CAPABILITY, `capability="capabilities.auth.status"`; unstable). The `state`
+    """ACP-AUTH-008 (CAPABILITY, `capability="capabilities.auth.status"`). The `state`
     of an unauthenticated `auth/status` result is a defined `AuthState` value or `_`-prefixed
     (other strings are reserved for future ACP variants). SKIPs when the call yields no string
     `state`: that is ACP-AUTH-007's failure, not a second one."""
@@ -389,7 +389,7 @@ async def test_logout_succeeds(agent_launch):
 
     With `--tck-auth-method` the TCK logs in first, so there is authenticated state to end and
     any error FAILs. Without it the agent may have none, and logging out then is only a SHOULD
-    to succeed (authentication.mdx:273): the logout MUST exists (:51-52), so only `-32601`
+    to succeed (authentication.mdx:276): the logout MUST exists (:53-54), so only `-32601`
     FAILs and any other error SKIPs. Only `auth/logout`'s own success (an object result) is
     checked -- nothing about session state after logout."""
     async with _initialized_agent(agent_launch) as (agent, init_result):
@@ -400,7 +400,7 @@ async def test_logout_succeeds(agent_launch):
             pytest.skip(
                 "auth/logout was rejected with no TCK login before it, so the agent may have had "
                 "no authenticated state to end; succeeding then is only a SHOULD "
-                f"(authentication.mdx:273): {text!r}"
+                f"(authentication.mdx:276): {text!r}"
             )
         assert isinstance(logout_msg, dict) and isinstance(logout_msg.get("result"), dict), (
             f"auth/logout did not succeed with an object result: {text!r}"
@@ -412,7 +412,7 @@ async def test_logout_succeeds(agent_launch):
 async def test_second_logout_returns_the_empty_result(agent_launch):
     """ACP-AUTH-211 (ADVISORY). A second `auth/logout` right after a successful one, on the same
     connection, returns the same empty result: logging out is idempotent, and with no
-    authenticated state left to end the agent SHOULD still answer it (authentication.mdx:273).
+    authenticated state left to end the agent SHOULD still answer it (authentication.mdx:276).
     SKIPs as ACP-AUTH-004 does, and when the login fails (an earlier logout in this run may have
     revoked it) or the first logout did not return an object result (ACP-AUTH-004's concern).
     The result is judged as a `LogoutAuthResponse`, not byte-for-byte against the first."""

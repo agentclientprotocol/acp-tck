@@ -2,7 +2,7 @@
 """Non-conforming fixture: its terminal advertises `capabilities.cancel` and is cancelled like
 `conforming_full.py`'s, but `terminal/cancel` for a `terminalId` it never announced is answered
 with an empty result instead of an error. The agent responds with an error for an unknown terminal
-(tool-calls.mdx:605): FAILs exactly `ACP-TERMCANCEL-206` (`-207` SKIPs: nothing was rejected).
+(tool-calls.mdx:621): FAILs exactly `ACP-TERMCANCEL-206` (`-207` SKIPs: nothing was rejected).
 Within the `-k` scope of the `test_item_controls.py` module, with `--cancel-prompt __hang__`.
 """
 

@@ -2,7 +2,7 @@
 """Non-conforming fixture: its tool call and terminal advertise `capabilities.cancel` and finish
 once the requests arrive (like `races_cancel_with_completion.py`), but the agent implements neither
 `tool_call/cancel` nor `terminal/cancel`: it answers both `-32601` after the final updates.
-Only `-32602` is the documented answer for an item that is already final (tool-calls.mdx:459,605),
+Only `-32602` is the documented answer for an item that is already final (tool-calls.mdx:465,621),
 so the race excuse does not apply and the missing methods are not hidden: FAILs
 `ACP-TOOLCANCEL-201` and `ACP-TERMCANCEL-201` (`-202` SKIP: nothing was accepted). The same
 `-32601` answers the unknown-id requests, a rejection with the wrong code: `-206` PASS and the

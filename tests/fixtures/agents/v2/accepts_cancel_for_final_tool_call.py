@@ -2,7 +2,7 @@
 """Non-conforming fixture: its tool call keeps advertising `capabilities.cancel` after it is final
 (as `keeps_cancel_after_final.py`), and a further `tool_call/cancel` for it is answered with an
 empty result instead of an error. The agent responds with an error for an already-final tool call
-(tool-calls.mdx:459): FAILs exactly `ACP-TOOLCANCEL-204` (`-205` SKIPs: nothing was rejected).
+(tool-calls.mdx:465): FAILs exactly `ACP-TOOLCANCEL-204` (`-205` SKIPs: nothing was rejected).
 Within the `-k` scope of the `test_item_controls.py` module, with `--cancel-prompt __hang__`.
 """
 

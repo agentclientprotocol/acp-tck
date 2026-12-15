@@ -4,7 +4,7 @@ turn starts a live tool call and terminal that advertise no `cancel`. When `tool
 `terminal/cancel` for one of them arrives, the item has just become cancellable: the agent
 advertises `capabilities.cancel` on it (for the tool call before its response, for the terminal
 right after it), accepts the request and confirms the cancel, as an agent whose item gained the
-control as the request crossed (tool-calls.mdx:440,458,604). The result is legitimate, so `ACP-TOOLCANCEL-208/209` and `ACP-TERMCANCEL-208/209` SKIP for the race
+control as the request crossed (tool-calls.mdx:446,464,620). The result is legitimate, so `ACP-TOOLCANCEL-208/209` and `ACP-TERMCANCEL-208/209` SKIP for the race
 and nothing FAILs. Within the `-k` scope of the `test_item_controls.py` module, with
 `--cancel-prompt __hang__`.
 """

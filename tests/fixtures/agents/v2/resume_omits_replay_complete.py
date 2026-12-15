@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: replays history on `session/resume` with `replayFrom: start` but never
-sends `replay_complete` (session-setup.mdx:379-380). Violates `ACP-RESUME-218` only; the rows that
+sends `replay_complete` (session-setup.mdx:378-379). Violates `ACP-RESUME-218` only; the rows that
 need a `replay_complete` (`ACP-RESUME-220`, `-222`, `ACP-SUGGEST-004`) SKIP.
 """
 

@@ -101,7 +101,7 @@ def test_terminal_auth_unadvertised_fails_auth_002_only():
 
 def test_duplicate_method_id_fails_auth_001_only():
     """`duplicate_method_id.py` advertises two `authMethods` entries sharing the same
-    `methodId` -- FAILs exactly `ACP-AUTH-001` within its `-k` scope, which is MANDATORY (`authentication.mdx:51`), so
+    `methodId` -- FAILs exactly `ACP-AUTH-001` within its `-k` scope, which is MANDATORY (`authentication.mdx:54`), so
     the run is NOT CONFORMANT."""
     result = _run_cli(FIXTURES_DIR_V2, "duplicate_method_id.py", protocol_version=2, k="authentication")
     assert result.returncode != 0

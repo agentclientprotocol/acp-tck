@@ -3,8 +3,8 @@
 `session/resume` leaves is a child session, `<id>-bg-child`, not a tool call. The snapshot lists it
 as a `subagent` item, and a current `subagent_update` for it on the resumed session (with its
 `running` state) precedes the snapshot, after the session's `replay_complete` when the resume
-replays (session-setup.mdx:431; subagents.mdx:470). A child announced during a replay resume gets
-its own `replay_complete` too, right after the announcement (session-setup.mdx:414). The positive
+replays (session-setup.mdx:432; subagents.mdx:474). A child announced during a replay resume gets
+its own `replay_complete` too, right after the announcement (session-setup.mdx:415). The positive
 control for `ACP-RESUME-224`, and it PASSes `ACP-RESUME-213` and `-223` too. The `_`-hook below is
 the seam the violator fixture overrides.
 """

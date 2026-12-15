@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: sends `replay_complete` first on a `session/resume` with
 `replayFrom: start` and replays the history after it, still before the response
-(session-setup.mdx:379: after the last replayed update). Violates `ACP-RESUME-218` only.
+(session-setup.mdx:378: after the last replayed update). Violates `ACP-RESUME-218` only.
 """
 
 import sys

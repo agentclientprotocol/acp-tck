@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: it notices that a recorded `idempotencyKey` comes with a different prompt
 and answers `-32602`, as it may, but then forgets the key, so the original prompt sent again with
-it inserts a second message (prompt-lifecycle.mdx:457: the key stays recorded for the first
+it inserts a second message (prompt-lifecycle.mdx:476: the key stays recorded for the first
 prompt). A plain retry with the same prompt still gets the original `messageId`. Violates
 `ACP-PROMPT-214` only.
 """

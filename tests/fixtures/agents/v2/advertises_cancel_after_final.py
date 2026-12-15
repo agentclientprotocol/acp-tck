@@ -2,7 +2,7 @@
 """Non-conforming fixture: its tool call advertises `capabilities.cancel` while `in_progress`,
 then reports `completed` without clearing `capabilities`, so the final tool call still
 advertises `cancel` (a nullable patch: omitted leaves it unchanged). The agent SHOULD stop
-advertising `cancel` once the tool call is final (tool-calls.mdx:440): FAILs exactly
+advertising `cancel` once the tool call is final (tool-calls.mdx:446): FAILs exactly
 `ACP-PATCH-212`.
 """
 

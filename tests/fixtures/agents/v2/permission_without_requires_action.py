@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: `asks_permission.py`, but it never reports `requires_action` while
 its foreground work is blocked on the permission request (the session stays `running`).
-Blocked foreground work SHOULD report `requires_action` (tool-calls.mdx:209): FAILs exactly
+Blocked foreground work SHOULD report `requires_action` (tool-calls.mdx:211): FAILs exactly
 `ACP-PATCH-209`.
 """
 

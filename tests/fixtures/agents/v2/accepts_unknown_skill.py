@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: advertises `capabilities.session.prompt.skill` but accepts a `skill`
 block naming no skill it lists, instead of rejecting the prompt with `-32602`
-(slash-commands.mdx:255). FAILs `ACP-PROMPTCAP-202` only.
+(slash-commands.mdx:257). FAILs `ACP-PROMPTCAP-202` only.
 """
 
 import sys

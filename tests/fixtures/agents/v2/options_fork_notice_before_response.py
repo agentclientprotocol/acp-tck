@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: advertises `capabilities.session.options` and `fork` and, for a
 `session/fork` that carries initial `configOptions` entries, sends a `notice` for the new session
-before its response (session-config-options.mdx:584 says to send it after). Violates
+before its response (session-config-options.mdx:590 says to send it after). Violates
 ACP-OPTIONS-008 only: a `session/new` with entries, and a fork without them, send nothing early.
 """
 

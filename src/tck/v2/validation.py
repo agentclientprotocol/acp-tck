@@ -1,5 +1,5 @@
 """Schema validation for JSON-RPC messages the agent under test writes to stdout, against the
-vendored ACP v2 (Draft) schema (`tck/v2/schema/schema.unstable.json`, see `VENDORED.md`).
+vendored ACP v2 schema (`tck/v2/schema/schema.unstable.json`, see `VENDORED.md`).
 
 Mirrors `tck.v1.validation`'s API (`validate_agent_message`, `validate_agent_response`,
 `find_unknown_root_keys`) but is its own module, not shared code -- v2 differs from v1 in four
@@ -7,7 +7,7 @@ ways this module encodes, and carries one schema-hint carve-out (5):
 
 1. **No batching.** v2's top-level schema has only the single-message branches (`Agent`/
    `Client`/`ProtocolLevel`/`Proxy`, all `type: object`), so *any* JSON array -- empty or not --
-   is not an ACP message (`docs/protocol/v2/draft/transports.mdx:67`; `overview.mdx:21`).
+   is not an ACP message (`docs/protocol/v2/draft/transports.mdx:67`; `overview.mdx:24`).
    `validate_agent_message`/`validate_agent_response` report a list as one issue and do not
    look inside it.
 2. **No `null` response special case.** v1 special-cased `result: null` for method responses
@@ -25,7 +25,7 @@ ways this module encodes, and carries one schema-hint carve-out (5):
    non-`_`-prefixed discriminator does not count, so a malformed discriminator can't dodge the
    check.
 4. **`RequestId` is never `null`.** v2 request ids are a string or an integer
-   (`docs/protocol/v2/draft/overview.mdx:15-17`; `schema/v2/schema.unstable.json#/$defs/RequestId`),
+   (`docs/protocol/v2/draft/overview.mdx:17-19`; `schema/v2/schema.unstable.json#/$defs/RequestId`),
    so an agent-authored request or a result response with `id: null` is an issue. Only an error
    response may carry `id: null` (when the request id could not be determined); v1's `RequestId`
    allowed `null` everywhere.
@@ -219,7 +219,7 @@ def _validate_error_envelope(error: Any, base_path: list[str]) -> list[Validatio
 
 
 def is_valid_request_id(value: Any, *, allow_null: bool = False) -> bool:
-    """`RequestId` is `integer | string` (`overview.mdx:15-17`). `null` is valid only where the
+    """`RequestId` is `integer | string` (`overview.mdx:17-19`). `null` is valid only where the
     schema's error-response `id` allows it (`allow_null=True`)."""
     if value is None:
         return allow_null

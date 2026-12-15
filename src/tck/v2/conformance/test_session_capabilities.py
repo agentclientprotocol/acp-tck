@@ -79,7 +79,7 @@ _MESSAGE_CHUNK_KINDS = {"user_message_chunk", "agent_message_chunk", "agent_thou
 _REPLAYED_HISTORY_KINDS = _HISTORY_KINDS | _MESSAGE_CHUNK_KINDS
 
 # Each replayed chunk kind -> (the whole-entity update that opens it, the entity's id field, the
-# field the chunks fill, that field's JSON type), session-setup.mdx:303-321.
+# field the chunks fill, that field's JSON type), session-setup.mdx:302-320.
 _CHUNK_PRIMERS: dict[str, tuple[str, str, str, type]] = {
     "user_message_chunk": ("user_message", "messageId", "content", list),
     "agent_message_chunk": ("agent_message", "messageId", "content", list),
@@ -214,7 +214,7 @@ async def test_resume_without_replay_from_replays_no_history(agent_launch, tmp_p
     """ACP-RESUME-002. Vacuous -- and recorded, never FAILed on that account -- for an agent
     that retains no history to replay. The mandatory current-state snapshot is not history.
     Filtered to the resumed session: live child-session traffic may legally arrive before a
-    no-replay resume response (`subagents.mdx:462`)."""
+    no-replay resume response (`subagents.mdx:466`)."""
     async with obtain_resumable_session(
         agent_launch, tmp_path, timeout=agent_launch.default_timeout
     ) as (agent, session_id, _entry, resume_cwd):
@@ -453,7 +453,7 @@ async def test_resume_replay_updates_are_schema_valid(agent_launch, tmp_path, re
         agent_launch, tmp_path, timeout=agent_launch.default_timeout
     ) as (agent, session_id, _entry, resume_cwd):
         await _add_history(agent, session_id, timeout=agent_launch.default_timeout)
-        # Child output may trail the turn just run (`subagents.mdx:356`: child work outlives the parent's
+        # Child output may trail the turn just run (`subagents.mdx:360`: child work outlives the parent's
         # turn); settle it first so it is not read as part of the resume exchange.
         await drain_quiet(agent, quiet_period(agent_launch.default_timeout))
         response_entry, updates = await resume_session(
@@ -650,7 +650,7 @@ async def test_resume_snapshot_keeps_the_background_list(agent_launch, tmp_path)
     """ACP-RESUME-217. An agent that reported a `background` list for the session on the test's
     connection before the resume (the turn the test runs first and any earlier snapshot) carries
     one on the resume's current-state snapshot too: an omitted or `null` list means "not reported"
-    (prompt-lifecycle.mdx:214; session-setup.mdx:431). SKIPs when no list was reported."""
+    (prompt-lifecycle.mdx:218; session-setup.mdx:432). SKIPs when no list was reported."""
     async with obtain_resumable_session(
         agent_launch, tmp_path, timeout=agent_launch.default_timeout
     ) as (agent, session_id, _entry, resume_cwd):
@@ -870,8 +870,8 @@ async def test_only_replayed_history_precedes_replay_complete(
 ):
     """ACP-RESUME-220. Judges `state_update`, `notice` and `prompt_suggestions_update` before
     `replay_complete`. `session_info_update`, `usage_update`, `config_option_update` and
-    `available_commands_update` before it are only recorded: session-setup.mdx:239 says an agent
-    need not replay them, :384 that every update that is not history waits for `replay_complete`."""
+    `available_commands_update` before it are only recorded: session-setup.mdx:235 says they SHOULD
+    NOT be replayed, :383 that every update before `replay_complete` is replayed history."""
     timeout = agent_launch.default_timeout
     async with obtain_resumable_session(agent_launch, tmp_path, timeout=timeout) as (
         agent,
@@ -1036,7 +1036,7 @@ async def test_listed_background_child_gets_a_current_update_after_replay_comple
     """ACP-RESUME-224. A `replayFrom: start` resume after a turn of the `--subagent-prompt` text
     (else an ordinary one): each `subagent` item of the
     snapshot's `background` list needs a `subagent_update` for that child on the resumed session
-    between the session's `replay_complete` and the snapshot (session-setup.mdx:431)."""
+    between the session's `replay_complete` and the snapshot (session-setup.mdx:432)."""
     timeout = agent_launch.default_timeout
     async with obtain_resumable_session(agent_launch, tmp_path, timeout=timeout) as (
         agent,
@@ -1231,7 +1231,7 @@ async def _relative_cwd_filter_error(agent_launch) -> tuple[Any, dict[str, Any] 
 @pytest.mark.capability("capabilities.session")
 async def test_list_sessions_rejects_relative_cwd_filter(agent_launch):
     """ACP-LIST-205. The `cwd` filter must be absolute and the spec says agents reject a relative
-    one (`session-list.mdx:64-65`), so the probe sends a relative path on purpose. Only
+    one (`session-list.mdx:66-67`), so the probe sends a relative path on purpose. Only
     error-vs-result is asserted: the sentence naming `-32602` carries no RFC keyword, so the
     code is ACP-LIST-207's (ADVISORY) concern."""
     entry, error = await _relative_cwd_filter_error(agent_launch)
@@ -1245,7 +1245,7 @@ async def test_list_sessions_rejects_relative_cwd_filter(agent_launch):
 @pytest.mark.capability("capabilities.session")
 async def test_list_relative_cwd_filter_rejection_is_invalid_params(agent_launch):
     """ACP-LIST-207 (ADVISORY). The rejection of a relative `cwd` filter is `-32602`
-    (`session-list.mdx:64-65`; no RFC keyword, hence ADVISORY). SKIPs when the probe was not
+    (`session-list.mdx:66-67`; no RFC keyword, hence ADVISORY). SKIPs when the probe was not
     rejected: that is ACP-LIST-205's failure, not a second one."""
     entry, error = await _relative_cwd_filter_error(agent_launch)
     if error is None:
@@ -1260,7 +1260,7 @@ async def test_list_relative_cwd_filter_rejection_is_invalid_params(agent_launch
 @pytest.mark.capability("capabilities.session")
 async def test_list_sessions_rejects_never_issued_cursor(agent_launch, tmp_path):
     """ACP-LIST-003. Cursors are opaque, so the probe is a fabricated `_tck`-prefixed token no
-    agent can have issued; never `""`, which is a valid cursor (session-list.mdx:154). A session
+    agent can have issued; never `""`, which is a valid cursor (session-list.mdx:156). A session
     exists first, so an agent that ignores the cursor has a first page to return."""
     async with connected_agent(agent_launch) as agent:
         await new_session(agent, tmp_path, timeout=agent_launch.default_timeout)
@@ -1302,7 +1302,7 @@ async def test_list_sessions_cwds_are_absolute(agent_launch, tmp_path, record_pr
             )
 
 
-# --- session metadata (ACP-LIST-208, unstable `session/set_title`) ---
+# --- session metadata (ACP-LIST-208, `session/set_title`) ---
 
 
 async def _set_title(agent_launch, tmp_path):
@@ -1575,7 +1575,7 @@ async def test_close_already_closed_session_succeeds(agent_launch, tmp_path):
 @pytest.mark.capability("capabilities.session")
 async def test_close_unknown_session_succeeds(agent_launch):
     """ACP-CLOSE-003 (ADVISORY). No `session/new` is sent: this id was never created on this
-    connection (`session-setup.mdx:492` covers a session that does not exist)."""
+    connection (`session-setup.mdx:493` covers a session that does not exist)."""
     async with connected_agent(agent_launch) as agent:
         entry = await close_session(
             agent, f"tck-never-created-{uuid.uuid4().hex}", timeout=agent_launch.default_timeout
@@ -1644,7 +1644,7 @@ def _is_not_found(entry: TranscriptEntry) -> bool:
 
 def _delete_succeeded_or_gone(entry: TranscriptEntry) -> bool:
     """A delete result, or a `-32002` answer, which clients SHOULD treat as a successful delete
-    (session-delete.mdx:92; error.mdx:56). `ACP-DELETE-002` is what judges the agent for it."""
+    (session-delete.mdx:92; error.mdx:58). `ACP-DELETE-002` is what judges the agent for it."""
     msg = entry.parsed
     return (isinstance(msg, dict) and isinstance(msg.get("result"), dict)) or _is_not_found(entry)
 
@@ -1706,7 +1706,7 @@ async def test_delete_unknown_session_succeeds_silently(agent_launch, tmp_path):
             pytest.fail(
                 "session/delete of an unknown sessionId answered -32002; clients treat that as a "
                 "successful delete, but the agent SHOULD succeed silently "
-                f"(session-delete.mdx:91, error.mdx:56): {entry.text!r}"
+                f"(session-delete.mdx:91, error.mdx:58): {entry.text!r}"
             )
         assert isinstance(msg, dict) and isinstance(msg.get("result"), dict), (
             f"session/delete of an unknown sessionId should succeed silently, but answered with "
@@ -1723,7 +1723,7 @@ async def test_delete_cancels_foreground_work(
     `session/delete` as the mid-turn trigger: deleting an active session cancels its work as if
     `session/close` had been called (session-delete.mdx:95), so the turn ends with a `cancelled`
     idle that arrives before the delete response. If the delete kept the prompt from being
-    inserted, the prompt is answered `-32800` (session-setup.mdx:480); any other error FAILs. A
+    inserted, the prompt is answered `-32800` (session-setup.mdx:481); any other error FAILs. A
     turn that never ends FAILs through the harness timeout, so a delete rejected without
     cancelling the work FAILs here (the cancel-then-delete MUST, session-delete.mdx:95). The
     ordering is judged only against a delete that succeeded (or answered `-32002`); the one
@@ -1789,7 +1789,7 @@ async def test_delete_cancels_foreground_work(
 @pytest.mark.capability("capabilities.session.delete")
 async def test_resume_of_deleted_session_is_not_found(agent_launch, tmp_path):
     """ACP-DELETE-205. A deleted session is gone: `session/resume` of it gets `-32002` with
-    `data.sessionId` (session-delete.mdx:94, error.mdx:54,56). A `-32002` answer to the delete
+    `data.sessionId` (session-delete.mdx:94, error.mdx:56,58). A `-32002` answer to the delete
     itself counts as a successful delete (session-delete.mdx:92), so the resume is still judged;
     any other delete error SKIPs (that is `ACP-DELETE-001`'s finding)."""
     timeout = agent_launch.default_timeout
@@ -2000,7 +2000,7 @@ async def test_archive_and_unarchive_are_idempotent(agent_launch, agent_initiali
 @pytest.mark.capability(_ARCHIVE_PATH)
 async def test_archive_unknown_session_is_not_found(agent_launch, tmp_path):
     """ACP-ARCHIVE-005. Unlike `session/delete`, these do not succeed silently for a session that
-    does not exist: `-32002` with `data.sessionId` (session-list.mdx:251, error.mdx:54,68). A
+    does not exist: `-32002` with `data.sessionId` (session-list.mdx:253, error.mdx:56,73). A
     session is created first, so an auth-gated agent SKIPs `AUTH-GATED:` instead of failing on
     `-32000`; the probed id is still one no agent can have created."""
     async with connected_agent(agent_launch) as agent:
@@ -2053,11 +2053,11 @@ async def test_archive_cancels_foreground_work(
 ):
     """ACP-ARCHIVE-201. Same scenario and race rules as `ACP-DELETE-204`, with `session/archive`
     as the mid-turn trigger: archiving an active session cancels its work as if `session/close`
-    had been called (session-list.mdx:247), so the turn ends with a `cancelled` idle that arrives
+    had been called (session-list.mdx:249), so the turn ends with a `cancelled` idle that arrives
     before the archive response. If the archive kept the prompt from being inserted, the prompt is
-    answered `-32800` (session-setup.mdx:480); any other error FAILs. A turn that never ends
+    answered `-32800` (session-setup.mdx:481); any other error FAILs. A turn that never ends
     FAILs through the harness timeout, so an archive rejected without cancelling the work FAILs
-    here (an active session is archivable, session-list.mdx:247). The ordering is judged only
+    here (an active session is archivable, session-list.mdx:249). The ordering is judged only
     against an archive that succeeded; the one case it SKIPs is an archive error after the work
     was cancelled anyway (`ACP-ARCHIVE-003` owns the archive's own success)."""
     init_result = agent_initialize_result.result
@@ -2168,7 +2168,7 @@ async def test_resume_session_with_additional_directory_accepted(agent_launch, t
 @pytest.mark.capability("capabilities.session.additionalDirectories")
 async def test_new_session_with_relative_additional_directory_rejected(agent_launch, tmp_path):
     """ACP-ADDDIRS-203. Sends a relative entry on purpose, since the capability is advertised
-    and the spec defines the agent's answer to it (`session-setup.mdx:528`): `-32602`."""
+    and the spec defines the agent's answer to it (`session-setup.mdx:531`): `-32602`."""
     async with connected_agent(agent_launch) as agent:
         req_id = await agent.send_request(
             "session/new",
@@ -2190,9 +2190,9 @@ async def test_new_session_with_unadvertised_additional_directory_accepted(
     agent_launch, agent_initialize_result, tmp_path
 ):
     """ACP-ADDDIRS-204 (ADVISORY). An agent that does not advertise
-    `session.additionalDirectories` ignores the field (`session-setup.mdx:528`), so `session/new`
+    `session.additionalDirectories` ignores the field (`session-setup.mdx:531`), so `session/new`
     carrying an existing absolute entry succeeds. Breaks the client MUST to send it only when
-    advertised (:526) on purpose, because the spec defines the agent's answer to exactly that
+    advertised (:529) on purpose, because the spec defines the agent's answer to exactly that
     input. SKIPs without `capabilities.session` (no `session/new`) and when
     `additionalDirectories` is advertised (`ACP-ADDDIRS-001`/`203` judge that)."""
     init_result = agent_initialize_result.result
@@ -2240,7 +2240,7 @@ def _notice_seen(agent, session_id: Any) -> bool:
 async def test_new_session_with_stdio_mcp_server_recorded(agent_launch, tmp_path, record_property):
     """ACP-MCP-201 (INFORMATIONAL). Never asserts on the outcome -- see the requirements module
     docstring's judgment-call note. Also records whether a `notice` for the new session was seen
-    after an accepted request (`session-setup.mdx:774`: an agent that continues without a failed
+    after an accepted request (`session-setup.mdx:778`: an agent that continues without a failed
     server SHOULD tell the user, for example with a notice).
 
     Includes the `type: "stdio"` discriminator `$defs/McpServer`'s `anyOf` requires: without it,
@@ -2316,9 +2316,9 @@ async def test_new_session_with_unsupported_mcp_transport_is_rejected(
     agent_launch, agent_initialize_result, tmp_path
 ):
     """ACP-MCP-203. Up to three probes on one connection, each must get `-32602`: v1's `sse`,
-    which the spec names (`session-setup.mdx:634`), `_tck_unsupported_transport`, which no agent
-    supports (`_`-prefixed types are implementation-specific, `:642`), and `acp`, the real but
-    unstable transport a draft-aware agent may parse without advertising it (`:634` covers "a
+    which the spec names (`session-setup.mdx:637`), `_tck_unsupported_transport`, which no agent
+    supports (`_`-prefixed types are implementation-specific, `:645`), and `acp`, the real but
+    unstable transport a draft-aware agent may parse without advertising it (`:637` covers "a
     transport they did not advertise"). The `acp` probe is not sent when the agent advertises
     `capabilities.session.mcp.acp`: it supports the transport then. All break the client rule
     to send only advertised transports on purpose: the spec defines the agent's answer to
@@ -2358,7 +2358,7 @@ async def test_new_session_with_unsupported_mcp_transport_is_rejected(
 @pytest.mark.requirement("ACP-MCP-204")
 @pytest.mark.capability("capabilities.session.mcp.stdio")
 async def test_new_session_with_duplicate_mcp_server_names_is_rejected(agent_launch, tmp_path):
-    """ACP-MCP-204 (ADVISORY). Two stdio servers sharing a `name` (`session-setup.mdx:636`), which
+    """ACP-MCP-204 (ADVISORY). Two stdio servers sharing a `name` (`session-setup.mdx:639`), which
     breaks the client rule that names be unique on purpose. The command does not exist, so an
     agent that does not reject the request has nothing real to launch."""
     async with connected_agent(agent_launch) as agent:
@@ -2458,7 +2458,7 @@ async def test_mcp_env_value_is_never_echoed(agent_launch, tmp_path):
     """ACP-SESSION-006 (ADVISORY). A random canary in a stdio MCP server's `env` (the server is the
     TCK's stub, which records its command line) must appear in none of the agent's stdout lines
     or its stderr, nor in the stub's command line, across a prompt turn, `session/list` and a
-    `session/resume` with the same server (`session-setup.mdx:784`). The stub is only checked if
+    `session/resume` with the same server (`session-setup.mdx:788`). The stub is only checked if
     the agent launched it within a short grace period. Model context, logging beyond stderr and
     persistence are not observable and not covered."""
     canary = f"tck-canary-{uuid.uuid4().hex}"
@@ -2546,7 +2546,7 @@ async def test_forked_session_can_be_prompted_without_resume(agent_launch, tmp_p
 @pytest.mark.capability("capabilities.session.fork")
 async def test_fork_of_unknown_session_is_not_found(agent_launch, tmp_path):
     """ACP-FORK-203. A source the agent never created gets `-32002` with `data.sessionId`
-    (error.mdx:54,66). The id is `_tck`-prefixed so it cannot collide with a stored session."""
+    (error.mdx:56,70). The id is `_tck`-prefixed so it cannot collide with a stored session."""
     unknown_id = "_tck_never_created_session"
     async with connected_agent(agent_launch) as agent:
         entry = await _fork_session(
@@ -2558,7 +2558,7 @@ async def test_fork_of_unknown_session_is_not_found(agent_launch, tmp_path):
 @pytest.mark.requirement("ACP-FORK-204")
 @pytest.mark.capability("capabilities.session.fork")
 async def test_fork_of_closed_listed_session_succeeds(agent_launch, tmp_path):
-    """ACP-FORK-204. The fork source only has to exist, not be active (error.mdx:66). SKIPs
+    """ACP-FORK-204. The fork source only has to exist, not be active (error.mdx:70). SKIPs
     when `session/list` does not report the closed session: whether it still exists is then up to
     the agent (session-setup.mdx:54)."""
     timeout = agent_launch.default_timeout
@@ -2699,7 +2699,7 @@ async def test_new_session_with_override_system_prompt_accepted(agent_launch, tm
 
 # ACP-SYSPROMPT-002/003 deliberately send what a client MUST NOT (an unadvertised mode, a
 # non-text block): the spec defines the agent's answer to exactly those inputs, so they are
-# legitimate probes (session-setup.mdx:559,562,566). For `session/new`, "MUST NOT create the
+# legitimate probes (session-setup.mdx:562,565,569). For `session/new`, "MUST NOT create the
 # session" is only observable as the error itself; for `session/resume` the session already
 # exists, so the tests also check that it was not resumed: a `session/prompt` on that id must
 # not succeed.
@@ -2755,7 +2755,7 @@ async def _assert_resume_refused(
     agent_launch, tmp_path, record_property, *, system_prompt, what: str, kind: str
 ) -> None:
     """Create a session on one connection, then resume it on a fresh one with a `systemPrompt`
-    the agent cannot apply (session-setup.mdx:566). The reply must be an error (its code is
+    the agent cannot apply (session-setup.mdx:569). The reply must be an error (its code is
     recorded, not asserted: `-32602` is only RECOMMENDED), and a `session/prompt` on that id must
     then not succeed.
 

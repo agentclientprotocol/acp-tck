@@ -233,8 +233,9 @@ async def test_reserved_range_codes_are_acp_defined(agent_launch, agent_initiali
     """ACP-ERROR-008. Samples the error replies to an unrecognised method and, when
     `capabilities.session` is advertised, a `session/new` missing `cwd` and a `session/prompt`
     for an unknown session; every code in `-32768..-32000` or `-32899..-32800` must be one of
-    `ErrorCode`'s named members. A probe the agent leaves unanswered contributes no sample
-    (ACP-EXT-001 and ACP-JSONRPC-004 judge that); passes vacuously if no probe yields an error."""
+    `ErrorCode`'s named members (`-32003` and `-32004` among them). A probe the agent leaves
+    unanswered contributes no sample (ACP-EXT-001 and ACP-JSONRPC-004 judge that); passes
+    vacuously if no probe yields an error."""
     init_result = agent_initialize_result.result
     if init_result is not None:
         skip_if_version_mismatch(init_result)

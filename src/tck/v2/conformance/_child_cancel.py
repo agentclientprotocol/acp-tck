@@ -8,42 +8,42 @@ child (its `capabilities.cancel`, its latest state from its own `state_update` o
 
 1. `tool_call/cancel` / `terminal/cancel` with the child's `sessionId` for the first child item
    that advertises `cancel` and is live (`_ItemProbe`, as `drive_item_cancel` does for the prompted
-   session's items). The child need not advertise `cancel` itself (tool-calls.mdx:457,603).
+   session's items). The child need not advertise `cancel` itself (tool-calls.mdx:463,619).
 2. `session/cancel` with the child's `sessionId`, only for a child that advertises
    `capabilities.cancel` and was last reported running (a client MUST NOT cancel one that does not;
-   `subagents.mdx:373,386`). The child's own idle `state_update` after it settles it
-   (`subagents.mdx:400`: the confirmation is the child's own report, and the mirror on the parent
+   `subagents.mdx:377,390`). The child's own idle `state_update` after it settles it
+   (`subagents.mdx:404`: the confirmation is the child's own report, and the mirror on the parent
    is only a SHOULD, judged by `ACP-SUBAGENT-201`, so a mirror alone settles nothing): `idle` with
    `stopReason: "cancelled"` is `confirmed`. Any other idle within `quiet_period(timeout)` of the cancel, with
    a stop reason the child could have reached on its own, means it ended first (`raced`: a cancel
-   racing with ended work does not rewrite its outcome, `subagents.mdx:402`, so nothing is judged; the
+   racing with ended work does not rewrite its outcome, `subagents.mdx:406`, so nothing is judged; the
    same race window as `ACP-CANCEL-*`). A later or implausible one is `not_cancelled`: the child
    finished by other means after the cancel. An `unknown` state (the Agent can no longer observe
-   the child, `subagents.mdx:401`) settles nothing until a later `running` or `requires_action`
-   replaces it (`subagents.mdx:363`): an own `idle` with `stopReason: "cancelled"` still
+   the child, `subagents.mdx:405`) settles nothing until a later `running` or `requires_action`
+   replaces it (`subagents.mdx:367`): an own `idle` with `stopReason: "cancelled"` still
    confirms, but a non-cancelled `idle` straight after `unknown` (the work ended while out of
-   sight, `subagents.mdx:365`) or no `idle` within the wait leaves the cancel `unobservable`.
+   sight, `subagents.mdx:369`) or no `idle` within the wait leaves the cancel `unobservable`.
    Other silence for the wait (`timeout / 2`, extended below) is `unconfirmed`. After a
    short quiet period the parent is checked for a cancelled `idle` the child's cancel must not
    have caused, and the other children's are recorded (not judged: the Agent may cancel its own
-   delegated work, `subagents.mdx:398`).
+   delegated work, `subagents.mdx:402`).
 3. `session/cancel` for the parent, so no work is left behind and the cascade can be judged: every
    descendant that was running and that the cancelled work waits on must reach `idle`. A
    descendant counts as waited on only when its parent's latest `state_update` reported a
    `background` list that does not name it *and* arrived after the descendant was announced: an
-   agent announces a background item before listing it (prompt-lifecycle.mdx:216) and re-sends
-   the state when the list changes only as a SHOULD (:215), so a descendant announced after the
+   agent announces a background item before listing it (prompt-lifecycle.mdx:220) and re-sends
+   the state when the list changes only as a SHOULD (:219), so a descendant announced after the
    latest list may be background work no list names yet, and a list never reported leaves the
-   TCK unable to tell (:214). Nothing is judged for those.
+   TCK unable to tell (:218). Nothing is judged for those.
 
 The turn holds every child `session/request_permission` unanswered (`ChildPermissionHold`), the
 evidence for `ACP-SUBAGENT-204`: when the Agent stops a session's cancelled work it cancels that
 work's pending permission requests with `$/cancel_request`, descendants' included
-(`subagents.mdx:417`), and the Client leaves a child's request open until the child reports its
-cancelled `idle` (`subagents.mdx:419`). A withdrawn request is answered `cancelled`. If the target
+(`subagents.mdx:421`), and the Client leaves a child's request open until the child reports its
+cancelled `idle` (`subagents.mdx:423`). A withdrawn request is answered `cancelled`. If the target
 has not settled within `timeout / 2` of its cancel while its own or its descendants' requests are
 still held, the TCK answers them per the `allow` policy and gives it `timeout / 2` more, so a child
-that waits for its requests before reporting its state (`subagents.mdx:421`) still has its
+that waits for its requests before reporting its state (`subagents.mdx:425`) still has its
 confirmation judged by `ACP-SUBAGENT-016`, and the wait is `ACP-SUBAGENT-204`'s alone. Only a
 confirmation within `quiet_period` of the release counts as that wait; a later one is a slow
 stop. Requests still held when the parent's turn ends are answered then (`run_prompt`).
@@ -139,7 +139,7 @@ class ChildCancelRun:
     parent's (for every child)."""
     stopped_background: dict[str, set[tuple[str, str]]] = field(default_factory=dict)
     """Child -> its latest reported `background` list as of that `idle`: the work the cancellation
-    did not cover (prompt-lifecycle.mdx:1452). Empty when it never reported one."""
+    did not cover (prompt-lifecycle.mdx:1477). Empty when it never reported one."""
     released: bool = False
     """The target had not settled within `timeout / 2` of its cancel while its own or its
     descendants' requests were still held, so the TCK answered them (`ChildPermissionHold.release`)
@@ -276,7 +276,7 @@ class _Driver:
             elif child.state.get("state") == "unknown":
                 self.target_unknown = True
             elif own and is_active_state(child.state.get("state")):
-                # A later `running` or `requires_action` replaces `unknown` (subagents.mdx:363);
+                # A later `running` or `requires_action` replaces `unknown` (subagents.mdx:367);
                 # a parent's mirror may be a stale copy of an earlier state, so only the child's own.
                 self.target_unknown = False
         elif (
@@ -291,7 +291,7 @@ class _Driver:
         if _is_idle_cancelled(state):
             return "confirmed"
         if self.target_unknown:
-            # The work ended while the Agent could not observe it (subagents.mdx:365), so the
+            # The work ended while the Agent could not observe it (subagents.mdx:369), so the
             # cancel may never have reached it.
             return "unobservable"
         assert self.target_sent_index is not None
@@ -409,7 +409,7 @@ class _Driver:
             if self.released_at is None and now - self.target_sent_at > self.window:
                 if self.hold.pending(covered):
                     # A child that waits for its requests before reporting its state
-                    # (`subagents.mdx:421`) gets them answered, so its confirmation can still be
+                    # (`subagents.mdx:425`) gets them answered, so its confirmation can still be
                     # judged (`ACP-SUBAGENT-016`) and the wait is `ACP-SUBAGENT-204`'s.
                     await self.hold.release(self.agent, covered)
                     self.released_at = now
@@ -537,7 +537,7 @@ def stopped_requests_kept(
     arrived before the child's cancelled `idle` and that the TCK had not answered by then must be
     withdrawn before it or within `quiet` after it. A request whose `subject` names an item in the
     child's latest `background` list is not judged: that work is not cancelled
-    (prompt-lifecycle.mdx:1452). Returns `(judged, kept)`: the judged request IDs, and
+    (prompt-lifecycle.mdx:1477). Returns `(judged, kept)`: the judged request IDs, and
     `(session, request ID)` of each one not withdrawn in time."""
     judged: list[Any] = []
     kept: list[tuple[str, Any]] = []

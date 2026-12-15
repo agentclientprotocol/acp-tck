@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: a prompt rejected before insertion still records its `idempotencyKey`
 (with a `messageId` it never inserted), so the same key with a valid prompt is answered as a retry
-with that phantom id and no message is inserted (prompt-lifecycle.mdx:456). FAILs `ACP-PROMPT-219`
+with that phantom id and no message is inserted (prompt-lifecycle.mdx:475). FAILs `ACP-PROMPT-219`
 only.
 """
 

@@ -2,7 +2,7 @@
 """Non-conforming fixture: `replays_subagent_history.py`, except a resume does not re-announce its
 children before their live chunks. With a replay the replayed `subagent_update` still announces
 each child, but without one the live chunk carries a child announced only before the resume: the
-announcement rule applies again on every resume (subagents.mdx:469). FAILs exactly
+announcement rule applies again on every resume (subagents.mdx:473). FAILs exactly
 `ACP-RESUME-225` within its `-k` scope.
 """
 

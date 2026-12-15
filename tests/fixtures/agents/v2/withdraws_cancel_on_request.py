@@ -2,7 +2,7 @@
 """Conforming fixture: its tool call and terminal advertise `capabilities.cancel` while live. When
 the request arrives it answers `-32602` and then stops advertising `cancel` (`capabilities:
 null`) while the item is still running, as an agent whose cancellation window closed as the
-request crossed the update (tool-calls.mdx:440,459,605). The `-32602` is not a rejection, so
+request crossed the update (tool-calls.mdx:446,465,621). The `-32602` is not a rejection, so
 `ACP-TOOLCANCEL-*` and `ACP-TERMCANCEL-*` SKIP and nothing FAILs, except the unknown-id rows
 (`-206/207`), which PASS. The withdrawal leaves the items live without `cancel`, but the TCK
 already sent them a request, so the not-cancellable rows (`-208/209`) have no target and SKIP.

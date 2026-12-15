@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Conforming fixture: `exposes_subagent.py`, except that the child's task arrives as an incoming
 `session_message` that names no sender: the Agent has no evidence of who sent it, so it omits
-`senderSessionId` and does not assume the parent (`subagents.mdx:265`). That still reports the task,
+`senderSessionId` and does not assume the parent (`subagents.mdx:269`). That still reports the task,
 so `ACP-SUBAGENT-012` (ADVISORY) PASSes and nothing FAILs.
 """
 

@@ -2,7 +2,7 @@
 array evidence for ACP-TRANSPORT-001 and ACP-JSONRPC-005.
 
 ACP v2 does not use JSON-RPC batches: "Senders MUST NOT send a JSON array of messages, and
-receivers reject one with a single `-32600` (Invalid Request) response with `id: null`." The
+receivers reject one with a single `-32600` (Invalid request) response with `id: null`." The
 sender MUST NOT binds the agent as a sender too: an agent that answers with an array fails
 `ACP-TRANSPORT-001` (MANDATORY); `test_transport.py` judges the arrays it sees in an ordinary
 exchange, and `test_array_reply_is_never_an_array` here judges the replies to the probe arrays.

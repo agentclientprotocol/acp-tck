@@ -4,7 +4,7 @@ terminal until the parent is cancelled: after stopping the children, the agent a
 call and a terminal of the sibling child that advertise `capabilities.cancel`, right before the
 parent's `idle`. They are the first cancellable items the TCK sees, so its `tool_call/cancel` and
 `terminal/cancel` are still in flight when the cascade ends. The agent accepts and confirms them
-(tool-calls.mdx:457-459,603-605): `ACP-TOOLCANCEL-203` and `ACP-TERMCANCEL-203` PASS and nothing
+(tool-calls.mdx:463-465,619-621): `ACP-TOOLCANCEL-203` and `ACP-TERMCANCEL-203` PASS and nothing
 FAILs; a request still awaiting its answer at the end of the run must be judged, not reported as
 raced. With `--cancel-prompt __hang__`, within the `-k` scope of the `test_subagent_controls.py`
 module.

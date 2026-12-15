@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: sends `replay_complete` for a `session/new` (right before its response)
 and for a `session/resume` without a replay cursor, `replayFrom` omitted or `null`
-(session-setup.mdx:381). Violates `ACP-RESUME-219` only.
+(session-setup.mdx:380). Violates `ACP-RESUME-219` only.
 """
 
 import sys

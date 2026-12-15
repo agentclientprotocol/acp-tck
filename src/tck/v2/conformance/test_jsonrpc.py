@@ -12,7 +12,7 @@ with `VERSION-MISMATCH:` for an agent that negotiated down.
 Only `initialize` is unconditional in v2, so a probe uses a `session/*` method only when the agent
 advertises `capabilities.session` (`_helpers.advertises_session`), and otherwise the `_`-prefixed
 `_tck/does_not_exist` (every request gets a response; `extensibility.mdx:190`,
-`overview.mdx:227`). `ACP-JSONRPC-202` needs a prompt turn to elicit requests, so it SKIPs when
+`overview.mdx:329`). `ACP-JSONRPC-202` needs a prompt turn to elicit requests, so it SKIPs when
 `capabilities.session` is not advertised.
 """
 
@@ -138,7 +138,7 @@ async def test_mcp_message_notification_receives_no_response(agent_launch):
     Both break client rules on purpose: the envelope is sent only for an active request on a
     declared `acp` MCP server and only to an agent that advertised `acp`, and `requestId` and
     `method` are required. The spec defines the agent's answer to exactly these inputs:
-    `overview.mdx:231` says notifications never receive responses, and the (Draft)
+    `overview.mdx:333` says notifications never receive responses, and the (Draft)
     MCP-over-ACP RFD repeats it for this envelope (`mcp-over-acp.mdx:225,257`: no response,
     "malformed notifications do not receive synthetic replies"). Sent whether or not the agent
     advertises `capabilities.session.mcp.acp`: an agent that does not know the method must stay
@@ -204,7 +204,7 @@ _PROMPT_TEXT = "hi"
 
 @pytest.mark.requirement("ACP-JSONRPC-202")
 async def test_agent_request_ids_are_strings_or_integers(agent_launch, agent_initialize_result, tmp_path):
-    """ACP-JSONRPC-202 (id type; `overview.mdx:15-17`). Every request the agent sends during a
+    """ACP-JSONRPC-202 (id type; `overview.mdx:17-19`). Every request the agent sends during a
     prompt turn has an `id` that is a string or an integer, never `null`. SKIPs when the agent
     sends no request during the turn -- sending one is the agent's choice, so a quiet agent is
     not evidence of conformance."""
@@ -226,7 +226,7 @@ async def test_agent_request_ids_are_strings_or_integers(agent_launch, agent_ini
 
 @pytest.mark.requirement("ACP-JSONRPC-202")
 async def test_agent_does_not_reuse_a_pending_request_id(agent_launch, agent_initialize_result, tmp_path):
-    """ACP-JSONRPC-202 (no reuse while pending; `overview.mdx:19`). The TCK leaves every agent
+    """ACP-JSONRPC-202 (no reuse while pending; `overview.mdx:22`). The TCK leaves every agent
     request unanswered for a quiet period (so each stays pending), then checks that no two share
     an `id`; it finally cancels the turn and answers them `cancelled`/`-32601` before closing.
     An agent that waits for the first answer before asking again never has two requests pending,

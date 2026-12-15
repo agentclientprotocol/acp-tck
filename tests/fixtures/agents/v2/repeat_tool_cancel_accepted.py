@@ -3,7 +3,7 @@
 cancel for, and whose final `cancelled` status (with `capabilities` cleared) was reported, is
 answered with an empty result instead of `-32602`. The agent responds with an error for a request
 that the Client sends again after the first one was accepted and the tool call has since reached
-a final status (tool-calls.mdx:459): FAILs exactly `ACP-TOOLCANCEL-210` (`-211` SKIPs: nothing was
+a final status (tool-calls.mdx:465): FAILs exactly `ACP-TOOLCANCEL-210` (`-211` SKIPs: nothing was
 rejected). Within the `-k` scope of the `test_item_controls.py` module, with `--cancel-prompt
 __hang__`.
 """

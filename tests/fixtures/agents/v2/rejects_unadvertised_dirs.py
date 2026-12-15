@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: does not advertise `session.additionalDirectories` but rejects a
-`session/new` that carries the field with `-32602`, instead of ignoring it (session-setup.mdx:528).
+`session/new` that carries the field with `-32602`, instead of ignoring it (session-setup.mdx:531).
 FAILs exactly the ADVISORY `ACP-ADDDIRS-204`; the `ACP-ADDDIRS-001/202/203` rows SKIP (the
 capability is not advertised).
 """

@@ -2,7 +2,7 @@
 """Non-conforming fixture for ACP-AUTH-211 (ADVISORY): otherwise conforming, advertises a
 `type: "agent"` auth method, but an `auth/logout` with no authenticated state left to end (a
 second one right after a successful one) is answered with an error instead of the empty result
-(authentication.mdx:273).
+(authentication.mdx:276).
 
 Run with `--auth-method tck --allow-logout`: FAILs exactly the ADVISORY `ACP-AUTH-211` (verdict
 unaffected); `ACP-AUTH-004` PASSes, since the TCK logs in first and the first logout succeeds.
