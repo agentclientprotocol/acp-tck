@@ -9,20 +9,20 @@ for the id-namespacing decision -- reused from v1, but `Tier.CAPABILITY` here, g
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
-from tck.common.harness import AgentProcess, Direction
+from tck.common.harness import AgentProcess, AgentTimeout, Direction
 from tck.v2.validation import validate_agent_response
 
 import pytest
 
 from ..protocol import INVALID_PARAMS
 from ._helpers import (
+    answer_post_turn_requests,
     connected_agent,
-    drain_quiet,
     iter_messages,
     new_session,
-    quiet_period,
     session_state_update,
     skip_if_auth_gated,
 )
@@ -219,12 +219,36 @@ async def test_list_notified_before_session_new_response_is_in_the_response(
 _NON_IDLE_STATES = frozenset({"running", "requires_action", "unknown"})
 
 
+async def _wait_for_state_update(agent: AgentProcess, session_id: str, *, timeout: float) -> bool:
+    """Whether a `state_update` for `session_id` arrives within `timeout` seconds from now,
+    stopping at the first one. The spec sets no deadline for it (`session-setup.mdx:105`), so the
+    wait is the run's timeout, not a quiet period. Agent -> client requests read meanwhile are
+    answered."""
+    loop = asyncio.get_running_loop()
+    since = len(agent.transcript)
+    deadline = loop.time() + timeout
+    while True:
+        remaining = deadline - loop.time()
+        if remaining <= 0:
+            return False
+        try:
+            entry = await agent.read_line(timeout=remaining)
+        except AgentTimeout:
+            return False
+        await answer_post_turn_requests(agent, entry, since=since)
+        if entry.direction is Direction.RECEIVED and any(
+            session_state_update(message, session_id) is not None for message in iter_messages(entry)
+        ):
+            return True
+
+
 @pytest.mark.requirement("ACP-SESSION-210")
 @pytest.mark.capability("capabilities.session")
 async def test_non_idle_new_session_sends_state_update_after_response(agent_launch, tmp_path):
     """ACP-SESSION-210. When the last `state_update` read before the `session/new` response is
     not `idle`, the session is not idle, so the agent MUST send its `state_update` after the
-    response (session-setup.mdx:105). SKIPs when no non-idle `state_update` precedes the response:
+    response (session-setup.mdx:105), which sets no deadline: the test waits up to the run's
+    timeout for the first one. SKIPs when no non-idle `state_update` precedes the response:
     a session that is not idle but never says so before the response cannot be detected, and one
     that reports non-idle only after the response is conforming. Agent -> client requests read
     while waiting for the late update are answered, so a session that started work and asks for
@@ -244,16 +268,8 @@ async def test_non_idle_new_session_sends_state_update_after_response(agent_laun
                 "no non-idle state_update preceded the session/new response, so the new "
                 f"session's state is not known to be non-idle (last pre-response state: {states[-1:]!r})"
             )
-        after = len(agent.transcript)
-        await drain_quiet(agent, quiet_period(timeout), answer_requests=True)
-        late = [
-            message
-            for entry in agent.transcript[after:]
-            if entry.direction is Direction.RECEIVED
-            for message in iter_messages(entry)
-            if session_state_update(message, session_id) is not None
-        ]
+        late = await _wait_for_state_update(agent, session_id, timeout=timeout)
         assert late, (
             f"the new session was reported {states[-1]!r} before the session/new response, but "
-            "the agent sent no state_update for it after the response"
+            f"the agent sent no state_update for it within {timeout}s after the response"
         )

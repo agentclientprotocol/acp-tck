@@ -187,7 +187,7 @@ async def test_null_id_request_gets_invalid_request_with_null_id(agent_launch):
     is rejected with `-32600` and `id: null`, and is not treated as a notification: exactly one
     error reply, the first line that is not agent-initiated. Silence, an exit, a result, another
     code, an `id` other than `null` and a second reply all FAIL. The probe breaks the client rule
-    that request ids are never `null` (`overview.mdx:17`), because :20 defines the receiver's
+    that request ids are never `null` (`overview.mdx:17`), because `docs/protocol/v2/draft/overview.mdx:20` defines the receiver's
     answer to exactly this message."""
     async with v2_only_agent(agent_launch) as agent:
         await agent.send_raw(json.dumps({"jsonrpc": "2.0", "id": None, "method": "_tck/null_id", "params": {}}))

@@ -37,7 +37,8 @@ tool call and terminal that advertise no `cancel` (`_base.ConformingAgent._start
 which the cancel methods also answer `-32602`, so the not-cancellable rows (`-208/209`) PASS.
 
 `terminal_auth_method` gives ACP-AUTH-006's dedicated `capabilities.auth.terminal: {}`
-connection a well-formed `type: "terminal"` descriptor to see (ACP-AUTH-002 still PASSes: the
+connection a well-formed `type: "terminal"` descriptor to see, with two distinct `env` names so
+ACP-AUTH-213 has something to compare (ACP-AUTH-002 still PASSes: the
 default connection this fixture also answers under advertises no `auth.terminal` capability, so
 the descriptor never appears there).
 
@@ -148,7 +149,10 @@ def main() -> None:
             "type": "terminal",
             "name": "Terminal Login",
             "args": ["--login"],
-            "env": [{"name": "TCK_TERMINAL_AUTH", "value": "1"}],
+            "env": [
+                {"name": "TCK_TERMINAL_AUTH", "value": "1"},
+                {"name": "TCK_TERMINAL_AUTH_MODE", "value": "login"},
+            ],
         },
         emit_rich_turn_updates=True,
         cancellable_work=True,

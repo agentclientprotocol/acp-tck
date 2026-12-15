@@ -214,7 +214,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         ),
         citation=_cite(
             "docs/protocol/v2/draft/initialization.mdx:139; "
-            "docs/protocol/v2/draft/initialization.mdx:106,133,137"
+            "docs/protocol/v2/draft/initialization.mdx:106,112,129,133,137"
         ),
     ),
     Requirement(
@@ -4304,7 +4304,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "`authMethods` is empty or absent. SKIPs unless `capabilities.session` is advertised."
         ),
         citation=_cite(
-            "docs/protocol/v2/draft/schema.mdx:1074 (-32000 is a MAY, not a MUST); "
+            "docs/protocol/v2/draft/schema.mdx:1074 (no RFC keyword); "
             "docs/protocol/v2/draft/authentication.mdx:197"
         ),
     ),
@@ -4330,17 +4330,32 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         capability=None,
         text=(
             "On a connection that advertised `capabilities.auth.terminal: {}`, every "
-            "`type: \"terminal\"` entry's `args` (if present; `null` counts as omitted) is an array "
-            "of strings, `env` (if present; `null` counts as omitted) is an array of well-formed "
-            "`EnvVariable` objects (`name`/`value` both required strings), and `env` entries' `name`s are unique within that "
-            "descriptor. Conditional on at least one terminal entry actually appearing; SKIPs "
-            "otherwise. v1's `env` is a string map, unique by construction; v2's is an array, so "
-            "name uniqueness is checked by hand."
+            "`type: \"terminal\"` entry's `args` (if present) is an array of strings and `env` "
+            "(if present) is an array of well-formed `EnvVariable` objects (`name`/`value` both "
+            "required strings). `null` is not \"omitted\": the schema has no nullable branch. "
+            "Name uniqueness within `env` is `ACP-AUTH-213`'s. Conditional on at least one "
+            "terminal entry actually appearing; SKIPs otherwise."
         ),
         citation=_cite(
-            "schema/v2/schema.unstable.json#/$defs/AuthMethodTerminal/properties/env (\"Names MUST be "
-            "unique\"); schema/v2/schema.unstable.json#/$defs/EnvVariable; "
-            "docs/protocol/v2/draft/authentication.mdx:207-209"
+            "schema/v2/schema.unstable.json#/$defs/AuthMethodTerminal; "
+            "schema/v2/schema.unstable.json#/$defs/EnvVariable; "
+            "docs/protocol/v2/draft/authentication.mdx:104-120,207-209"
+        ),
+    ),
+    Requirement(
+        id="ACP-AUTH-213",
+        tier=Tier.ADVISORY,
+        capability=None,
+        text=(
+            "On a connection that advertised `capabilities.auth.terminal: {}`, the `env` entries "
+            "of each `type: \"terminal\"` entry have unique `name`s (SHOULD; otherwise the last "
+            "entry with a given name wins). v1's `env` is a string map, unique by construction; "
+            "v2's is an array. SKIPs when no terminal entry carries an `env` with two or more "
+            "entries."
+        ),
+        citation=_cite(
+            "docs/protocol/v2/draft/authentication.mdx:208-209; "
+            "schema/v2/schema.unstable.json#/$defs/AuthMethodTerminal/properties/env"
         ),
     ),
     Requirement(
@@ -4367,12 +4382,14 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         tier=Tier.CAPABILITY,
         capability="capabilities.auth.status",
         text=(
-            "When `capabilities.auth.status` is advertised (object marker), `auth/status` sent "
-            "with `{}` params right after `initialize`, before any `auth/login` on the "
-            "connection, returns a result that validates as `AuthStatusResponse`. It is never "
-            "an error: not `-32000` (the agent MUST NOT auth-gate it, since clients call it to "
-            "learn whether authentication is needed) and not `-32601` (the agent advertised "
-            "it). The test skips the `--auth-method` login so the agent is observed "
+            "When `capabilities.auth.status` is advertised (object marker), `auth/status` is "
+            "accepted at any time after `initialize`: sent with `{}` params right after "
+            "`initialize`, before any `auth/login` on the connection, and again after "
+            "`session/new` (and after `auth/login` when `--auth-method` is given), it returns "
+            "a result that validates against `AuthStatusResponse` (an object with a string "
+            "`state`). It is never an error, and in particular never `-32000` (authentication "
+            "required): clients call it to learn whether authentication is needed. The first probe "
+            "skips the `--auth-method` auto-login so the agent is observed "
             "unauthenticated."
         ),
         citation=_cite(

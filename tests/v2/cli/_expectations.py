@@ -278,6 +278,7 @@ _ADVISORY_IDS = {
     "ACP-MCP-205",
     "ACP-SESSION-006",
     "ACP-AUTH-005",
+    "ACP-AUTH-213",
     "ACP-AUTH-210",
     "ACP-AUTH-211",
     "ACP-ADDDIRS-204",
@@ -512,8 +513,8 @@ _SESSION_MGMT_EXTRAS_SKIP_IDS = {
 
 # A fixture that advertises no `authMethods` and no `capabilities.auth.status`, run with no
 # `--auth-method`/`--allow-logout`, legitimately SKIPs these ids: `ACP-AUTH-003`/`004`/`208`/`210`
-# all need `authMethods` non-empty (`203` additionally needs `--allow-logout`); `ACP-AUTH-006`
-# needs a `type: "terminal"` entry to appear on a dedicated connection advertising
+# all need `authMethods` non-empty (`203` additionally needs `--allow-logout`); `ACP-AUTH-006`/`213`
+# need a `type: "terminal"` entry to appear on a dedicated connection advertising
 # `capabilities.auth.terminal`; `ACP-AUTH-007`/`008` need `capabilities.auth.status`.
 # `ACP-AUTH-001`/`206` also SKIP here: with no `authMethods` advertised at all there is nothing
 # to check uniqueness/type-shape of, and a MANDATORY/ADVISORY row SKIPping on "nothing to check"
@@ -525,6 +526,7 @@ _NO_AUTH_SKIP_IDS = {
     "ACP-AUTH-003",
     "ACP-AUTH-206",
     "ACP-AUTH-006",
+    "ACP-AUTH-213",
     "ACP-AUTH-208",
     "ACP-AUTH-007",
     "ACP-AUTH-008",
@@ -641,6 +643,7 @@ _CONFORMING_EXPECTED_SKIPS = {
     "ACP-AUTH-003",
     "ACP-AUTH-206",
     "ACP-AUTH-006",
+    "ACP-AUTH-213",
     "ACP-AUTH-208",
     "ACP-AUTH-007",
     "ACP-AUTH-008",

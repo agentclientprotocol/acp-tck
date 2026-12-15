@@ -683,11 +683,13 @@ async def test_initialize_repeated_before_other_requests_is_handled_like_the_fir
 async def test_initialize_repeat_with_version_zero_leaves_the_initialization_in_effect(
     agent_launch, agent_initialize_result
 ):
-    """ACP-INIT-212 (initialization.mdx:133,139). After a successful `initialize(2)`, a repeat
-    with `protocolVersion: 0` is a version mismatch (`-32022`), and "A repeat that fails leaves
-    the previous successful initialization in effect", although a mismatch on a first
-    `initialize` does not initialize the connection (:133). After any error reply to the repeat
-    (:139 covers every failed repeat, not only `-32022`) an unknown `_tck/...` request is not
+    """ACP-INIT-212 (docs/protocol/v2/draft/initialization.mdx:112,139). After a successful
+    `initialize(2)`, a repeat with `protocolVersion: 0` is a version mismatch (`-32022`,
+    `docs/protocol/v2/draft/initialization.mdx:112`), and "A repeat that fails leaves the previous
+    successful initialization in effect", although a mismatch on a first `initialize` does not
+    initialize the connection (`docs/protocol/v2/draft/initialization.mdx:129`). After any error
+    reply to the repeat (`docs/protocol/v2/draft/initialization.mdx:139` covers every failed
+    repeat, not only `-32022`) an unknown `_tck/...` request is not
     answered `-32600`. A repeat that is not rejected (version 0 accepted) leaves nothing to judge
     and SKIPs."""
     _skip_unless_v2_endpoint(agent_initialize_result)

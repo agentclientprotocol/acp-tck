@@ -198,24 +198,34 @@ def test_logout_method_not_found_fails_auth_004_standalone():
     assert statuses.get("ACP-AUTH-211") == "SKIPPED", out
 
 
-def test_terminal_env_duplicate_names_fails_auth_006_only():
+def test_terminal_env_duplicate_names_warns_auth_213_only():
     """`terminal_env_duplicate_names.py` only advertises its `type: "terminal"` authMethods entry
     to a connection that itself advertises `capabilities.auth.terminal` -- so it never trips
     `ACP-AUTH-002` (the default connection sees no `authMethods` at all) -- but that entry's
-    `env` array has two entries sharing the same `name`, FAILing exactly `ACP-AUTH-006`
-    (MANDATORY, new in v2). `ACP-AUTH-001`/`206` bind to `agent_initialize_result`, which
-    connects with the default (no `auth.terminal`) capabilities, so they see no `authMethods` at
-    all and SKIP rather than PASS."""
+    `env` array has two entries sharing the same `name`. Uniqueness is only a SHOULD
+    (`authentication.mdx:208-209`, the last entry wins), so exactly the ADVISORY `ACP-AUTH-213`
+    FAILs (a WARN) and the shape row `ACP-AUTH-006` PASSes; the verdict stays CONFORMANT.
+    `ACP-AUTH-001`/`206` bind to `agent_initialize_result`, which connects with the default (no
+    `auth.terminal`) capabilities, so they see no `authMethods` at all and SKIP rather than PASS."""
     result = _run_cli(FIXTURES_DIR_V2, "terminal_env_duplicate_names.py", protocol_version=2, k="authentication")
-    assert result.returncode != 0
 
     statuses = _table_statuses(result.stdout)
     fails = {req_id for req_id, status in statuses.items() if status == "FAIL"}
-    assert fails == {"ACP-AUTH-006"}, result.stdout
+    assert fails == {"ACP-AUTH-213"}, result.stdout
+    assert statuses.get("ACP-AUTH-006") == "PASS", result.stdout
     assert statuses.get("ACP-AUTH-002") == "PASS", result.stdout
     for req_id in ("ACP-AUTH-001", "ACP-AUTH-206"):
         assert statuses.get(req_id) == "SKIPPED", f"{req_id}: {result.stdout}"
-    assert "VERDICT: NOT CONFORMANT" in result.stdout, result.stdout
+
+
+def test_terminal_env_duplicate_names_full_run_is_conformant_with_a_warning():
+    """A full run (no `-k`): the only FAIL is the ADVISORY `ACP-AUTH-213`, so the verdict is
+    CONFORMANT."""
+    result = _run_cli(FIXTURES_DIR_V2, "terminal_env_duplicate_names.py", protocol_version=2)
+    statuses = _table_statuses(result.stdout)
+    fails = {req_id for req_id, status in statuses.items() if status == "FAIL"}
+    assert fails == {"ACP-AUTH-213"}, result.stdout
+    assert "VERDICT: CONFORMANT" in result.stdout, result.stdout
 
 
 def _auth_fixture_run(fixture: str, **kwargs):
@@ -288,8 +298,8 @@ def test_auth_status_unreserved_state_fails_auth_008_only():
 
 def test_auth_status_is_judged_unauthenticated_even_with_auth_method():
     """`gated_by_auth_with_status.py` is unauthenticated until `auth/login`: ACP-AUTH-007/008 PASS
-    both without `--auth-method` and with `--auth-method tck`, whose login the `auth/status`
-    tests never perform. Scoped with `-k auth_status` to those tests only."""
+    both without `--auth-method` and with `--auth-method tck`, whose login the first (unauthenticated)
+    `auth/status` probe never performs. Scoped with `-k auth_status` to those tests only."""
     for auth_method in (None, "tck"):
         result = _run_cli(
             FIXTURES_DIR_V2,
@@ -301,3 +311,26 @@ def test_auth_status_is_judged_unauthenticated_even_with_auth_method():
         statuses = _table_statuses(result.stdout)
         assert statuses.get("ACP-AUTH-007") == "PASS", result.stdout
         assert statuses.get("ACP-AUTH-008") == "PASS", result.stdout
+
+
+def test_auth_status_errors_after_login_fails_auth_007_only():
+    """`auth_status_errors_after_login.py` answers `auth/status` until `auth/login` succeeds, then
+    rejects it with `-32000`. With `--auth-method tck` the post-login probe FAILs `ACP-AUTH-007`
+    (the first probe passes); without a login that probe has nothing to run after, and the
+    fixture's session probe passes."""
+    fails, statuses, out, result = _auth_fixture_run("auth_status_errors_after_login.py", auth_method="tck")
+    assert result.returncode != 0
+    assert fails == {"ACP-AUTH-007"}, out
+    assert "after auth/login" in out, out
+    fails, statuses, out, _ = _auth_fixture_run("auth_status_errors_after_login.py")
+    assert fails == set(), out
+    assert statuses.get("ACP-AUTH-007") == "PASS", out
+
+
+def test_auth_status_rejects_after_session_fails_auth_007_only():
+    """`auth_status_rejects_after_session.py` answers `auth/status` until a session exists, then
+    rejects it with `-32000`: only the probe after `session/new` FAILs `ACP-AUTH-007`."""
+    fails, _statuses, out, result = _auth_fixture_run("auth_status_rejects_after_session.py")
+    assert result.returncode != 0
+    assert fails == {"ACP-AUTH-007"}, out
+    assert "after session/new" in out, out

@@ -84,6 +84,37 @@ def test_new_session_running_then_update_passes_session_210():
     assert statuses.get("ACP-SESSION-210") == "PASS", out
 
 
+def test_new_session_late_state_update_passes_session_210():
+    """The `idle` update arrives about 2 s after the response, later than the quiet period but
+    within the run's 4 s timeout: the spec sets no deadline, so `ACP-SESSION-210` PASSes."""
+    result = _run_cli(
+        FIXTURES_DIR_V2,
+        "new_session_running_then_late_update.py",
+        protocol_version=2,
+        k=_SETUP_K,
+        timeout="4",
+    )
+    statuses = _table_statuses(result.stdout)
+    fails = {req_id for req_id, status in statuses.items() if status == "FAIL"}
+    assert fails == set(), result.stdout
+    assert statuses.get("ACP-SESSION-210") == "PASS", result.stdout
+
+
+def test_new_session_state_update_after_the_timeout_fails_session_210():
+    """The same fixture with a 1 s timeout: the update arrives after it, so `ACP-SESSION-210`
+    FAILs, naming the timeout it waited."""
+    result = _run_cli(
+        FIXTURES_DIR_V2,
+        "new_session_running_then_late_update.py",
+        protocol_version=2,
+        k=_SETUP_K,
+        timeout="1",
+    )
+    statuses = _table_statuses(result.stdout)
+    assert statuses.get("ACP-SESSION-210") == "FAIL", result.stdout
+    assert "within 1" in result.stdout, result.stdout
+
+
 def test_conforming_agent_skips_session_210():
     """A conforming fixture reports nothing before the response, so there is nothing to judge."""
     fails, statuses, out = _fails_for("conforming.py", _SETUP_K)

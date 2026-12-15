@@ -13,7 +13,7 @@ outlasts `--timeout` FAILs every row, like any broken setup.
 The state of ACP-CURSOR-001 and -002 starts afresh at each successful resume request: on a full
 replay the client discards its cursors and rebuilds them from the replayed `cursor_update`s
 (session-setup.mdx:340), and the replay re-delivers entities before the cursors anchored to them
-(:338). ACP-CURSOR-001 demands a replayed
+(`docs/protocol/v2/draft/session-setup.mdx:338`). ACP-CURSOR-001 demands a replayed
 anchor only inside the replay, up to `replay_complete` (or the response); ACP-CURSOR-004 compares
 each resume's traffic up to the next request.
 

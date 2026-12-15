@@ -1,13 +1,13 @@
 """The v2 authentication surface: `authMethods` shape, the terminal-method client-capability
 gate, the `auth/login`/`auth/logout`/`session/new` flow, and the open-enum `type` rule
-(ACP-AUTH-001..006/206/208/210/211), plus the `auth/status` query (ACP-AUTH-007/008).
+(ACP-AUTH-001..006/206/208/210/211/213), plus the `auth/status` query (ACP-AUTH-007/008).
 
 v2 renames v1's `authenticate`/`logout` to `auth/login`/`auth/logout` and drops the separate
 `agentCapabilities.auth.logout` marker. Ids shared with v1 name the same rule; the `2xx` ids are
 v2-only rules.
 
 Deliberately not asserted: that non-empty `authMethods` implies `session/new` fails with
-`-32000` before authentication (a MAY, not a MUST); session state after `auth/logout`; that
+`-32000` before authentication (no RFC keyword); session state after `auth/logout`; that
 `auth/login`/`auth/logout` themselves succeed (a real agent may legitimately reject
 bad/expired credentials -- that SKIPs with a diagnosable reason instead of FAILing).
 
@@ -23,7 +23,12 @@ import contextlib
 
 import pytest
 
-from tck.common.plugin import current_allow_logout, current_auth_method_id, skip_if_login_times_out
+from tck.common.plugin import (
+    current_allow_logout,
+    current_auth_method_id,
+    current_initialize_auth_methods,
+    skip_if_login_times_out,
+)
 
 from .. import SPEC
 from ..protocol import (
@@ -38,6 +43,7 @@ from ._helpers import (
     advertises_session,
     connected_agent,
     new_session,
+    request_reply,
     skip_if_version_mismatch,
     validate_login_method_id,
 )
@@ -124,39 +130,63 @@ async def test_no_terminal_auth_method_without_client_capability(agent_launch):
         )
 
 
+def _terminal_entries(init_result: dict) -> list[dict]:
+    auth_methods = init_result.get("authMethods") or []
+    return [method for method in auth_methods if isinstance(method, dict) and method.get("type") == "terminal"]
+
+
 @pytest.mark.requirement("ACP-AUTH-006")
 async def test_terminal_auth_method_descriptor_shape(agent_launch):
-    """ACP-AUTH-006 (MANDATORY). On a dedicated connection that
-    *does* advertise `capabilities.auth.terminal: {}`, every `type: "terminal"` entry's `args`
-    (if present) is an array of strings, `env` (if present) is an array of well-formed
-    `EnvVariable` objects, and `env` names are unique within that descriptor ("Names MUST be
-    unique", `schema/v2/schema.unstable.json#/$defs/AuthMethodTerminal`). Conditional on at least one
-    terminal entry actually appearing -- SKIPs otherwise, since there is nothing to check."""
+    """ACP-AUTH-006 (MANDATORY). On a dedicated connection that *does* advertise
+    `capabilities.auth.terminal: {}`, every `type: "terminal"` entry's `args` (if present) is an
+    array of strings and `env` (if present) an array of well-formed `EnvVariable` objects
+    (`schema/v2/schema.unstable.json#/$defs/AuthMethodTerminal`). `null` is not "omitted": the
+    schema has no nullable branch, and `x-deserialize-default-on-null` is an SDK receiver
+    leniency. Name uniqueness is ACP-AUTH-213's (SHOULD). Conditional on at least one terminal
+    entry actually appearing -- SKIPs otherwise, since there is nothing to check."""
     async with _initialized_agent(agent_launch, capabilities={"auth": {"terminal": {}}}) as (agent, init_result):
-        auth_methods = init_result.get("authMethods") or []
-        terminal_methods = [
-            method for method in auth_methods if isinstance(method, dict) and method.get("type") == "terminal"
-        ]
+        terminal_methods = _terminal_entries(init_result)
         if not terminal_methods:
             pytest.skip("agent advertises no type=='terminal' authMethods entry; nothing to check")
         for method in terminal_methods:
-            args = method.get("args")
-            if args is not None:
+            if "args" in method:
+                args = method["args"]
                 assert isinstance(args, list) and all(isinstance(a, str) for a in args), (
                     f"terminal authMethods entry's args must be an array of strings: {method!r}"
                 )
-            env = method.get("env")
-            if env is not None:
+            if "env" in method:
+                env = method["env"]
                 assert isinstance(env, list), f"terminal authMethods entry's env must be an array: {method!r}"
-                names = []
                 for var in env:
                     assert (
                         isinstance(var, dict)
                         and isinstance(var.get("name"), str)
                         and isinstance(var.get("value"), str)
                     ), f"env entry is not a well-formed EnvVariable (name/value both required strings): {var!r}"
-                    names.append(var["name"])
-                assert len(names) == len(set(names)), f"terminal authMethods entry's env names are not unique: {names!r}"
+
+
+@pytest.mark.requirement("ACP-AUTH-213")
+async def test_terminal_auth_method_env_names_are_unique(agent_launch):
+    """ACP-AUTH-213 (ADVISORY). On a dedicated connection that advertises
+    `capabilities.auth.terminal: {}`, each `type: "terminal"` entry's `env` names are unique
+    (SHOULD; otherwise the last entry with a name wins, `authentication.mdx:208-209`). SKIPs when
+    no terminal entry carries an `env` with two or more well-formed entries; a malformed `env`
+    is ACP-AUTH-006's concern."""
+    async with _initialized_agent(agent_launch, capabilities={"auth": {"terminal": {}}}) as (agent, init_result):
+        checked = False
+        for method in _terminal_entries(init_result):
+            env = method.get("env")
+            if not isinstance(env, list):
+                continue
+            names = [var["name"] for var in env if isinstance(var, dict) and isinstance(var.get("name"), str)]
+            if len(names) < 2:
+                continue
+            checked = True
+            assert len(names) == len(set(names)), (
+                f"terminal authMethods entry's env names are not unique (the last one wins): {names!r}"
+            )
+        if not checked:
+            pytest.skip("no type=='terminal' authMethods entry carries an env with two or more entries")
 
 
 @pytest.mark.requirement("ACP-AUTH-003")
@@ -213,7 +243,7 @@ async def test_login_then_session_new_succeeds(agent_launch, tmp_path):
 
 @pytest.mark.requirement("ACP-AUTH-005")
 async def test_session_new_not_gated_when_no_auth_methods_advertised(agent_launch, tmp_path):
-    """ACP-AUTH-005 (ADVISORY; `schema.mdx:1074` is a MAY). If `initialize` advertises no
+    """ACP-AUTH-005 (ADVISORY; `schema.mdx:1074` carries no RFC keyword). If `initialize` advertises no
     `authMethods` at all, `session/new` must not fail with `-32000` -- there would be no
     defined remedy. SKIPs when the agent does advertise auth methods (that case is
     ACP-AUTH-003's territory), or does not advertise `capabilities.session`."""
@@ -300,20 +330,58 @@ async def test_auth_status_succeeds_before_login(agent_launch, agent_initialize_
     )
     skip_if_version_mismatch(agent_initialize_result.result)
     msg, text = await _fresh_auth_status(agent_launch)
+    _assert_auth_status_accepted(msg, text, "before logging in")
+
+
+def _assert_auth_status_accepted(msg: dict | None, text: str, when: str) -> None:
+    """ACP-AUTH-007's judgement of one `auth/status` answer sent `when`: a schema-valid result,
+    never an error; `-32000` and `-32601` (advertised, yet not found) above all."""
     error = msg.get("error") if msg is not None else None
     if isinstance(error, dict):
         code = error.get("code")
         if code == AUTHENTICATION_REQUIRED:
             raise AssertionError(
-                "auth/status was rejected with -32000 (authentication required) before logging "
-                f"in; it is how a client learns whether authentication is needed: {text!r}"
+                f"auth/status was rejected with -32000 (authentication required) {when}; "
+                f"it is how a client learns whether authentication is needed: {text!r}"
             )
         if code == METHOD_NOT_FOUND:
-            raise AssertionError(f"auth/status was advertised but answered -32601: {text!r}")
-        raise AssertionError(f"auth/status returned an error instead of a result: {text!r}")
-    assert msg is not None and "result" in msg, f"auth/status returned no result: {text!r}"
+            raise AssertionError(f"auth/status was advertised but answered -32601 {when}: {text!r}")
+        raise AssertionError(f"auth/status returned an error instead of a result {when}: {text!r}")
+    assert msg is not None and "result" in msg, f"auth/status returned no result {when}: {text!r}"
     issues = validate_agent_response("auth/status", msg)
-    assert not issues, f"auth/status result failed AuthStatusResponse validation: {issues!r}"
+    assert not issues, f"auth/status result {when} failed AuthStatusResponse validation: {issues!r}"
+
+
+@pytest.mark.requirement("ACP-AUTH-007")
+@pytest.mark.capability("capabilities.auth.status")
+async def test_auth_status_succeeds_after_login_and_session_new(
+    agent_launch, agent_initialize_result, tmp_path
+):
+    """ACP-AUTH-007. `auth/status` is accepted at any time after `initialize`
+    (`authentication.mdx:389`), so it is asked again once `auth/login` has run (when
+    `--auth-method` is given and the agent advertises `authMethods`) and once a session exists
+    (when `capabilities.session` is advertised). Each answer must be a schema-valid result, never
+    an error. A session this connection cannot create SKIPs with `AUTH-GATED:` (`new_session`)
+    as for any CAPABILITY row; with neither a login nor a session to follow, the first test has
+    already covered everything and this one SKIPs."""
+    init_result = agent_initialize_result.result
+    assert init_result is not None, f"initialize did not succeed: {agent_initialize_result.error_message}"
+    skip_if_version_mismatch(init_result)
+    login = current_auth_method_id() is not None and bool(current_initialize_auth_methods())
+    session = advertises_session(init_result)
+    if not (login or session):
+        pytest.skip("no --auth-method login and no capabilities.session: nothing beyond the first probe")
+    timeout = agent_launch.default_timeout
+    async with connected_agent(agent_launch) as agent:  # logs in right after `initialize`
+        if login:
+            reply = await request_reply(agent, "auth/status", {}, timeout=timeout)
+            _assert_auth_status_accepted(reply.entry.parsed, reply.entry.text, "after auth/login")
+        if session:
+            await new_session(agent, tmp_path, timeout=timeout)
+            reply = await request_reply(agent, "auth/status", {}, timeout=timeout)
+            _assert_auth_status_accepted(reply.entry.parsed, reply.entry.text, "after session/new")
+
+
 
 
 @pytest.mark.requirement("ACP-AUTH-008")
@@ -389,7 +457,7 @@ async def test_logout_succeeds(agent_launch):
 
     With `--tck-auth-method` the TCK logs in first, so there is authenticated state to end and
     any error FAILs. Without it the agent may have none, and logging out then is only a SHOULD
-    to succeed (authentication.mdx:276): the logout MUST exists (:53-54), so only `-32601`
+    to succeed (authentication.mdx:276): the logout MUST exists (`docs/protocol/v2/draft/authentication.mdx:53-54`), so only `-32601`
     FAILs and any other error SKIPs. Only `auth/logout`'s own success (an object result) is
     checked -- nothing about session state after logout."""
     async with _initialized_agent(agent_launch) as (agent, init_result):

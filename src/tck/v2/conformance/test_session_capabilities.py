@@ -894,11 +894,11 @@ async def test_only_replayed_history_precedes_replay_complete(agent_launch, tmp_
     """ACP-RESUME-220. Judges every `_NOT_HISTORY_KINDS` update before `replay_complete`, after a
     turn and a quiet period (`_resume_replay_after_turn`). For `session_info_update`,
     `usage_update`, `config_option_update` and `available_commands_update` the docs hold two
-    rules a client cannot tell apart: session-setup.mdx:235 says their historical updates SHOULD
-    NOT be replayed, :383 that every update before `replay_complete` MUST be replayed history and
+    rules a client cannot tell apart: `docs/protocol/v2/draft/session-setup.mdx:235` says their historical updates SHOULD
+    NOT be replayed, `docs/protocol/v2/draft/session-setup.mdx:383` that every update before `replay_complete` MUST be replayed history and
     that the agent holds `available_commands_update`, `config_option_update` and the
     current-state synchronization until after it. One of those before the marker is a replayed
-    update (breaking :235) or a current one (breaking :383), so the MUST is what is judged."""
+    update (breaking `docs/protocol/v2/draft/session-setup.mdx:235`) or a current one (breaking `docs/protocol/v2/draft/session-setup.mdx:383`), so the MUST is what is judged."""
     timeout = agent_launch.default_timeout
     async with obtain_resumable_session(agent_launch, tmp_path, timeout=timeout) as (
         agent,
@@ -2252,7 +2252,7 @@ async def test_new_session_with_unadvertised_additional_directory_accepted(
     """ACP-ADDDIRS-204 (ADVISORY). An agent that does not advertise
     `session.additionalDirectories` ignores the field (`session-setup.mdx:531`), so `session/new`
     carrying an existing absolute entry succeeds. Breaks the client MUST to send it only when
-    advertised (:529) on purpose, because the spec defines the agent's answer to exactly that
+    advertised (`docs/protocol/v2/draft/session-setup.mdx:529`) on purpose, because the spec defines the agent's answer to exactly that
     input. SKIPs without `capabilities.session` (no `session/new`) and when
     `additionalDirectories` is advertised (`ACP-ADDDIRS-001`/`203` judge that)."""
     init_result = agent_initialize_result.result
@@ -2394,9 +2394,9 @@ async def test_new_session_with_unsupported_mcp_transport_is_rejected(
     agent_launch, agent_initialize_result, tmp_path
 ):
     """ACP-MCP-203. Up to three probes on one connection, each must get `-32602`: v1's `sse`,
-    which the spec names as undefined in this protocol version (`session-setup.mdx:637`),
+    which the spec names as undefined in this protocol version (`docs/protocol/v2/draft/session-setup.mdx:637`),
     `_tck_unsupported_transport`, which no agent supports (`_`-prefixed types are
-    implementation-specific, `:645`), and `acp`, the real but unstable transport a draft-aware agent may parse without advertising it (`:637` covers "a
+    implementation-specific, `docs/protocol/v2/draft/session-setup.mdx:645`), and `acp`, the real but unstable transport a draft-aware agent may parse without advertising it (`docs/protocol/v2/draft/session-setup.mdx:637` covers "a
     transport they did not advertise"). The `acp` probe is not sent when the agent advertises
     `capabilities.session.mcp.acp`: it supports the transport then. All break the client rule
     to send only advertised transports on purpose: the spec defines the agent's answer to

@@ -278,6 +278,7 @@ def test_registry_has_exactly_the_expected_requirements():
         "ACP-AUTH-005",
         "ACP-AUTH-206",
         "ACP-AUTH-006",
+        "ACP-AUTH-213",
         "ACP-AUTH-208",
         "ACP-AUTH-007",
         "ACP-AUTH-008",
@@ -356,6 +357,7 @@ def test_advisory_tier_is_exactly_these_ids():
     without any test catching it."""
     assert {req.id for req in REGISTRY.values() if req.tier is Tier.ADVISORY} == {
         "ACP-AUTH-005",
+        "ACP-AUTH-213",
         "ACP-AUTH-210",
         "ACP-AUTH-211",
         "ACP-PERM-206",

@@ -117,7 +117,7 @@ def test_v2_conforming_full_agent_passes_everything():
     advertises `capabilities.auth.terminal` (`ACP-AUTH-002` still PASSes since that descriptor
     never appears on the default connection this fixture also answers), and emits one
     `terminal_update` + one `terminal_output_chunk` per turn under the same
-    `emit_rich_turn_updates` flag -- so `ACP-AUTH-006`/`ACP-PATCH-206`/`ACP-PATCH-207` all PASS
+    `emit_rich_turn_updates` flag -- so `ACP-AUTH-006`/`213`/`ACP-PATCH-206`/`ACP-PATCH-207` all PASS
     too, instead of SKIPping "nothing to check"/"no <variant> observed". Its `__hang__` turn also
     leaves a tool call and a terminal open that advertise `capabilities.cancel` and implements
     `tool_call/cancel`/`terminal/cancel` for them (`cancellable_work`), so

@@ -29,7 +29,7 @@ unless that situation occurs.
 
 Once an item of a kind advertised `cancel` at any point in the turn, the run also sends one request
 for an id no update announced: `-206` judges that it is rejected, `-207` (ADVISORY) the code. It
-breaks the client rule at :462/:618, which the probe rules allow because :465/:621 define the
+breaks the client rule at `docs/protocol/v2/draft/tool-calls.mdx:462,618`, which the probe rules allow because `docs/protocol/v2/draft/tool-calls.mdx:465,621` define the
 answer. An agent that never advertises `cancel` may not implement the method, and then its answer
 is `-32601` (error.mdx:44), so the rows SKIP.
 
@@ -43,15 +43,15 @@ a result that comes with such an advertisement is a race and SKIPs.
 
 Once the `-201` request was accepted and the item is final (`-202`), the run sends the same request
 again when the item no longer advertises `cancel`: `-210` judges that it is rejected, `-211`
-(ADVISORY) the code. That request breaks the client rule at :462/:618 like the unknown-id probe, and
-tool-calls.mdx:465,621 define its answer ("a request that the Client sends again after the first one
+(ADVISORY) the code. That request breaks the client rule at `docs/protocol/v2/draft/tool-calls.mdx:462,618` like the unknown-id probe, and
+`docs/protocol/v2/draft/tool-calls.mdx:465,621` define its answer ("a request that the Client sends again after the first one
 was accepted"). An item that still advertises `cancel` gets the already-final request instead
 (`-204`), so no item is asked twice and `-210` SKIPs.
 
 Once the `-201` request went out and was answered, the run also sends the same request, for that
 item, in a session no one created (`UNKNOWN_SESSION_ID`): `-212` judges that the answer is `-32002`
 with `data.sessionId` (error.mdx:56,58), the session being checked before the item. It breaks the
-client rule at :462/:618 like the other probes and is gated like `-206`: an agent that never
+client rule at `docs/protocol/v2/draft/tool-calls.mdx:462,618` like the other probes and is gated like `-206`: an agent that never
 advertised `cancel` may not implement the method.
 
 The module and its tests are named without "cancel": the CLI self-tests select the cancellation
@@ -327,7 +327,7 @@ async def test_exited_terminal_request_gets_invalid_params(
 async def test_unknown_tool_call_request_is_rejected(request, agent_launch, tmp_path, cancel_prompt_text):
     """ACP-TOOLCANCEL-206 (CAPABILITY, `inferred:toolCallCancel`). `tool_call/cancel` for a
     `toolCallId` no update announced gets an error, not a result (tool-calls.mdx:465, declarative;
-    the code is `ACP-TOOLCANCEL-207`). The probe breaks the client rule at :462 because :465
+    the code is `ACP-TOOLCANCEL-207`). The probe breaks the client rule at `docs/protocol/v2/draft/tool-calls.mdx:462` because `docs/protocol/v2/draft/tool-calls.mdx:465`
     defines the answer. SKIPs unless some tool call advertised `cancel` during the driven turn."""
     run = await _item_cancel_run(request, agent_launch, tmp_path, cancel_prompt_text)
     _judge_unknown_rejected(run.tool_call_unknown, "tool call", "tool_call/cancel")
@@ -348,7 +348,7 @@ async def test_unknown_tool_call_request_gets_invalid_params(
 async def test_unknown_terminal_request_is_rejected(request, agent_launch, tmp_path, cancel_prompt_text):
     """ACP-TERMCANCEL-206 (CAPABILITY, `inferred:terminalCancel`). `terminal/cancel` for a
     `terminalId` no update announced gets an error, not a result (tool-calls.mdx:621, declarative;
-    the code is `ACP-TERMCANCEL-207`). The probe breaks the client rule at :618 because :621
+    the code is `ACP-TERMCANCEL-207`). The probe breaks the client rule at `docs/protocol/v2/draft/tool-calls.mdx:618` because `docs/protocol/v2/draft/tool-calls.mdx:621`
     defines the answer. SKIPs unless some terminal advertised `cancel` during the driven turn."""
     run = await _item_cancel_run(request, agent_launch, tmp_path, cancel_prompt_text)
     _judge_unknown_rejected(run.terminal_unknown, "terminal", "terminal/cancel")
@@ -372,7 +372,7 @@ async def test_uncancellable_tool_call_request_is_rejected(
     """ACP-TOOLCANCEL-208 (CAPABILITY, `inferred:toolCallCancel`). `tool_call/cancel` for a tool
     call that is not final and does not advertise `capabilities.cancel` gets an error, not a
     result (tool-calls.mdx:446,465, declarative; the code is `ACP-TOOLCANCEL-209`). The probe
-    breaks the client rule at :462 because :465 defines the answer. SKIPs unless some tool call
+    breaks the client rule at `docs/protocol/v2/draft/tool-calls.mdx:462` because `docs/protocol/v2/draft/tool-calls.mdx:465` defines the answer. SKIPs unless some tool call
     advertised `cancel` during the driven turn and such a tool call was live, or when it started
     advertising `cancel` as the request crossed."""
     run = await _item_cancel_run(request, agent_launch, tmp_path, cancel_prompt_text)
@@ -399,7 +399,7 @@ async def test_uncancellable_terminal_request_is_rejected(
     """ACP-TERMCANCEL-208 (CAPABILITY, `inferred:terminalCancel`). `terminal/cancel` for a
     terminal that has no `exitStatus` and does not advertise `capabilities.cancel` gets an error,
     not a result (tool-calls.mdx:591,621, declarative; the code is `ACP-TERMCANCEL-209`). The probe
-    breaks the client rule at :618 because :621 defines the answer. SKIPs unless some terminal
+    breaks the client rule at `docs/protocol/v2/draft/tool-calls.mdx:618` because `docs/protocol/v2/draft/tool-calls.mdx:621` defines the answer. SKIPs unless some terminal
     advertised `cancel` during the driven turn and such a terminal was running, or when it started
     advertising `cancel` as the request crossed."""
     run = await _item_cancel_run(request, agent_launch, tmp_path, cancel_prompt_text)
@@ -424,7 +424,7 @@ async def test_repeat_tool_call_request_is_rejected(request, agent_launch, tmp_p
     """ACP-TOOLCANCEL-210 (CAPABILITY, `inferred:toolCallCancel`). `tool_call/cancel` sent again
     for a tool call whose first request was accepted and which has since reached a final status
     gets an error, not a result (tool-calls.mdx:465, declarative; the code is
-    `ACP-TOOLCANCEL-211`). The probe breaks the client rule at :462 because :465 defines the answer
+    `ACP-TOOLCANCEL-211`). The probe breaks the client rule at `docs/protocol/v2/draft/tool-calls.mdx:462` because `docs/protocol/v2/draft/tool-calls.mdx:465` defines the answer
     to exactly this request. SKIPs unless the `-201` request was accepted and confirmed, or the
     tool call still advertises `cancel` (`-204`'s request is then the repeat)."""
     run = await _item_cancel_run(request, agent_launch, tmp_path, cancel_prompt_text)
@@ -447,7 +447,7 @@ async def test_repeat_terminal_request_is_rejected(request, agent_launch, tmp_pa
     """ACP-TERMCANCEL-210 (CAPABILITY, `inferred:terminalCancel`). `terminal/cancel` sent again
     for a terminal whose first request was accepted and which has since reported `exitStatus` gets
     an error, not a result (tool-calls.mdx:621, declarative; the code is `ACP-TERMCANCEL-211`). The
-    probe breaks the client rule at :618 because :621 defines the answer to exactly this request.
+    probe breaks the client rule at `docs/protocol/v2/draft/tool-calls.mdx:618` because `docs/protocol/v2/draft/tool-calls.mdx:621` defines the answer to exactly this request.
     SKIPs unless the `-201` request was accepted and confirmed, or the terminal still advertises
     `cancel` (`-204`'s request is then the repeat)."""
     run = await _item_cancel_run(request, agent_launch, tmp_path, cancel_prompt_text)
