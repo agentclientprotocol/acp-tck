@@ -190,6 +190,7 @@ def test_v2_emits_batch_updates_fails_transport_001_only():
             "ACP-OPTIONS-008",
             "ACP-OPTIONS-010",
             "ACP-OPTIONS-011",
+            "ACP-OPTIONS-012",
             "ACP-OPTIONS-201",
             "ACP-CANCEL-209",
             "ACP-CANCEL-213",

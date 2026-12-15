@@ -1,4 +1,4 @@
-"""Session `configOptions` (ACP-CONFIG-001/002/201/203, ACP-CONFIG-206..212).
+"""Session `configOptions` (ACP-CONFIG-001/002/201/203, ACP-CONFIG-206..216).
 
 `configOptions` has no `capabilities` marker of its own -- support is *inferred* from whether
 `session/new`'s response carries a non-empty `configOptions` list at all. `Requirement.capability`
@@ -22,7 +22,7 @@ is the whole-result rows' to report (`ACP-SESSION-001`), not a reason for every 
 FAIL instead of SKIP.
 
 `ACP-CONFIG-207..209` deliberately send requests a client must not (an unadvertised `configId`,
-an undeclared value, a mismatched or unsupported value `type`): the same spec sentence fixes the
+an undeclared value, a mismatched or unsupported value `type`, a `boolean` option set with a string): the same spec sentence fixes the
 agent's answer (`-32602`, state unchanged), so the probes use `_tck_`-prefixed ids/values that no
 real option can collide with.
 
@@ -43,7 +43,7 @@ from typing import Any
 import pytest
 
 from tck.common.plugin import capability_is_supported
-from tck.v2.protocol import INVALID_PARAMS
+from tck.v2.protocol import AUTHENTICATION_REQUIRED, INVALID_PARAMS
 from tck.v2.validation import validate_agent_message, validate_agent_response, validate_def_value
 
 from ._helpers import (
@@ -55,7 +55,9 @@ from ._helpers import (
     new_session_result,
     obtain_resumable_session,
     quiet_period,
+    request_during_turn,
     set_config_option,
+    skip_if_auth_required,
     v2_only_agent,
 )
 
@@ -63,6 +65,11 @@ from ._helpers import (
 _UNKNOWN_CONFIG_ID = "_tck_unknown_config"
 _UNKNOWN_VALUE = "_tck_unknown_value"
 _UNSUPPORTED_VALUE_TYPE = "_tck_unsupported"
+
+_MID_TURN_PROMPT = "Count from 1 to 50, one number per line, with no other text."
+"""The turn `ACP-CONFIG-216` changes an option during: long enough that a real agent is still working
+when the request goes out, short enough to end by itself (the TCK never cancels it). An agent whose
+turn ends first SKIPs the row."""
 
 
 async def _new_session_full_result(agent, cwd, *, timeout):
@@ -394,7 +401,8 @@ async def test_unknown_config_id_is_rejected_with_invalid_params(agent_launch, t
 
 def _invalid_value_probes(config_options: list[Any]) -> list[tuple[str, dict[str, Any], str, Any]]:
     """`(label, option, type, value)` per invalid-value probe the session's option types allow:
-    undeclared select value, `boolean` for a select, `id` for a boolean, unsupported value type."""
+    undeclared select value, `boolean` for a select, `id` for a boolean, a string for a `boolean`
+    value (`type` and `value` disagree), unsupported value type."""
     probes: list[tuple[str, dict[str, Any], str, Any]] = []
     settable = _settable_options(config_options)
     select = next((o for o in settable if o["type"] == "select"), None)
@@ -404,6 +412,7 @@ def _invalid_value_probes(config_options: list[Any]) -> list[tuple[str, dict[str
         probes.append(("boolean value for a select", select, "boolean", True))
     if boolean is not None:
         probes.append(("id value for a boolean", boolean, "id", _UNKNOWN_VALUE))
+        probes.append(("string value for a boolean-typed value", boolean, "boolean", "true"))
     if settable:
         probes.append(("unsupported value type", settable[0], _UNSUPPORTED_VALUE_TYPE, 1))
     return probes
@@ -412,7 +421,8 @@ def _invalid_value_probes(config_options: list[Any]) -> list[tuple[str, dict[str
 @pytest.mark.requirement("ACP-CONFIG-208")
 async def test_invalid_config_value_is_rejected_with_invalid_params(agent_launch, tmp_path):
     """ACP-CONFIG-208. Sends values a client must not on purpose (an undeclared select value, a
-    mismatched or unsupported value `type`): the spec defines the agent's answer, `-32602`.
+    mismatched or unsupported value `type`, the string `"true"` as a `boolean` value): the spec
+    defines the agent's answer, `-32602`.
     Probes needing an option type the session lacks are skipped. Failures are reported together."""
     async with v2_only_agent(agent_launch, require_session=True) as agent:
         session_id, config_options = await _advertised_config(
@@ -519,6 +529,65 @@ async def test_select_values_are_unique_within_an_option(agent_launch, tmp_path)
             )
 
 
+def _duplicates(values: list[Any]) -> list[Any]:
+    """Each value that occurs more than once in `values`, once, in first-seen order (no hashing:
+    a broken agent may send unhashable ids)."""
+    seen: list[Any] = []
+    for value in values:
+        if values.count(value) > 1 and value not in seen:
+            seen.append(value)
+    return seen
+
+
+@pytest.mark.requirement("ACP-CONFIG-214")
+async def test_config_ids_and_group_ids_are_unique(agent_launch, tmp_path):
+    """ACP-CONFIG-214. Passive, on `session/new`'s `configOptions` and a `session/options`
+    result's: every `configId` once per list, every `groupId` once per grouped `select`. Failures
+    are reported together."""
+    async with v2_only_agent(agent_launch, require_session=True, yield_result=True) as (agent, init_result):
+        lists = await _config_option_lists(
+            agent, tmp_path, init_result, timeout=agent_launch.default_timeout
+        )
+    problems = []
+    for source, options in lists:
+        entries = [option for option in options if isinstance(option, dict)]
+        if duplicated := _duplicates([option["configId"] for option in entries if "configId" in option]):
+            problems.append(f"{source}: configId(s) {duplicated!r} occur more than once")
+        for option in entries:
+            groups = option.get("options") if option.get("type") == "select" else None
+            group_ids = [g["groupId"] for g in groups or [] if isinstance(g, dict) and "groupId" in g]
+            if duplicated := _duplicates(group_ids):
+                problems.append(
+                    f"{source}: config option {option.get('configId')!r} declares groupId(s) "
+                    f"{duplicated!r} more than once"
+                )
+    assert not problems, "; ".join(problems)
+
+
+@pytest.mark.requirement("ACP-CONFIG-215")
+async def test_config_option_types_are_defined_or_underscore_prefixed(agent_launch, tmp_path):
+    """ACP-CONFIG-215. Passive, on the same lists as `ACP-CONFIG-214`: every string `type` is
+    `select`, `boolean` or begins with `_`. A missing or non-string `type` is a schema defect
+    (`ACP-CONFIG-201`'s)."""
+    async with v2_only_agent(agent_launch, require_session=True, yield_result=True) as (agent, init_result):
+        lists = await _config_option_lists(
+            agent, tmp_path, init_result, timeout=agent_launch.default_timeout
+        )
+    unreserved = [
+        (source, option.get("configId"), option["type"])
+        for source, options in lists
+        for option in options
+        if isinstance(option, dict)
+        and isinstance(option.get("type"), str)
+        and option["type"] not in ("select", "boolean")
+        and not option["type"].startswith("_")
+    ]
+    assert not unreserved, (
+        "config option types other than select/boolean must begin with `_` (the rest are reserved "
+        f"for future ACP variants), got (list, configId, type): {unreserved!r}"
+    )
+
+
 async def _state_changing_set(agent_launch, agent, tmp_path):
     """Set an option to a different value and return `(response_state, before_updates,
     after_updates)`: the response's `{configId: currentValue}` and the `config_option_update`
@@ -587,3 +656,95 @@ async def test_config_option_update_precedes_the_set_response(agent_launch, tmp_
             "the config_option_update duplicating the set change arrived only after the "
             "session/set_config_option response"
         )
+
+
+def _skip_if_unauthenticated(entry, method: str) -> None:
+    """SKIP, without the `AUTH-GATED:` marker, when `entry` is the `-32000` answer: the ADVISORY rows
+    must not block the verdict."""
+    if _error_code(entry) == AUTHENTICATION_REQUIRED:
+        pytest.skip(f"{method} returned -32000 (authentication required)")
+
+
+def _set_params(session_id: str, target: dict[str, Any], set_type: str, value: Any) -> dict[str, Any]:
+    return {"sessionId": session_id, "configId": target["configId"], "type": set_type, "value": value}
+
+
+@pytest.mark.requirement("ACP-CONFIG-213")
+async def test_repeated_set_config_option_reports_the_same_state(agent_launch, tmp_path):
+    """ACP-CONFIG-213 (ADVISORY). A real change, a quiet period (the duplicate update of the first
+    call may arrive late), then the same `session/set_config_option` again: it must succeed with the
+    same `(configId, currentValue)` pairs as the first response. SKIPs when the first call fails
+    (ACP-CONFIG-002's) or an update with other pairs arrives (the agent changed itself). `-32000`
+    SKIPs without the `AUTH-GATED:` marker."""
+    timeout = agent_launch.default_timeout
+    async with v2_only_agent(agent_launch, require_session=True) as agent:
+        session_id, config_options = await _advertised_config(agent, tmp_path, timeout=timeout)
+        target, set_type, new_value = _pick_settable_option(config_options)
+        start = len(agent.transcript)
+        first = await set_config_option(
+            agent, session_id, target["configId"], type=set_type, value=new_value, timeout=timeout
+        )
+        _skip_if_unauthenticated(first, "session/set_config_option")
+        first_result = first.parsed.get("result") if isinstance(first.parsed, dict) else None
+        returned = first_result.get("configOptions") if isinstance(first_result, dict) else None
+        if not isinstance(returned, list):
+            pytest.skip(
+                f"prerequisite not met: the first session/set_config_option did not return a list "
+                f"(see ACP-CONFIG-002): {first.text!r}"
+            )
+        first_state = config_state(returned)
+        await drain_quiet(agent, quiet_period(timeout))
+        for update in config_updates(agent.transcript[start:], session_id):
+            if config_state(update["params"]["update"].get("configOptions")) != first_state:
+                pytest.skip("a config_option_update carried a state other than the first response's")
+        second = await set_config_option(
+            agent, session_id, target["configId"], type=set_type, value=new_value, timeout=timeout
+        )
+        _skip_if_unauthenticated(second, "session/set_config_option")
+        second_result = second.parsed.get("result") if isinstance(second.parsed, dict) else None
+        assert isinstance(second_result, dict), (
+            "a repeated session/set_config_option with the same parameters failed after the first "
+            f"succeeded: {second.text!r}"
+        )
+        repeated = second_result.get("configOptions")
+        assert isinstance(repeated, list), (
+            f"the repeated session/set_config_option result.configOptions must be an array, got {repeated!r}"
+        )
+        assert config_state(repeated) == first_state, (
+            "a repeated session/set_config_option with the same parameters reports "
+            f"{config_state(repeated)!r}, the first reported {first_state!r}"
+        )
+
+
+@pytest.mark.requirement("ACP-CONFIG-216")
+async def test_set_config_option_during_a_turn_succeeds(agent_launch, tmp_path, record_property):
+    """ACP-CONFIG-216. A counting prompt runs a turn the TCK never cancels, and a real
+    `session/set_config_option` change goes out at its first active state (`request_during_turn`).
+    Only an error response FAILs. Whether the response arrived before the turn ended is recorded:
+    an agent may answer only after it. Whether the change reaches the current work is the agent's
+    choice (`session-config-options.mdx:254`) and is not judged. SKIPs when the turn ended before
+    the request could be sent or it is not answered."""
+    timeout = agent_launch.default_timeout
+    async with v2_only_agent(agent_launch, require_session=True) as agent:
+        session_id, config_options = await _advertised_config(agent, tmp_path, timeout=timeout)
+        target, set_type, new_value = _pick_settable_option(config_options)
+        mid_turn = await request_during_turn(
+            agent,
+            session_id,
+            [{"type": "text", "text": _MID_TURN_PROMPT}],
+            "session/set_config_option",
+            _set_params(session_id, target, set_type, new_value),
+            timeout=timeout,
+            quiet=quiet_period(timeout),
+        )
+    if mid_turn.request_index is None:
+        pytest.skip("not exercised: the prompt turn ended before session/set_config_option could be sent")
+    reply = mid_turn.reply
+    if reply is None:
+        pytest.skip("session/set_config_option was not answered after it was sent mid-turn")
+    skip_if_auth_required(reply.entry, "session/set_config_option")
+    record_property("acp_tck_config_set_answered_before_turn_end", mid_turn.landed_mid_turn)
+    assert reply.error is None, (
+        "session/set_config_option sent while a turn was in flight must succeed, not fail "
+        f"(a change may apply to later work only): {reply.entry.text!r}"
+    )

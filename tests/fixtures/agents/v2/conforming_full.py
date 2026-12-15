@@ -49,7 +49,7 @@ sends none.
 
 It advertises `capabilities.session.options`, and `_base.py` answers `session/options` (with or
 without a closed or persisted `sessionId`) without creating or resuming a session or launching an
-MCP server, so ACP-OPTIONS-001/002/003/009 PASS non-vacuously.
+MCP server, so ACP-OPTIONS-001/002/003/009/012 PASS non-vacuously.
 
 It advertises `capabilities.session.title`, and `_base.py` follows a `session/set_title` of a live
 session with a `session_info_update` carrying the stored title, so ACP-LIST-208 PASSes. The title

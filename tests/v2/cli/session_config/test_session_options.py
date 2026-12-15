@@ -10,13 +10,15 @@ def test_options_defect_fixtures_fail_only_their_own_row():
     """Each fixture advertises `session.options` (and `mcp.stdio` where its row needs it) and breaks one
     `session/options` rule. ACP-OPTIONS-001 FAILs only for a method that errors; the others SKIP on that
     prerequisite, never pass vacuously. The run is scoped with `-k`, so its verdict is not asserted."""
-    ids = [f"ACP-OPTIONS-00{n}" for n in (1, 2, 3, 9)]
+    ids = [f"ACP-OPTIONS-{n:03}" for n in (1, 2, 3, 9, 12)]
     scope = "test_session_options or test_session_config or test_slash_commands or test_client_capabilities"
     for fixture, expected in (
         ("options_method_errors.py", {"ACP-OPTIONS-001"}),
         ("options_creates_session.py", {"ACP-OPTIONS-002"}),
         ("options_resumes_session.py", {"ACP-OPTIONS-002"}),
         ("options_accepts_unknown_session.py", {"ACP-OPTIONS-003"}),
+        ("options_unknown_session_no_data.py", {"ACP-OPTIONS-003"}),
+        ("options_closed_session_unknown.py", {"ACP-OPTIONS-012"}),
         ("options_connects_mcp.py", {"ACP-OPTIONS-009"}),
         ("options_undeclared_current_value.py", {"ACP-CONFIG-001"}),
         ("options_duplicate_select_values.py", {"ACP-CONFIG-210"}),
@@ -32,7 +34,7 @@ def test_options_defect_fixtures_fail_only_their_own_row():
     errors = _table_statuses(
         _run_cli(FIXTURES_DIR_V2, "options_method_errors.py", protocol_version=2, k="test_session_options").stdout
     )
-    assert [errors[f"ACP-OPTIONS-00{n}"] for n in (1, 2, 3, 9)] == ["FAIL", "SKIPPED", "SKIPPED", "SKIPPED"], errors
+    assert [errors[f"ACP-OPTIONS-{n:03}"] for n in (1, 2, 3, 9, 12)] == ["FAIL"] + ["SKIPPED"] * 4, errors
 
 
 def test_late_setup_traffic_is_not_blamed_on_session_options():

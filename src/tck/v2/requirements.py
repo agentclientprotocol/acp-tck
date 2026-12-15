@@ -3945,17 +3945,19 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         tier=Tier.CAPABILITY,
         capability="inferred:configOptions",
         text=(
-            "A well-formed `session/set_config_option` of an advertised option succeeds (agents "
-            "advertising config options MUST support the method) and responds with the complete "
+            "A well-formed `session/set_config_option` of an advertised option, for a session the "
+            "Client created or resumed, succeeds (agents advertising config options for such a "
+            "session MUST support the method) and responds with the complete "
             "post-change `configOptions` list: an array, schema-valid, containing the changed "
-            "`configId`. Whether every "
+            "`configId`. A child session's options are read-only, so the TCK sets options of its own "
+            "session only. Whether every "
             "previously-advertised `configId` is still present is recorded, never asserted -- a "
             "change may legitimately remove dependent options, so a partial reply and a "
             "dependent removal are wire-identical. SKIPs when `session/new` advertised no "
             "`configOptions`."
         ),
         citation=_cite(
-            "docs/protocol/v2/draft/session-config-options.mdx:250,254,309,385-389; "
+            "docs/protocol/v2/draft/session-config-options.mdx:250,252,254,309,385-389; "
             "docs/protocol/v2/draft/initialization.mdx:331-333; "
             "docs/rfds/session-config-options.mdx:45 (Completed RFD); "
             "schema/v2/schema.unstable.json#/$defs/SetSessionConfigOptionRequest; "
@@ -4034,8 +4036,10 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "`session/set_config_option` for an advertised option with an invalid value is "
             "rejected with `-32602`: a `select` value it does not declare (probe "
             "`_tck_unknown_value`), a value `type` that does not match the option (`boolean` "
-            "for a `select`, `id` for a `boolean`), or an unsupported value `type` (probe "
-            "`_tck_unsupported`). Probes that need an option type the session lacks are "
+            "for a `select`, `id` for a `boolean`), an unsupported value `type` (probe "
+            "`_tck_unsupported`), or a `value` that does not match its own `type` (`boolean` "
+            "with the string `\"true\"` for a `boolean` option, which the docs require to be "
+            "a boolean). Probes that need an option type the session lacks are "
             "skipped. SKIPs when `session/new` advertised no `configOptions`."
         ),
         citation=_cite(
@@ -4112,6 +4116,92 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         ),
     ),
     Requirement(
+        id="ACP-CONFIG-213",
+        tier=Tier.ADVISORY,
+        capability=None,
+        text=(
+            "A `session/set_config_option` repeated with the same parameters succeeds, and its "
+            "complete `configOptions` list has the same `(configId, currentValue)` pairs as the "
+            "first call's response: the overview classes the method idempotent (a retry sets the "
+            "same value and returns the complete current options, with no effect beyond the "
+            "first). The statements carry no RFC 2119 keyword, so the row is ADVISORY. Judged on "
+            "a real change of the first option the TCK can set, then a quiet period (the first "
+            "call's duplicate `config_option_update` may arrive late, `ACP-CONFIG-212`), then the "
+            "same call again. Only equality with the first response is judged, not with the sent "
+            "value: a response may report a different `currentValue` (`session-config-options.mdx:254`). "
+            "SKIPs when `session/new` advertised no `configOptions`, when the first call fails "
+            "(`ACP-CONFIG-002` judges that) or is answered `-32000`, and when a "
+            "`config_option_update` arrives with pairs that differ from the first response's "
+            "(the agent changed its own configuration, so a retry has no fixed answer)."
+        ),
+        citation=_cite(
+            "docs/protocol/v2/draft/overview.mdx:273,289; "
+            "docs/protocol/v2/draft/session-config-options.mdx:254; "
+            "schema/v2/schema.unstable.json#/$defs/SetSessionConfigOptionResponse"
+        ),
+    ),
+    Requirement(
+        id="ACP-CONFIG-214",
+        tier=Tier.CAPABILITY,
+        capability="inferred:configOptions",
+        text=(
+            "Within one `configOptions` list every `configId` is unique, and within one grouped "
+            "`select` option every `groupId` is unique. Neither is schema-enforced. A duplicate "
+            "`configId` leaves `session/set_config_option` with no single option to address. "
+            "Checked on the lists `ACP-CONFIG-210` judges: `session/new`'s `configOptions` and, "
+            "when `session.options` is advertised, a `session/options` result's. SKIPs when "
+            "neither carries `configOptions`. v2-only (`2xx`)."
+        ),
+        citation=_cite(
+            "docs/protocol/v2/draft/session-config-options.mdx:96-97,155,553; "
+            "schema/v2/schema.unstable.json#/$defs/SessionConfigOption; "
+            "schema/v2/schema.unstable.json#/$defs/SessionConfigSelectGroup"
+        ),
+    ),
+    Requirement(
+        id="ACP-CONFIG-215",
+        tier=Tier.CAPABILITY,
+        capability="inferred:configOptions",
+        text=(
+            "Every `configOptions` entry's `type` is `select`, `boolean` or begins with `_`: a "
+            "custom option type MUST begin with `_`, and an unknown non-`_` type is reserved for "
+            "future ACP variants and is non-conformant today. The schema's fallback branch "
+            "accepts any string, so validation cannot catch it. The same caveat as "
+            "`ACP-CANCEL-207`: an agent built against a later draft that defines a new option "
+            "type FAILs here until the TCK learns it. Checked on the lists `ACP-CONFIG-210` "
+            "judges: `session/new`'s `configOptions` and, when `session.options` is advertised, a "
+            "`session/options` result's. SKIPs when neither carries `configOptions`. v2-only "
+            "(`2xx`)."
+        ),
+        citation=_cite(
+            "docs/protocol/v2/draft/session-config-options.mdx:244; "
+            "schema/v2/schema.unstable.json#/$defs/SessionConfigOption"
+        ),
+    ),
+    Requirement(
+        id="ACP-CONFIG-216",
+        tier=Tier.CAPABILITY,
+        capability="inferred:configOptions",
+        text=(
+            "A real `session/set_config_option` change sent while a prompt turn is in flight "
+            "succeeds; only an error response FAILs. The TCK sends it at the turn's first active "
+            "state (the turn is a counting prompt it never cancels) and records whether the turn "
+            "was still active when the request was answered. Whether the change applies to the "
+            "current work or only to later work is up to the agent, so nothing about that is "
+            "judged. The docs say a config option's value can be changed at any point during a "
+            "session without an RFC 2119 keyword; the row is CAPABILITY because the MUST that an "
+            "agent advertising config options for a session the Client created supports "
+            "`session/set_config_option` for it makes no exception for a turn in flight. SKIPs "
+            "when `session/new` advertised no `configOptions` or none the TCK can set, when the "
+            "turn ended before the request could be sent, when the request is not answered, or "
+            "on `-32000`. v2-only (`2xx`)."
+        ),
+        citation=_cite(
+            "docs/protocol/v2/draft/session-config-options.mdx:248,250,254; "
+            "schema/v2/schema.unstable.json#/$defs/SetSessionConfigOptionResponse"
+        ),
+    ),
+    Requirement(
         id="ACP-OPTIONS-001",
         tier=Tier.CAPABILITY,
         capability="capabilities.session.options",
@@ -4160,12 +4250,11 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         tier=Tier.CAPABILITY,
         capability="capabilities.session.options",
         text=(
-            "`session/options` with a `sessionId` the agent never issued fails with `-32002`. "
-            "The `session/options` docs and schema state the code and `error.mdx` makes it a "
-            "MUST for a session-scoped request naming an unknown session. Upstream discrepancy: "
-            "`error.mdx`'s Unstable features list omits `session/options`. Whether "
-            "`error.data.sessionId` echoes the id is recorded, not asserted, for that reason. "
-            "Unstable feature."
+            "`session/options` with a `sessionId` the agent never issued fails with `-32002`, and "
+            "`error.data.sessionId` is the requested id. The `session/options` docs and schema "
+            "state the code, and `error.mdx` makes it a MUST, with `data.sessionId`, for a "
+            "session-scoped request naming an unknown session; its Unstable features list says "
+            "`session/options` gets `-32002` \"as for unknown sessions\". Unstable feature."
         ),
         citation=_cite(
             "docs/protocol/v2/draft/session-config-options.mdx:518; "
@@ -4336,6 +4425,32 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         ),
     ),
     Requirement(
+        id="ACP-OPTIONS-012",
+        tier=Tier.CAPABILITY,
+        capability="capabilities.session.options",
+        text=(
+            "`session/options` with the `sessionId` of a session that exists but is not active "
+            "on the connection (created, then closed, and still returned by `session/list`) "
+            "succeeds, and its result validates as `SessionOptionsResponse`: the session only "
+            "has to exist, not to be active. The sentences have no RFC 2119 keyword "
+            "(`error.mdx:72`, `session-config-options.mdx:518`); the row is CAPABILITY because "
+            "the docs say the session only has to exist and need not be active, so an error "
+            "for a session that `session/list` still returns breaks the contract of an agent "
+            "that advertises `options`. The Preview RFD says the agent MUST return `-32002` "
+            "when the session does not exist (`docs/rfds/session-options.mdx:87`). "
+            "`session/close` and `session/list` are baseline methods in v2, so no capability "
+            "gates them; SKIPs when a plain `session/options {cwd}` does not succeed "
+            "(`ACP-OPTIONS-001`), when the close fails, or when the closed session is not "
+            "listed. Unstable feature."
+        ),
+        citation=_cite(
+            "docs/protocol/v2/draft/error.mdx:72; "
+            "docs/protocol/v2/draft/session-config-options.mdx:518; "
+            "docs/rfds/session-options.mdx:87 (Preview RFD); "
+            "schema/v2/schema.unstable.json#/$defs/SessionOptionsResponse"
+        ),
+    ),
+    Requirement(
         id="ACP-OPTIONS-201",
         tier=Tier.INFORMATIONAL,
         capability=None,
@@ -4344,15 +4459,22 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "not support (probe `_tck_unsupported`, schema-valid through the open `other` "
             "branch) is rejected (with which code) or ignored on `session/new`. Asserts "
             "nothing, because the docs contradict themselves: \"an entry with a value `type` "
-            "the Agent does not support MUST fail the request with `-32602`\" against \"an "
-            "entry ... whose `type` does not match the option's type ... MUST be ignored\", "
-            "and the probe is both. Upstream discrepancies: the schema descriptions of "
+            "the Agent does not support MUST fail the request with `-32602`\" "
+            "(`session-config-options.mdx:585`) against \"an entry ... whose `type` does not "
+            "match the option's type ... MUST be ignored\" (`session-config-options.mdx:587`), "
+            "and the probe is both. The Preview RFD separates the two cases: a `boolean` entry "
+            "for a `select` option is the \"type does not match\" example "
+            "(`docs/rfds/session-options.mdx:159`), and \"unsupported value types in v2\" are "
+            "Client bugs that fail with `-32602` (`docs/rfds/session-options.mdx:238`). The docs "
+            "take precedence over the RFD, so the row stays INFORMATIONAL. Upstream "
+            "discrepancies: the schema descriptions of "
             "`NewSessionRequest`/`ResumeSessionRequest`/`ForkSessionRequest.configOptions` do "
             "not state the unsupported-`type` `-32602`, and the two docs lines conflict. SKIPs "
             "without `session.options`. Unstable feature."
         ),
         citation=_cite(
             "docs/protocol/v2/draft/session-config-options.mdx:485,585,587; "
+            "docs/rfds/session-options.mdx:159,238 (Preview RFD); "
             "schema/v2/schema.unstable.json#/$defs/InitialSessionConfigOption"
         ),
     ),

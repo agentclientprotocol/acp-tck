@@ -743,7 +743,7 @@ reason = "Deferred: needs a second connection to the same agent instance, which 
 [[not_requirement]]
 citation = "docs/protocol/v2/draft/session-config-options.mdx:518 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
 statement = "With a `sessionId`, `session/options` returns what `session/resume` with the same `cwd` and `additionalDirectories` would return."
-reason = "Not deterministically observable: the response is a snapshot and options can change between `session/options` and session setup, so a later difference is not a violation. ACP-OPTIONS-002, -003 and -009 judge the parts a client can observe."
+reason = "Not deterministically observable: the response is a snapshot and options can change between `session/options` and session setup, so a later difference is not a violation. ACP-OPTIONS-002, -003, -009 and -012 judge the parts a client can observe."
 
 [[not_requirement]]
 citation = "docs/protocol/v2/draft/session-config-options.mdx:555 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
