@@ -5,21 +5,21 @@ the `session_info_update` after `session/set_title` (ACP-LIST-208),
 `test_cancel.py`'s `test_close_cancels_foreground_work`, see its row text), `session/delete`
 (ACP-DELETE-001..003/204/205), `session/archive`/`session/unarchive` (ACP-ARCHIVE-002..006,
 201), the `additionalDirectories` carrier on `session/new`/`session/resume`
-(ACP-ADDDIRS-001/202/203/204), the MCP-server rows (ACP-MCP-201..204 and ACP-SESSION-006), and the
+(ACP-ADDDIRS-001/202/203/204), the MCP-server rows (ACP-MCP-201..205 and ACP-SESSION-006), and the
 `session/fork` (ACP-FORK-201..206) and `systemPrompt` (ACP-SYSPROMPT-001/202, and the error paths
 ACP-SYSPROMPT-002/003) surfaces.
 
 Every id here except `ACP-RESUME-214`/`216`/`222`, `ACP-CLOSE-003`/`204`, `ACP-DELETE-002`,
-`ACP-LIST-207`/`208`, `ACP-ADDDIRS-204`, `ACP-MCP-201`/`202`/`204` and `ACP-SESSION-006` is
+`ACP-LIST-207`/`208`, `ACP-ADDDIRS-204`, `ACP-MCP-201`/`202`/`204`/`205` and `ACP-SESSION-006` is
 `Tier.CAPABILITY`; see the requirements module for the exact capability path each uses. Those
 still carry a `@pytest.mark.capability(...)` marker purely for the SKIP gate even though
 `Requirement.capability` is `None` (ADVISORY/INFORMATIONAL tier) -- the same independence used
 throughout this registry (e.g. `ACP-CANCEL-204`).
 
 `ACP-SYSPROMPT-002`/`003`, `ACP-ADDDIRS-203`/`204`, `ACP-LIST-003`/`205`/`207`, `ACP-ARCHIVE-004`/`005` and
-`ACP-MCP-203`/`204` send input a client MUST NOT (an unsupported `systemPrompt` mode or non-text
+`ACP-MCP-203`..`205` send input a client MUST NOT (an unsupported `systemPrompt` mode or non-text
 block, a relative entry, `additionalDirectories` without the capability, a relative `cwd` filter, a never-issued cursor, an unsupported `archived` filter
-value, a never-created session, an unsupported transport, duplicate names) on purpose: the
+value, a never-created session, an unsupported transport, duplicate names, a relative stdio `command`) on purpose: the
 spec defines the agent's answer to exactly those inputs, and the probes are `_`-prefixed or
 otherwise unmistakably the TCK's.
 """
@@ -1429,9 +1429,9 @@ async def test_close_sends_cancelled_idle_before_responding(
 
 
 def _assert_no_session_messages_after(agent, close_entry: TranscriptEntry, session_id: str) -> None:
-    """Fail if the agent sent a `session/update` or an agent -> client request carrying
-    `session_id` after the successful `session/close` response `close_entry`. Responses
-    (earlier prompts') are not messages with a `method`, so they are exempt."""
+    """Fail if the agent sent a notification or an agent -> client request carrying `session_id`
+    after the successful `session/close` response `close_entry` (session-setup.mdx:481).
+    Responses (earlier prompts') are not messages with a `method`, so they are exempt."""
     close_index = _transcript_index(agent, close_entry)
     late = []
     for entry in agent.transcript[close_index + 1 :]:
@@ -2179,7 +2179,16 @@ async def test_new_session_with_unadvertised_additional_directory_accepted(
         )
 
 
-# --- MCP servers (ACP-MCP-201/202 INFORMATIONAL, ACP-MCP-203/204, ACP-SESSION-006) ---
+# --- MCP servers (ACP-MCP-201..205, ACP-SESSION-006) ---
+
+
+def _skip_if_unauthenticated(entry: TranscriptEntry) -> None:
+    """SKIP, without the `AUTH-GATED:` marker, when `entry` is the `-32000` answer: the ADVISORY MCP
+    rows must not block the verdict."""
+    msg = entry.parsed
+    error = msg.get("error") if isinstance(msg, dict) else None
+    if isinstance(error, dict) and error.get("code") == AUTHENTICATION_REQUIRED:
+        pytest.skip("session/new returned -32000 (authentication required)")
 
 
 def _notice_seen(agent, session_id: Any) -> bool:
@@ -2202,15 +2211,19 @@ def _notice_seen(agent, session_id: Any) -> bool:
 
 @pytest.mark.requirement("ACP-MCP-201")
 @pytest.mark.capability("capabilities.session.mcp.stdio")
-async def test_new_session_with_stdio_mcp_server_recorded(agent_launch, tmp_path, record_property):
-    """ACP-MCP-201 (INFORMATIONAL). Never asserts on the outcome -- see the requirements module
-    docstring's judgment-call note. Also records whether a `notice` for the new session was seen
-    after an accepted request (`session-setup.mdx:778`: an agent that continues without a failed
-    server SHOULD tell the user, for example with a notice).
+async def test_new_session_with_unlaunchable_stdio_mcp_server_succeeds(
+    agent_launch, tmp_path, record_property
+):
+    """ACP-MCP-201 (ADVISORY). A stdio server whose absolute `command` names nothing runnable
+    must not fail `session/new`: an agent that cannot launch a server SHOULD continue without it
+    (`session-setup.mdx:778`). Any `notice` for the new session after the response is recorded,
+    never judged: the same sentence says the agent SHOULD tell the user, "for example with a
+    notice", so the channel is not fixed and no notice is no evidence of a violation. SKIPs on an
+    auth-gated `session/new` (`-32000`).
 
     Includes the `type: "stdio"` discriminator `$defs/McpServer`'s `anyOf` requires: without it,
-    a conforming agent answers `-32602` for a request the TCK itself malformed, recording a
-    misleading `accepted=False` that looks like a finding about the agent under test."""
+    a conforming agent answers `-32602` for a request the TCK itself malformed, a misleading
+    finding about the agent under test."""
     async with connected_agent(agent_launch) as agent:
         req_id = await agent.send_request(
             "session/new",
@@ -2227,24 +2240,26 @@ async def test_new_session_with_stdio_mcp_server_recorded(agent_launch, tmp_path
             },
         )
         entry = await agent.wait_for_response(req_id, timeout=agent_launch.default_timeout)
+        _skip_if_unauthenticated(entry)
         msg = entry.parsed
-        accepted = isinstance(msg, dict) and isinstance(msg.get("result"), dict)
-        record_property("acp_tck_mcp_stdio_session_new_accepted", accepted)
-        if accepted:
-            session_id = msg["result"].get("sessionId")
-            await drain_quiet(agent, quiet_period(agent_launch.default_timeout))
-            record_property(
-                "acp_tck_mcp_stdio_notice_after_accepted", _notice_seen(agent, session_id)
-            )
+        assert isinstance(msg, dict) and isinstance(msg.get("result"), dict), (
+            "session/new with a stdio MCP server that cannot launch must succeed, the agent "
+            f"continues without that server: {entry.text!r}"
+        )
+        session_id = msg["result"].get("sessionId")
+        await drain_quiet(agent, quiet_period(agent_launch.default_timeout))
+        record_property("acp_tck_mcp_stdio_notice_after_accepted", _notice_seen(agent, session_id))
 
 
 @pytest.mark.requirement("ACP-MCP-202")
 @pytest.mark.capability("capabilities.session.mcp.http")
-async def test_new_session_with_http_mcp_server_recorded(agent_launch, tmp_path, record_property):
-    """ACP-MCP-202 (INFORMATIONAL). Never asserts on the outcome.
+async def test_new_session_with_unreachable_http_mcp_server_succeeds(agent_launch, tmp_path):
+    """ACP-MCP-202 (ADVISORY). An http server whose `url` cannot be reached must not fail
+    `session/new`, same reasoning as `test_new_session_with_unlaunchable_stdio_mcp_server_succeeds`.
+    SKIPs on an auth-gated `session/new` (`-32000`).
 
-    Includes the `type: "http"` discriminator `$defs/McpServer`'s `anyOf` requires -- see
-    `test_new_session_with_stdio_mcp_server_recorded`'s docstring for why this matters."""
+    Includes the `type: "http"` discriminator `$defs/McpServer`'s `anyOf` requires -- see that
+    test's docstring for why this matters."""
     async with connected_agent(agent_launch) as agent:
         req_id = await agent.send_request(
             "session/new",
@@ -2260,9 +2275,12 @@ async def test_new_session_with_http_mcp_server_recorded(agent_launch, tmp_path,
             },
         )
         entry = await agent.wait_for_response(req_id, timeout=agent_launch.default_timeout)
+        _skip_if_unauthenticated(entry)
         msg = entry.parsed
-        accepted = isinstance(msg, dict) and isinstance(msg.get("result"), dict)
-        record_property("acp_tck_mcp_http_session_new_accepted", accepted)
+        assert isinstance(msg, dict) and isinstance(msg.get("result"), dict), (
+            "session/new with an unreachable http MCP server must succeed, the agent continues "
+            f"without that server: {entry.text!r}"
+        )
 
 
 def _stdio_server(name: str = "tck-stdio", **extra: Any) -> dict[str, Any]:
@@ -2281,9 +2299,9 @@ async def test_new_session_with_unsupported_mcp_transport_is_rejected(
     agent_launch, agent_initialize_result, tmp_path
 ):
     """ACP-MCP-203. Up to three probes on one connection, each must get `-32602`: v1's `sse`,
-    which the spec names (`session-setup.mdx:637`), `_tck_unsupported_transport`, which no agent
-    supports (`_`-prefixed types are implementation-specific, `:645`), and `acp`, the real but
-    unstable transport a draft-aware agent may parse without advertising it (`:637` covers "a
+    which the spec names as undefined in this protocol version (`session-setup.mdx:637`),
+    `_tck_unsupported_transport`, which no agent supports (`_`-prefixed types are
+    implementation-specific, `:645`), and `acp`, the real but unstable transport a draft-aware agent may parse without advertising it (`:637` covers "a
     transport they did not advertise"). The `acp` probe is not sent when the agent advertises
     `capabilities.session.mcp.acp`: it supports the transport then. All break the client rule
     to send only advertised transports on purpose: the spec defines the agent's answer to
@@ -2341,6 +2359,40 @@ async def test_new_session_with_duplicate_mcp_server_names_is_rejected(agent_lau
         assert isinstance(error, dict) and error.get("code") == INVALID_PARAMS, (
             f"session/new with duplicate MCP server names must be rejected with -32602, "
             f"got: {entry.text!r}"
+        )
+
+
+@pytest.mark.requirement("ACP-MCP-205")
+@pytest.mark.capability("capabilities.session.mcp.stdio")
+async def test_new_session_with_relative_mcp_command_is_rejected(agent_launch, tmp_path):
+    """ACP-MCP-205 (ADVISORY). A stdio server whose `command` is a relative path
+    (`session-setup.mdx:660-661`), which breaks the client rule that it be absolute on purpose.
+    The `./` prefix stops a `PATH` lookup and resolves inside the TCK's temporary `cwd`, where
+    nothing exists, so an agent that does not reject the request has nothing real to launch. The
+    rejecting sentence has no RFC 2119 keyword and an agent that does not validate paths may
+    continue past a server it cannot launch (`session-setup.mdx:778`), so this is ADVISORY."""
+    async with connected_agent(agent_launch) as agent:
+        req_id = await agent.send_request(
+            "session/new",
+            {
+                "cwd": str(tmp_path),
+                "mcpServers": [
+                    {
+                        "type": "stdio",
+                        "name": "tck-relative",
+                        "command": "./nonexistent-tck-mcp-server",
+                        "args": [],
+                    }
+                ],
+            },
+        )
+        entry = await agent.wait_for_response(req_id, timeout=agent_launch.default_timeout)
+        _skip_if_unauthenticated(entry)
+        msg = entry.parsed
+        error = msg.get("error") if isinstance(msg, dict) else None
+        assert isinstance(error, dict) and error.get("code") == INVALID_PARAMS, (
+            "session/new with a stdio MCP server whose command is a relative path must be "
+            f"rejected with -32602, got: {entry.text!r}"
         )
 
 
@@ -2707,6 +2759,10 @@ async def _assert_new_session_refused(
             f"session/new with {what} must return an error, got: {entry.text!r}"
         )
         record_property(f"acp_tck_sysprompt_{kind}_new_error_code", msg["error"].get("code"))
+        assert msg["error"].get("code") == INVALID_PARAMS, (
+            f"session/new with {what} must return -32602 (the cause is the value itself), "
+            f"got: {entry.text!r}"
+        )
         # An error carries no session; if the agent returned an id anyway, it must not be live.
         result = msg.get("result")
         session_id = result.get("sessionId") if isinstance(result, dict) else None
@@ -2720,9 +2776,9 @@ async def _assert_resume_refused(
     agent_launch, tmp_path, record_property, *, system_prompt, what: str, kind: str
 ) -> None:
     """Create a session on one connection, then resume it on a fresh one with a `systemPrompt`
-    the agent cannot apply (session-setup.mdx:569). The reply must be an error (its code is
-    recorded, not asserted: `-32602` is only RECOMMENDED), and a `session/prompt` on that id must
-    then not succeed.
+    the agent cannot apply (session-setup.mdx:569). The reply must be a `-32602` error (the cause
+    is the value itself, session-setup.mdx:569), and a `session/prompt` on that id must then not
+    succeed.
 
     A control step comes first, on its own connection that is closed before the probe's: the
     same resume without a `systemPrompt` must succeed. An agent that cannot restore a session
@@ -2750,6 +2806,10 @@ async def _assert_resume_refused(
             f"session/resume with {what} must return an error, got: {entry.text!r}"
         )
         record_property(f"acp_tck_sysprompt_{kind}_resume_error_code", msg["error"].get("code"))
+        assert msg["error"].get("code") == INVALID_PARAMS, (
+            f"session/resume with {what} must return -32602 (the cause is the value itself), "
+            f"got: {entry.text!r}"
+        )
         await _assert_prompt_not_accepted(
             agent, session_id, f"session/resume with {what}", timeout=timeout
         )

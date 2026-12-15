@@ -291,7 +291,7 @@ reason = "Not decidable from a client: fidelity and disclosure depend on hidden 
 [[not_requirement]]
 citation = "docs/protocol/v2/draft/session-fork.mdx:108 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
 statement = "A forked session does not inherit the source session's cursors; the Client learns the new session's cursors from `cursor_update` notifications on it."
-reason = "Not reliably observable: a probe would send `session/fork` for the new session with a `cursorId` announced only on the source, but a `cursorId` is unique only within its session (`prompt-lifecycle.mdx:971`), so an agent that derives IDs from positions can legitimately accept the same string on the fork, and an accepted request does not prove inheritance. ACP-CURSOR-003 judges a `cursorId` no session was given."
+reason = "No RFC 2119 keyword. Not reliably observable: a probe would send `session/fork` for the new session with a `cursorId` announced only on the source, but a `cursorId` is unique only within its session (`prompt-lifecycle.mdx:971`), so an agent that derives IDs from positions can legitimately accept the same string on the fork, and an accepted request does not prove inheritance. ACP-CURSOR-003 judges a `cursorId` no session was given."
 
 [[not_requirement]]
 citation = "docs/protocol/v2/draft/session-fork.mdx:129 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
@@ -632,6 +632,11 @@ statement = "Agents SHOULD launch stdio MCP servers in the session's `cwd`, with
 reason = "Deferred: the TCK's stdio MCP stub could record its working directory and the environment it was launched with, but records only its `argv` (ACP-SESSION-006) so far. The transport-owned-headers half needs an HTTP MCP stub server, which the TCK does not yet ship. Whether the base environment is the one the Agent would otherwise give the process is internal to the agent."
 
 [[not_requirement]]
+citation = "docs/protocol/v2/draft/session-setup.mdx:778 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
+statement = "An Agent that continues without an MCP server that failed to launch or connect SHOULD tell the user, for example with a notice."
+reason = "Not observable as a violation: the channel is not fixed (a notice is only an example), so the absence of a `notice` is no evidence. ACP-MCP-201 records whether one followed."
+
+[[not_requirement]]
 citation = "docs/protocol/v2/draft/session-setup.mdx:786 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
 statement = "Agents SHOULD launch a stdio MCP server's `command` with `args` as separate arguments, without a shell."
 reason = "Indistinguishable from correct behavior: a shell launch with correct quoting delivers the same arguments as a direct exec, so a client can only observe that arguments arrive verbatim, not whether a shell was involved."
@@ -676,7 +681,7 @@ reason = "Deferred: seeing it needs the agent to list a created session, archive
 [[not_requirement]]
 citation = "docs/protocol/v2/draft/session-list.mdx:251 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
 statement = "Archive state persists across connections and restarts, and closing or resuming a session does not change it."
-reason = "Deferred: the persistence half needs the harness to restart the agent process mid-test, and an agent with an ephemeral store gives an inconclusive result. The resume half is observable on one connection, but `session/resume` of an archived session MAY be rejected (line 250); a follow-up SKIPpable row can cover it."
+reason = "Deferred: the persistence half needs the harness to restart the agent process mid-test, and an agent with an ephemeral store gives an inconclusive result. The resume half is observable on one connection, but `session/resume` of an archived session MAY be rejected (`docs/protocol/v2/draft/session-list.mdx:250`); a follow-up SKIPpable row can cover it."
 
 # --- session-config-options.mdx and slash-commands.mdx ---
 

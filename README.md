@@ -323,7 +323,9 @@ validated against the draft shapes when used. The schema is pinned to the spec c
 - `initialize` and version negotiation, including a v2-only agent's required behavior when asked for `1`, and the
   initialization rules (requests before `initialize`, repeated `initialize`: one repeated after another request is
   rejected with `-32600`, and a failed repeat, `-32022` included, leaves the earlier initialization in effect)
-- `session/new` baseline, MCP server config, `additionalDirectories`, `systemPrompt`
+- `session/new` baseline, MCP server config (a dead MCP server does not fail `session/new`; a relative stdio
+  `command` is rejected with `-32602`), `additionalDirectories`, `systemPrompt` (an unsupported mode or content block
+  is rejected with `-32602`), and the state of a new session that is not idle (reported after the response)
 - Core `session/prompt` turn/`state_update` lifecycle (turn completion via `state_update`, not the prompt response),
   prompts sent during active work, and background work lists
 - `session/cancel` (confirmed via a terminating `cancelled` idle `state_update`), including a turn blocked on a
@@ -349,8 +351,8 @@ validated against the draft shapes when used. The schema is pinned to the spec c
 - Error codes (unknown sessions, unadvertised methods such as `auth/status`, `session/set_title`, `quota/status` and
   `session/status`, reserved ranges), extensibility/`_meta` (including trace
   context keys), schema hygiene, error shape, shutdown promptness
-- `INFORMATIONAL` probes: malformed JSON, structurally-invalid requests, stderr volume, whether stdio/http MCP servers
-  are accepted, how a prompt sent during active work is handled, and `session/cancel` with no foreground work
+- `INFORMATIONAL` probes: malformed JSON, structurally-invalid requests, stderr volume, how a prompt sent during active
+  work is handled, and `session/cancel` with no foreground work
 
 ## Contributing / docs
 

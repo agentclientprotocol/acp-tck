@@ -115,6 +115,7 @@ _CAPABILITY_IDS = {
     "ACP-SESSION-203",
     "ACP-SESSION-204",
     "ACP-SESSION-208",
+    "ACP-SESSION-210",
     "ACP-RESUME-001",
     "ACP-RESUME-202",
     "ACP-RESUME-002",
@@ -265,7 +266,10 @@ _ADVISORY_IDS = {
     "ACP-LIST-209",
     "ACP-RESUME-214",
     "ACP-RESUME-216",
+    "ACP-MCP-201",
+    "ACP-MCP-202",
     "ACP-MCP-204",
+    "ACP-MCP-205",
     "ACP-SESSION-006",
     "ACP-AUTH-005",
     "ACP-AUTH-210",
@@ -303,8 +307,6 @@ _INFORMATIONAL_IDS = {
     "ACP-INFO-CANCEL-201",
     "ACP-INFO-BACKGROUND-201",
     "ACP-INFO-BACKGROUND-202",
-    "ACP-MCP-201",
-    "ACP-MCP-202",
     "ACP-STDERR-001",
     "ACP-INFO-PARSE-001",
     "ACP-INFO-INVALIDREQ-001",
@@ -322,7 +324,12 @@ _ALL_IDS = _MANDATORY_IDS | _CAPABILITY_IDS | _ADVISORY_IDS | _INFORMATIONAL_IDS
 # `ACP-INIT-208` only judges a result that selects v1, which a v2-only fixture never returns (it
 # rejects v1 with -32022), so it SKIPs for every `_base.py` fixture except the dual-stack ones.
 _V2_ONLY_SKIP_IDS = {"ACP-INIT-208"}
-_ALWAYS_SKIPPED_IDS = {"ACP-CANCEL-204"} | _V2_ONLY_SKIP_IDS
+#
+# `ACP-SESSION-210` is judged only when a non-idle `state_update` precedes the `session/new`
+# response, which no standard fixture sends; only its positive-control and defect fixtures
+# (`new_session_running_*.py`) exercise it, so it SKIPs for every other one.
+_NO_INITIAL_ACTIVITY_SKIP_IDS = {"ACP-SESSION-210"}
+_ALWAYS_SKIPPED_IDS = {"ACP-CANCEL-204"} | _V2_ONLY_SKIP_IDS | _NO_INITIAL_ACTIVITY_SKIP_IDS
 
 # CAPABILITY-tier cancel rows that need a turn to still be in flight when `session/cancel` is
 # sent to be exercised at all -- against a fast fixture with no `--cancel-prompt` override the
@@ -466,6 +473,7 @@ _SESSION_MGMT_EXTRAS_SKIP_IDS = {
     "ACP-MCP-201",
     "ACP-MCP-202",
     "ACP-MCP-204",
+    "ACP-MCP-205",
     "ACP-SESSION-006",
     "ACP-FORK-201",
     "ACP-FORK-202",
@@ -569,6 +577,7 @@ _CONFORMING_EXPECTED_SKIPS = {
     "ACP-MCP-201",
     "ACP-MCP-202",
     "ACP-MCP-204",
+    "ACP-MCP-205",
     "ACP-SESSION-006",
     "ACP-CONFIG-201",
     "ACP-CONFIG-002",

@@ -2269,6 +2269,27 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         ),
     ),
     Requirement(
+        id="ACP-SESSION-210",
+        tier=Tier.CAPABILITY,
+        capability="capabilities.session",
+        text=(
+            "When the last `state_update` for a new session that arrives before its "
+            "`session/new` response reports a state other than `idle` (`running`, "
+            "`requires_action` or `unknown`), the agent sends a `state_update` for that session "
+            "after the response: an agent whose new session is not `idle` MUST send the "
+            "session's `state_update` after the response (a client may drop notifications for "
+            "a session it does not know yet). SKIPPED when no such pre-response `state_update` "
+            "arrived: a session that is not idle but never says so before the response cannot "
+            "be detected, and an agent that reports non-idle only after the response is "
+            "conforming."
+        ),
+        citation=_cite(
+            "docs/protocol/v2/draft/session-setup.mdx:105; "
+            "docs/protocol/v2/draft/prompt-lifecycle.mdx:1335; "
+            "schema/v2/schema.unstable.json#/$defs/NewSessionResponse"
+        ),
+    ),
+    Requirement(
         id="ACP-SESSION-206",
         tier=Tier.ADVISORY,
         capability=None,
@@ -3012,8 +3033,8 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         tier=Tier.CAPABILITY,
         capability="capabilities.session",
         text=(
-            "After its successful `session/close` response, the agent sends no `session/update` "
-            "and no agent -> client request carrying that `sessionId` on the connection. "
+            "After its successful `session/close` response, the agent sends no notification and no "
+            "agent -> client request carrying that `sessionId` on the connection. "
             "Responses to earlier `session/prompt` requests are exempt. Judged for closing an "
             "idle session and for a close that cancels work mid-turn (that second run SKIPs "
             "unless the turn ended `cancelled`)."
@@ -3412,12 +3433,13 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "`systemPrompt.mode` the agent cannot support (the implementation-reserved "
             "`_tck_unsupported`) returns an error rather than creating or resuming the "
             "session; after a refused resume, `session/prompt` on that id does not succeed. "
-            "The error code is recorded, not asserted (`-32602` is only RECOMMENDED). The probes "
-            "break the client rule to use only an advertised mode on purpose: the spec defines "
-            "the agent's answer."
+            "The error code is `-32602`: the cause is the value itself, an unadvertised mode. "
+            "The probes break the client rule to use only an advertised mode on purpose: the "
+            "spec defines the agent's answer."
         ),
         citation=_cite(
             "docs/protocol/v2/draft/session-setup.mdx:562,569; "
+            "docs/protocol/v2/draft/error.mdx:52; "
             "schema/v2/schema.unstable.json#/$defs/SystemPromptMode"
         ),
     ),
@@ -3429,45 +3451,47 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "`session/new`, and `session/resume` of an existing session, with a non-text "
             "`systemPrompt.content` block (`resource_link`) returns an error rather than "
             "creating or resuming the session -- only text blocks are supported for now; "
-            "after a refused resume, `session/prompt` on that id does not succeed. The probes "
-            "break the client rule to send only text blocks on purpose: the spec defines the "
-            "agent's answer."
+            "after a refused resume, `session/prompt` on that id does not succeed. The error code "
+            "is `-32602`: the cause is the value itself, an unsupported content block type. "
+            "The probes break the client rule to send only text blocks on purpose: the spec "
+            "defines the agent's answer."
         ),
         citation=_cite(
             "docs/protocol/v2/draft/session-setup.mdx:565,569; "
+            "docs/protocol/v2/draft/error.mdx:52; "
             "schema/v2/schema.unstable.json#/$defs/SystemPrompt/properties/content"
         ),
     ),
     Requirement(
         id="ACP-MCP-201",
-        tier=Tier.INFORMATIONAL,
+        tier=Tier.ADVISORY,
         capability=None,
         text=(
-            "INFORMATIONAL, not CAPABILITY, despite the underlying `capabilities.session.mcp."
-            "stdio` marker: records whether `session/new` accepts a well-formed stdio MCP "
-            "server entry when the marker is advertised, and whether a `notice` for the new "
-            "session followed an accepted request. A connect failure against a harmless, "
-            "possibly-nonexistent command is the agent's own business: the spec lets it either "
-            "fail the request or continue without that server, and only says that if it "
-            "continues it SHOULD tell the user (\"for example with a notice\"), which is not "
-            "tied to a wire event. So this never asserts on the outcome."
+            "`session/new` with a well-formed stdio MCP server entry whose `command` is an "
+            "absolute path that names nothing runnable succeeds: a server that fails to launch "
+            "is skipped, not fatal (SHOULD continue without that server). Any `notice` for the "
+            "new session that follows is recorded, never judged: the spec only says the agent "
+            "SHOULD tell the user, \"for example with a notice\", and that channel is not "
+            "fixed. ADVISORY rather than CAPABILITY because the rule is a SHOULD. The test is "
+            "gated on `capabilities.session.mcp.stdio`."
         ),
         citation=_cite(
-            "docs/protocol/v2/draft/session-setup.mdx:647-700,749,774-778; "
+            "docs/protocol/v2/draft/session-setup.mdx:778,647-662; "
             "schema/v2/schema.unstable.json#/$defs/McpServerStdio"
         ),
     ),
     Requirement(
         id="ACP-MCP-202",
-        tier=Tier.INFORMATIONAL,
+        tier=Tier.ADVISORY,
         capability=None,
         text=(
-            "INFORMATIONAL, not CAPABILITY, same reasoning as `ACP-MCP-201`: records whether "
-            "`session/new` accepts a well-formed http MCP server entry when `capabilities."
-            "session.mcp.http` is advertised. Never asserts on the outcome."
+            "`session/new` with a well-formed http MCP server entry whose `url` is unreachable "
+            "succeeds: a server that fails to connect is skipped, not fatal (SHOULD continue "
+            "without that server), same reasoning as `ACP-MCP-201`. The test is gated on "
+            "`capabilities.session.mcp.http`."
         ),
         citation=_cite(
-            "docs/protocol/v2/draft/session-setup.mdx:702-745; "
+            "docs/protocol/v2/draft/session-setup.mdx:778,702-745; "
             "schema/v2/schema.unstable.json#/$defs/McpServerHttp"
         ),
     ),
@@ -3478,7 +3502,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         text=(
             "`session/new` with an MCP server of a transport the agent does not support is "
             "rejected with `-32602` (the code is named by the spec). Three probes: v1's `sse`, "
-            "which the spec names explicitly, the implementation-reserved "
+            "which the spec names as undefined in this protocol version, the implementation-reserved "
             "`_tck_unsupported_transport`, which no agent supports, and `acp` (the unstable "
             "MCP-over-ACP transport, covered by the spec's \"a transport they did not "
             "advertise\"), sent only when the agent does not advertise "
@@ -3497,15 +3521,32 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         capability=None,
         text=(
             "`session/new` with two MCP servers sharing a `name` is rejected with `-32602`. "
-            "ADVISORY rather than CAPABILITY: the sentence carries no keyword for the agent, "
-            "and an agent that launches servers before validating may fail with a launch error "
-            "instead, which the spec allows without naming a code. The probe breaks the "
-            "client MUST that names be unique on purpose. The test is gated on "
-            "`capabilities.session.mcp.stdio`."
+            "ADVISORY rather than CAPABILITY: the sentence carries no RFC 2119 keyword for the "
+            "agent. The probe breaks the client MUST that names be unique on purpose. The "
+            "test is gated on `capabilities.session.mcp.stdio`."
         ),
         citation=_cite(
             "docs/protocol/v2/draft/session-setup.mdx:639,778; "
             "schema/v2/schema.unstable.json#/$defs/NewSessionRequest/properties/mcpServers"
+        ),
+    ),
+    Requirement(
+        id="ACP-MCP-205",
+        tier=Tier.ADVISORY,
+        capability=None,
+        text=(
+            "`session/new` with a stdio MCP server whose `command` is a relative path is "
+            "rejected with `-32602`. ADVISORY rather than CAPABILITY: the sentence naming the "
+            "agent's answer carries no RFC 2119 keyword (the MUST binds the value the client "
+            "sends), and `docs/protocol/v2/draft/session-setup.mdx:778` lets an agent that does not validate paths "
+            "continue past a server it cannot launch. The probe breaks the client MUST that "
+            "`command` be absolute on purpose. The test is gated on "
+            "`capabilities.session.mcp.stdio`."
+        ),
+        citation=_cite(
+            "docs/protocol/v2/draft/session-setup.mdx:660-661; "
+            "docs/protocol/v2/draft/session-setup.mdx:778; "
+            "schema/v2/schema.unstable.json#/$defs/McpServerStdio/properties/command"
         ),
     ),
     Requirement(

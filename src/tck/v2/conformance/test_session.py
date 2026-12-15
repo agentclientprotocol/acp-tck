@@ -1,7 +1,7 @@
 """`session/new` conformance: ACP-SESSION-001/002 (see `tck.v2.requirements`'s module docstring
 for the id-namespacing decision -- reused from v1, but `Tier.CAPABILITY` here, gated on
 `capabilities.session`, since v2's session surface is opt-in), the relative-`cwd` rejection
-(ACP-SESSION-204/209) and the initial-state rules (ACP-SESSION-206..208).
+(ACP-SESSION-204/209) and the initial-state rules (ACP-SESSION-206..208/210).
 
 `ACP-SESSION-206`/`207` are ADVISORY (SHOULD NOT / SHOULD); their tests still carry a
 `@pytest.mark.capability(...)` marker purely for the SKIP gate, as `ACP-CLOSE-204` does.
@@ -17,7 +17,15 @@ from tck.v2.validation import validate_agent_response
 import pytest
 
 from ..protocol import INVALID_PARAMS
-from ._helpers import connected_agent, iter_messages, new_session, skip_if_auth_gated
+from ._helpers import (
+    connected_agent,
+    drain_quiet,
+    iter_messages,
+    new_session,
+    quiet_period,
+    session_state_update,
+    skip_if_auth_gated,
+)
 
 
 @pytest.mark.requirement("ACP-SESSION-001")
@@ -206,3 +214,46 @@ async def test_list_notified_before_session_new_response_is_in_the_response(
                 f"response carries {in_response!r}"
             )
         record_property("acp_tck_session_early_lists_checked", ",".join(checked) or "none")
+
+
+_NON_IDLE_STATES = frozenset({"running", "requires_action", "unknown"})
+
+
+@pytest.mark.requirement("ACP-SESSION-210")
+@pytest.mark.capability("capabilities.session")
+async def test_non_idle_new_session_sends_state_update_after_response(agent_launch, tmp_path):
+    """ACP-SESSION-210. When the last `state_update` read before the `session/new` response is
+    not `idle`, the session is not idle, so the agent MUST send its `state_update` after the
+    response (session-setup.mdx:105). SKIPs when no non-idle `state_update` precedes the response:
+    a session that is not idle but never says so before the response cannot be detected, and one
+    that reports non-idle only after the response is conforming. Agent -> client requests read
+    while waiting for the late update are answered, so a session that started work and asks for
+    permission is not left blocked."""
+    timeout = agent_launch.default_timeout
+    async with connected_agent(agent_launch) as agent:
+        session_id, _result, early = await _new_session_with_early_traffic(
+            agent, tmp_path, timeout=timeout
+        )
+        states = [
+            update.get("state")
+            for message in early
+            if (update := session_state_update(message, session_id)) is not None
+        ]
+        if not states or states[-1] not in _NON_IDLE_STATES:
+            pytest.skip(
+                "no non-idle state_update preceded the session/new response, so the new "
+                f"session's state is not known to be non-idle (last pre-response state: {states[-1:]!r})"
+            )
+        after = len(agent.transcript)
+        await drain_quiet(agent, quiet_period(timeout), answer_requests=True)
+        late = [
+            message
+            for entry in agent.transcript[after:]
+            if entry.direction is Direction.RECEIVED
+            for message in iter_messages(entry)
+            if session_state_update(message, session_id) is not None
+        ]
+        assert late, (
+            f"the new session was reported {states[-1]!r} before the session/new response, but "
+            "the agent sent no state_update for it after the response"
+        )

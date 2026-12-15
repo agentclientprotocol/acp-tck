@@ -65,3 +65,27 @@ def test_config_notified_before_new_response_fails_session_207_only():
 def test_commands_only_in_early_notification_fails_session_207_and_208():
     fails, _statuses, out = _fails_for("commands_only_in_early_notification.py", _SETUP_K)
     assert fails == {"ACP-SESSION-207", "ACP-SESSION-208"}, out
+
+
+def test_new_session_running_without_update_after_fails_session_210_only():
+    """The fixture reports `running` before the response and nothing after it, so
+    `ACP-SESSION-210` FAILs. It sends no list notification, so `ACP-SESSION-207` is not tripped."""
+    fails, statuses, out = _fails_for("new_session_running_no_update_after.py", _SETUP_K)
+    assert fails == {"ACP-SESSION-210"}, out
+    assert statuses.get("ACP-SESSION-207") == "PASS", out
+    assert "VERDICT: NOT CONFORMANT" in out, out
+
+
+def test_new_session_running_then_update_passes_session_210():
+    """The positive control: the same pre-response `running`, then a `state_update` after the
+    response."""
+    fails, statuses, out = _fails_for("new_session_running_then_update.py", _SETUP_K)
+    assert fails == set(), out
+    assert statuses.get("ACP-SESSION-210") == "PASS", out
+
+
+def test_conforming_agent_skips_session_210():
+    """A conforming fixture reports nothing before the response, so there is nothing to judge."""
+    fails, statuses, out = _fails_for("conforming.py", _SETUP_K)
+    assert fails == set(), out
+    assert statuses.get("ACP-SESSION-210") == "SKIPPED", out

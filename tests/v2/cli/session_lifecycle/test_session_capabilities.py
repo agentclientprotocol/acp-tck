@@ -215,6 +215,31 @@ def test_system_prompt_accepts_unsupported_mode_fails_sysprompt_002_only(tmp_pat
     assert "VERDICT: NOT CONFORMANT" in result.stdout, result.stdout
 
 
+def test_system_prompt_wrong_code_fails_sysprompt_002_and_003(tmp_path):
+    """`system_prompt_wrong_code.py` refuses unsupported prompts with `-32603` instead of `-32602`
+    (the cause is the value itself): all four probes FAIL, `ACP-SYSPROMPT-001` PASSes."""
+    report_path = tmp_path / "report.json"
+    result = _run_cli(
+        FIXTURES_DIR_V2,
+        "system_prompt_wrong_code.py",
+        protocol_version=2,
+        k="system_prompt",
+        report_json=str(report_path),
+    )
+    assert result.returncode != 0
+
+    statuses = _table_statuses(result.stdout)
+    assert _fails(statuses) == {"ACP-SYSPROMPT-002", "ACP-SYSPROMPT-003"}, result.stdout
+    assert statuses.get("ACP-SYSPROMPT-001") == "PASS", result.stdout
+    assert _sysprompt_test_statuses(report_path) == {
+        "test_new_session_with_unsupported_system_prompt_mode_errors": "FAIL",
+        "test_resume_with_unsupported_system_prompt_mode_errors": "FAIL",
+        "test_new_session_with_non_text_system_prompt_content_errors": "FAIL",
+        "test_resume_with_non_text_system_prompt_content_errors": "FAIL",
+    }
+    assert "VERDICT: NOT CONFORMANT" in result.stdout, result.stdout
+
+
 def test_system_prompt_resume_accepts_non_text_fails_sysprompt_003_only(tmp_path):
     """`system_prompt_resume_accepts_non_text.py` refuses a non-text `systemPrompt` block on
     `session/new` but resumes the session anyway -- FAILs exactly `ACP-SYSPROMPT-003` within its `-k` scope, through its
@@ -622,6 +647,40 @@ def test_accepts_duplicate_mcp_names_fails_mcp_204_advisory_only():
     assert statuses.get("ACP-MCP-203") == "PASS", result.stdout
 
 
+def test_accepts_relative_mcp_command_fails_mcp_205_advisory_only():
+    """The rejection of a relative `command` is the only rule the fixture drops: the other MCP
+    rows PASS (`ACP-MCP-204` too: its servers are distinct and its absolute command is fine)."""
+    result = _run_cli(
+        FIXTURES_DIR_V2, "accepts_relative_mcp_command.py", protocol_version=2, k=_SETUP_K
+    )
+    statuses = _table_statuses(result.stdout)
+    assert _fails(statuses) == {"ACP-MCP-205"}, result.stdout
+    assert statuses.get("ACP-MCP-203") == "PASS", result.stdout
+
+
+def test_conforming_full_passes_the_mcp_rows_and_skips_session_210():
+    """`conforming_full.py` continues past a server it cannot launch or reach (`ACP-MCP-201`/`202`),
+    rejects a relative stdio `command` (`ACP-MCP-205`) and never reports a non-idle new session,
+    so `ACP-SESSION-210` SKIPs."""
+    fails, statuses, out = _fails_for("conforming_full.py", _SETUP_K)
+    assert fails == set(), out
+    for req_id in ("ACP-MCP-201", "ACP-MCP-202", "ACP-MCP-203", "ACP-MCP-204", "ACP-MCP-205"):
+        assert statuses.get(req_id) == "PASS", f"{req_id}:\n{out}"
+    assert statuses.get("ACP-SESSION-210") == "SKIPPED", out
+
+
+def test_fails_session_on_dead_mcp_warns_mcp_201_and_202_only():
+    """A failing launch/connect fails `session/new`: the two SHOULD rows FAIL (ADVISORY, so a
+    warning, not a verdict change). The other MCP rows PASS."""
+    result = _run_cli(
+        FIXTURES_DIR_V2, "fails_session_on_dead_mcp.py", protocol_version=2, k=_SETUP_K
+    )
+    statuses = _table_statuses(result.stdout)
+    assert _fails(statuses) == {"ACP-MCP-201", "ACP-MCP-202"}, result.stdout
+    for req_id in ("ACP-MCP-203", "ACP-MCP-204", "ACP-MCP-205"):
+        assert statuses.get(req_id) == "PASS", f"{req_id}:\n{result.stdout}"
+
+
 def test_updates_after_close_fails_close_206_only():
     fails, statuses, out = _fails_for("updates_after_close.py", "session_capabilities")
     assert fails == {"ACP-CLOSE-206"}, out
@@ -668,5 +727,5 @@ def test_leaks_mcp_credentials_fixtures_fail_session_006_advisory_only():
         result = _run_cli(FIXTURES_DIR_V2, fixture, protocol_version=2, k=_SETUP_K)
         statuses = _table_statuses(result.stdout)
         assert _fails(statuses) == {"ACP-SESSION-006"}, f"{fixture}:\n{result.stdout}"
-        for req_id in ("ACP-MCP-201", "ACP-MCP-202", "ACP-MCP-203", "ACP-MCP-204"):
+        for req_id in ("ACP-MCP-201", "ACP-MCP-202", "ACP-MCP-203", "ACP-MCP-204", "ACP-MCP-205"):
             assert statuses.get(req_id) == "PASS", f"{fixture} {req_id}:\n{result.stdout}"
