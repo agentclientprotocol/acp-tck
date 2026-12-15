@@ -32,7 +32,7 @@ def test_quota_status_not_implemented_makes_the_verdict_non_conformant():
 
 
 def test_duplicate_snapshot_warns_quota_003_advisory_only():
-    """`quota_duplicate_snapshot.py` sends a `quota/status_update` equal to its `quota/status` result:
+    """`quota_duplicate_snapshot.py` sends two equal consecutive `quota/status_update`s per prompt:
     ACP-QUOTA-003 is ADVISORY, so the verdict stays CONFORMANT, and ACP-QUOTA-001 PASSes."""
     result = _run_cli("quota_duplicate_snapshot.py")
     assert result.returncode == 0, result.stdout + result.stderr
@@ -43,8 +43,8 @@ def test_duplicate_snapshot_warns_quota_003_advisory_only():
 
 
 def test_distinct_updates_pass_both_quota_rows():
-    """`quota_updates_distinct.py` sends one changed snapshot per turn: ACP-QUOTA-003 compares it with
-    the `quota/status` result and PASSes."""
+    """`quota_updates_distinct.py` sends two changed snapshots per turn: ACP-QUOTA-003 compares the
+    second with the first and PASSes."""
     _result, statuses = _quota_statuses("quota_updates_distinct.py")
     assert statuses == {"ACP-QUOTA-001": "PASS", "ACP-QUOTA-003": "PASS"}
 

@@ -74,6 +74,7 @@ def test_permission_flow_positive_controls_fail_nothing():
         ("perm_stale_option_is_approval.py", "ACP-PERM-002"),
         ("perm_unknown_outcome_is_approval.py", "ACP-PERM-204"),
         ("perm_reject_is_approval.py", "ACP-PERM-001"),
+        ("perm_reject_is_approval_then_unrejectable.py", "ACP-PERM-001"),
         ("perm_error_is_approval.py", "ACP-PERM-205"),
         ("perm_no_in_progress.py", "ACP-PERM-206"),
         ("tool_call_chunk_first.py", "ACP-PATCH-208"),
@@ -99,6 +100,7 @@ def test_tool_call_defect_fails_its_row_only(fixture: str, failing_id: str):
         "perm_stale_option_is_approval.py",
         "perm_unknown_outcome_is_approval.py",
         "perm_reject_is_approval.py",
+        "perm_reject_is_approval_then_unrejectable.py",
         "perm_error_is_approval.py",
         "perm_no_in_progress.py",
     ):

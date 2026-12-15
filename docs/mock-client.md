@@ -21,7 +21,10 @@ Each version's conformance suite drives `session/prompt` through its own `run_pr
   `session.rewind`, `docs/protocol/v2/draft/initialization.mdx:272-277`);
 - records `session/update` notifications in wire order;
 - optionally fires a trigger mid-turn (`on_cancel` sends `session/cancel`, `on_action` sends another request,
-  for example `session/close`);
+  for example `session/close`). `on_action` is assumed to cancel the foreground work, so once it fired the prompted
+  session's permission requests are answered `cancelled`. An action that leaves the turn running passes
+  `action_cancels=False` (`request_during_turn`, for `session/set_title`), and its permission requests are then
+  answered per the policy until a `session/cancel` is sent;
 - raises `AgentTimeout` if the turn does not end within `timeout`.
 
 The two versions are separate, non-shared implementations because their turn-end contracts differ. The code is the

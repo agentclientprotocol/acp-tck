@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Conforming fixture, not a defect fixture: advertises `quota` and, before answering each prompt,
-sends a `quota/status_update` whose snapshot differs from the one it sent before (the `quota/status`
-result is `{pools: []}`, each update carries one more pool). ACP-QUOTA-003 PASSes instead of SKIPping
-for want of an update to compare.
+sends two `quota/status_update`s, the second with one more pool than the first (the `quota/status`
+result is `{pools: []}`, which equals nothing here and is not counted). ACP-QUOTA-003 PASSes instead of
+SKIPping for want of two updates to compare.
 """
 
 import sys
@@ -22,8 +22,9 @@ class QuotaUpdatesDistinctAgent(ConformingAgent):
         self._quota_pools: list[dict[str, Any]] = []
 
     def _handle_prompt(self, msg_id: Any, params: dict[str, Any]) -> None:
-        self._quota_pools.append({"poolId": f"pool-{len(self._quota_pools) + 1}", "meters": []})
-        self._notify("quota/status_update", {"pools": list(self._quota_pools)})
+        for _ in range(2):
+            self._quota_pools.append({"poolId": f"pool-{len(self._quota_pools) + 1}", "meters": []})
+            self._notify("quota/status_update", {"pools": list(self._quota_pools)})
         super()._handle_prompt(msg_id, params)
 
 

@@ -2372,6 +2372,8 @@ class PromptTurn:
     """A note per other `session/request_permission` the policy could not satisfy: the mock
     client sent `session/cancel` and answered `cancelled` instead. Also recorded as the
     `acp_tck_permission_fallback` property."""
+    permission_cancel_indices: list[int] = field(default_factory=list)
+    """The transcript index of the request behind each `permission_cancels` note."""
     stale_option_probes: list[tuple[int, str]] = field(default_factory=list)
     """`(transcript_index, optionId)` for every request the `stale_option` policy answered with an
     `optionId` an earlier request of the same session offered and the request did not."""
@@ -2384,6 +2386,7 @@ async def run_prompt(
     *,
     on_cancel: bool = False,
     on_action: Callable[[], Awaitable[Any]] | None = None,
+    action_cancels: bool = True,
     cancel_wait: float = 0.5,
     cancel_meta: dict[str, Any] | None = None,
     hold_permission: bool = False,
@@ -2442,6 +2445,11 @@ async def run_prompt(
     answer then, and leaves the request open before that, `subagents.mdx:423`), else per
     `permission`. At the deadline it answers them the same way, once; requests read after that
     are answered as without the hold.
+
+    `on_action` is assumed to cancel the foreground work (`session/close`, a delete): once it
+    fired, foreground permission requests of the prompted session are answered `cancelled`. With
+    `action_cancels=False` (an action that leaves the turn running, such as `session/set_title`)
+    they are answered per `permission` until a `session/cancel` is sent.
 
     With `on_cancel`, `on_action` and `cancel_after_action` all set, the trigger fires only
     `on_action`. `session/cancel` follows once the action's response arrives or
@@ -2502,6 +2510,7 @@ async def run_prompt(
     permission_requests: list[tuple[int, TranscriptEntry]] = []
     permission_fallbacks: list[str] = []
     permission_cancels: list[str] = []
+    permission_cancel_indices: list[int] = []
     stale_option_probes: list[tuple[int, str]] = []
     offered_option_ids: dict[str, set[str]] = {}  # sessionId -> optionIds earlier requests offered
     cancelled_at_index: int | None = None
@@ -2735,7 +2744,7 @@ async def run_prompt(
                 for_this_session
                 and for_foreground
                 and (
-                    (trigger_sent and not _cancel_pending())
+                    (trigger_sent and (on_cancel or action_cancels) and not _cancel_pending())
                     or cancelled_at_index is not None
                     or client_cancelled(agent, session_id, turn_start)
                 )
@@ -2772,6 +2781,7 @@ async def run_prompt(
                     await agent.send_notification("session/cancel", {"sessionId": session_id})
                     cancelled_at_index = len(agent.transcript) - 1
                     permission_cancels.append(note)
+                    permission_cancel_indices.append(line_index)
                 elif note is not None:
                     permission_fallbacks.append(note)
             await _send_permission_answer(msg["id"], outcome)
@@ -2918,6 +2928,7 @@ async def run_prompt(
         action_sent_at_index=action_sent_at_index,
         permission_fallbacks=permission_fallbacks,
         permission_cancels=permission_cancels,
+        permission_cancel_indices=permission_cancel_indices,
         stale_option_probes=stale_option_probes,
     )
 
@@ -4347,7 +4358,14 @@ async def request_during_turn(
         else {}
     )
     turn = await run_prompt(
-        agent, session_id, blocks, on_action=send, permission=permission, timeout=timeout, **cancel_options
+        agent,
+        session_id,
+        blocks,
+        on_action=send,
+        action_cancels=False,
+        permission=permission,
+        timeout=timeout,
+        **cancel_options,
     )
     request_index = turn.action_sent_at_index
     reply_entry = turn.action_response

@@ -304,8 +304,8 @@ spec commit recorded in `src/tck/v1/schema/VENDORED.md`.
   `logout`, `auth/status` (also after `session/new`) and `auth/status_update` (sent after a login that changes the
   status, never repeated, `not_required` and `authenticated` consistent with `session/new` and `accounts`)
 - Quota (unstable): an agent that advertises `quota` must answer `quota/status` after `initialize` with a valid
-  snapshot, not `-32601` (`ACP-QUOTA-001`), and should not send a `quota/status_update` equal to the last snapshot it
-  sent (`ACP-QUOTA-003`, which SKIPs when the agent sends no update)
+  snapshot, not `-32601` (`ACP-QUOTA-001`), and should not send a `quota/status_update` equal to the previous update
+  (`ACP-QUOTA-003`, which SKIPs with fewer than two updates; a `quota/status` response is not an update)
 - Client-capability negatives: the agent must never call `fs/*`, `terminal/*`, or `elicitation/create`, or send
   notice, compaction, plan, subagent, prompt-suggestion, cursor or `session_rewound` updates (or a cursor advertising
   `capabilities.rewind`), when the client didn't advertise the matching capability (`ACP-CLIENTCAP-001`..`011`; a

@@ -35,6 +35,7 @@ def _run(fixture: str, k: str = _K):
         ("set_title_retry_differs.py", {"ACP-TITLE-201"}, {"ACP-TITLE-007"}),
         ("set_title_replaced_by_generated.py", {"ACP-TITLE-006"}, set()),
         ("set_title_cancels_work.py", {"ACP-TITLE-007"}, set()),
+        ("set_title_cancels_work_asking_permission.py", {"ACP-TITLE-007"}, set()),
     ],
 )
 def test_defect_fixture_fails_only_its_title_row(fixture, failing, skipped):
@@ -82,16 +83,25 @@ def test_capability_title_defect_makes_the_verdict_non_conformant():
     assert _fails(_table_statuses(result.stdout)) == {"ACP-TITLE-003"}, result.stdout
 
 
-def test_conforming_full_agent_passes_title_rows_and_skips_the_mid_turn_cancel_row():
-    """`conforming_full.py` advertises `title`: ACP-TITLE-001..006 and 201 PASS. It asks for permission
-    in every turn, and the mock client answers that request `cancelled` once the rename is sent, which
-    ends the turn `cancelled` by itself, so ACP-TITLE-007 SKIPs (`set_title_cancels_work.py` exercises
-    it). ACP-TITLE-006 still judges the rename, which landed during the turn."""
+def test_conforming_full_agent_passes_every_title_row():
+    """`conforming_full.py` advertises `title` and asks for permission in every turn. The rename
+    cancels nothing, so the mock client grants the request and the turn ends `end_turn`: every title
+    row, ACP-TITLE-007 included, PASSes."""
     result = _run("conforming_full.py")
     statuses = _table_statuses(result.stdout)
-    for req_id in _TITLE_IDS - {"ACP-TITLE-007"}:
+    for req_id in _TITLE_IDS:
         assert statuses.get(req_id) == "PASS", f"{req_id}:\n{result.stdout}"
-    assert statuses.get("ACP-TITLE-007") == "SKIPPED", result.stdout
+
+
+def test_permission_asked_mid_turn_is_granted_so_title_007_passes():
+    """`set_title_asks_permission.py` holds the turn the rename lands in and asks for permission in it;
+    it ends the turn `cancelled` only if the request was answered `cancelled`. Every title row PASSes.
+    `set_title_cancels_work_asking_permission.py` (above) shows the row still FAILs an agent that
+    cancels its work on the rename."""
+    result = _run("set_title_asks_permission.py")
+    statuses = _table_statuses(result.stdout)
+    for req_id in _TITLE_IDS:
+        assert statuses.get(req_id) == "PASS", f"{req_id}:\n{result.stdout}"
 
 
 def test_conforming_agent_skips_every_title_row():

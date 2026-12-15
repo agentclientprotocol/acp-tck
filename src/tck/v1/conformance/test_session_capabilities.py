@@ -1147,22 +1147,24 @@ async def _advisory_reply(agent, method: str, params, *, timeout: float):
 
 async def _restore_refusals(agent_launch, session_id, tmp_path, method, probes, *, timeout):
     """`(what, error code)` for each of `probes` that `method` (`session/load` or `session/resume`)
-    of `session_id` refuses on a fresh process. A control on its own connection, `method` without a
-    `systemPrompt`, comes first: an agent that cannot restore the session across connections would
-    refuse the probes for the wrong reason, so a failed control leaves the method unjudged."""
+    of `session_id` refuses. The control (`method` without a `systemPrompt`) and each probe run on a
+    connection of their own: an agent that cannot restore the session across connections would
+    refuse the probes for the wrong reason, so a failed control leaves the method unjudged, and an
+    accepted probe leaves the session loaded on its connection, which could make a later load of it
+    fail for that reason instead."""
     params = {"sessionId": session_id, "cwd": str(tmp_path), "mcpServers": []}
     async with connected_agent(agent_launch) as agent:
         control = await _advisory_reply(agent, method, params, timeout=timeout)
         if control.result is None:
             return []
     refusals = []
-    async with connected_agent(agent_launch) as agent:
-        for what, system_prompt in probes:
+    for what, system_prompt in probes:
+        async with connected_agent(agent_launch) as agent:
             reply = await _advisory_reply(
                 agent, method, {**params, "systemPrompt": system_prompt}, timeout=timeout
             )
-            if reply.error is not None:
-                refusals.append((f"{method} with {what}", reply.error_code))
+        if reply.error is not None:
+            refusals.append((f"{method} with {what}", reply.error_code))
     return refusals
 
 

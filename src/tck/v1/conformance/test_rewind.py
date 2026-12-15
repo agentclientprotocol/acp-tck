@@ -21,10 +21,11 @@ from typing import Any
 
 import pytest
 
+from tck.common.harness import Direction
 from tck.v1.protocol import INVALID_PARAMS, METHOD_NOT_FOUND
 
 from ._cursor_entities import reported_entity
-from ._helpers import Reply, announced_cursors
+from ._helpers import Reply, Rewind, announced_cursors, session_update_kind
 from ._rewind_connection import RewindConnection, rewind_session
 
 
@@ -138,14 +139,39 @@ async def test_rewind_is_preceded_by_session_rewound(request, agent_launch, agen
     assert finding is None, f"ACP-REWIND-002: {finding}"
 
 
+def readvertised_rewind(connection: RewindConnection, rewind: Rewind, repeat: Rewind) -> bool:
+    """Whether a `cursor_update` between the first rewind's request and the repeat's gave the target
+    cursor `capabilities.rewind` again, so the client was told it may rewind there once more
+    (`capabilities` is replaced by an object, `docs/protocol/v1/draft/prompt-turn.mdx:618`)."""
+    for entry in connection.transcript[rewind.request_index + 1 : repeat.request_index]:
+        if entry.direction is not Direction.RECEIVED or session_update_kind(entry, connection.session_id) != "cursor_update":
+            continue
+        update = entry.parsed["params"]["update"]
+        capabilities = update.get("capabilities")
+        if (
+            update.get("cursorId") == connection.target.cursor_id
+            and isinstance(capabilities, dict)
+            and capabilities.get("rewind") is not None
+        ):
+            return True
+    return False
+
+
 @pytest.mark.requirement("ACP-REWIND-003")
 async def test_repeating_a_rewind_is_rejected(request, agent_launch, agent_initialize_result, tmp_path):
     """ACP-REWIND-003. See module docstring: the second `session/rewind` at the cursor ACP-REWIND-002
-    rewound at must fail with `-32602`. SKIPs when the first rewind did not succeed."""
+    rewound at must fail with `-32602`. SKIPs when the first rewind did not succeed, or when a
+    `cursor_update` gave the target `capabilities.rewind` again after the first rewind (the client
+    was then told it may rewind there once more)."""
     connection = await rewind_session(request, agent_launch, agent_initialize_result, tmp_path)
     _skip_without_rewind_cursor(connection)
-    _first_rewind(connection, "ACP-REWIND-003")
+    first = _first_rewind(connection, "ACP-REWIND-003")
     repeat = _require(connection, connection.repeat, "repeat", "ACP-REWIND-003", "the repeated session/rewind")
+    if readvertised_rewind(connection, first, repeat):
+        pytest.skip(
+            f"a cursor_update gave cursor {connection.target.cursor_id!r} `capabilities.rewind` again after "
+            "the first rewind, so the repeat was not a request the agent had to reject"
+        )
     finding = rejection_finding(f"repeated `session/rewind` at cursor {connection.target.cursor_id!r}", repeat)
     assert finding is None, f"ACP-REWIND-003: {finding}"
 

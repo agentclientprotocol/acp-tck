@@ -349,7 +349,9 @@ async def test_set_title_mid_turn_does_not_cancel_the_turn(agent_launch, agent_i
     """ACP-TITLE-007 (ADVISORY). The rename response arrives before the prompt response (the rename
     landed mid-turn), and the prompt still completes with a result whose `stopReason` is not
     `cancelled` (`session-titles.mdx:112`). "Doesn't affect the turn" has no client-visible
-    definition beyond that. SKIPs when the turn ended first or the rename fails."""
+    definition beyond that. Permission requests are answered per the `allow` policy, not
+    `cancelled`, because the rename cancels nothing. SKIPs when the turn ended first, the TCK had
+    to cancel the turn itself (a permission request with no allow option), or the rename fails."""
     init_result = agent_initialize_result.result
     if init_result is not None:
         skip_if_version_mismatch(init_result)
@@ -357,6 +359,8 @@ async def test_set_title_mid_turn_does_not_cancel_the_turn(agent_launch, agent_i
         _, mid_turn = await _rename_mid_turn(agent_launch, agent, tmp_path)
         if not mid_turn.landed_mid_turn:
             pytest.skip("rename not exercised: the prompt response arrived before the session/set_title response")
+        if mid_turn.turn.permission_cancels:
+            pytest.skip(f"the mock client cancelled the turn itself, not the rename: {mid_turn.turn.permission_cancels[0]}")
         prompt = Reply(mid_turn.turn.response_entry)
         _skip_if_unauthenticated(prompt, "session/prompt")
         assert prompt.result is not None, (

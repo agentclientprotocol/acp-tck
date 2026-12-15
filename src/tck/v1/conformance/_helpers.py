@@ -453,6 +453,7 @@ async def run_prompt(
     *,
     on_cancel: bool = False,
     on_action: Callable[[], Awaitable[Any]] | None = None,
+    action_cancels: bool = True,
     cancel_wait: float = 0.5,
     permission: PermissionPolicy = "allow",
     extra_params: dict[str, Any] | None = None,
@@ -484,7 +485,11 @@ async def run_prompt(
     response, and any agent -> client request the action's send provokes (e.g. resolving an
     in-flight `session/request_permission` as cancelled) -- is still handled by this same
     dispatcher: nothing sent during an in-flight prompt turn is ever silently dropped. The
-    action's response comes back as `PromptTurn.action_response`.
+    action's response comes back as `PromptTurn.action_response`. `on_action` is assumed to
+    cancel the work (`session/close`): once it fired, permission requests of the prompted
+    session are answered `cancelled`. With `action_cancels=False` (an action that leaves the
+    turn running, such as `session/set_title`) they are answered per `permission` until a
+    `session/cancel` is sent.
 
     A subtlety: an agent that emits an update and then *immediately* replies may already have
     written its response before we decide to cancel -- we just haven't read it yet. To keep
@@ -579,7 +584,9 @@ async def run_prompt(
             # A request of another session (a subagent's) is never cancelled through the
             # prompted session: `session/cancel` for it would end this turn.
             for_this_session = not isinstance(target, str) or target == session_id
-            if (for_this_session and (trigger_sent or cancelled_at_index is not None)) or (
+            if (
+                for_this_session and ((trigger_sent and (on_cancel or action_cancels)) or cancelled_at_index is not None)
+            ) or (
                 isinstance(target, str) and client_cancelled(agent, target, turn_start)
             ):
                 # Once `session/cancel` (by this turn or by a driver on the same connection) or
@@ -1120,7 +1127,9 @@ async def request_during_turn(
     async def send() -> Any:
         return await agent.send_request(method, params)
 
-    turn = await run_prompt(agent, session_id, blocks, on_action=send, permission=permission, timeout=timeout)
+    turn = await run_prompt(
+        agent, session_id, blocks, on_action=send, action_cancels=False, permission=permission, timeout=timeout
+    )
     request_index = turn.action_sent_at_index
     reply_entry = turn.action_response
     if request_index is not None and reply_entry is None:

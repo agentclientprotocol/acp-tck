@@ -16,6 +16,7 @@ from tck.v1.conformance.test_cursors import rewind_only_fork_finding
 from tck.v1.conformance.test_rewind import (
     _require,
     probe_findings,
+    readvertised_rewind,
     rejection_finding,
     removed_entity_updates,
     rewound_finding,
@@ -222,3 +223,25 @@ def test_rewind_only_fork_probe_must_get_invalid_params():
     assert "code -32603" in rewind_only_fork_finding(probe(-32603))
     assert rewind_only_fork_finding(_connection(transcript)) is None  # not sent: nothing to judge
     assert "got no response" in rewind_only_fork_finding(_connection(transcript, unanswered="fork"))
+
+
+def test_a_target_cursor_that_gets_rewind_again_marks_the_repeat_as_not_judged():
+    """REWIND-003 SKIPs when a `cursor_update` re-advertised `rewind` on the target after the first rewind."""
+    transcript = list(_TURNS)
+    first = _rewind(transcript, _rewound("c3"))
+    readvertise = _cursor("c3", "m2", "after", rewind={})
+    transcript.append(readvertise)
+    repeat = _rewind(transcript, error=-32602)
+    assert readvertised_rewind(_connection(transcript, rewind=first, repeat=repeat), first, repeat)
+    # Another cursor, a capabilities object without `rewind`, or an update before the first rewind: no.
+    for other in (_cursor("c1", "m1", "after", rewind={}), _cursor("c3", "m2", "after", fork={})):
+        transcript = list(_TURNS)
+        first = _rewind(transcript, _rewound("c3"))
+        transcript.append(other)
+        repeat = _rewind(transcript, error=-32602)
+        assert not readvertised_rewind(_connection(transcript, rewind=first, repeat=repeat), first, repeat)
+    transcript = list(_TURNS)
+    transcript.append(_cursor("c3", "m2", "after", rewind={}))
+    first = _rewind(transcript, _rewound("c3"))
+    repeat = _rewind(transcript, error=-32602)
+    assert not readvertised_rewind(_connection(transcript, rewind=first, repeat=repeat), first, repeat)

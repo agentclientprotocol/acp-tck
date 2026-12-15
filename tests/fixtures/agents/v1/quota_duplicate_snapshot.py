@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: advertises `quota` and, before answering each prompt, sends a
-`quota/status_update` with the same snapshot as its `quota/status` result (`{pools: []}`). Agents
-SHOULD NOT send a snapshot equal to the last one sent on the connection. Violates ACP-QUOTA-003
+`quota/status_update` twice with the same snapshot (`{pools: []}`). Agents SHOULD NOT send a
+snapshot equal to the previous update. Violates ACP-QUOTA-003
 (ADVISORY) only; ACP-QUOTA-001 PASSes.
 """
 
@@ -18,6 +18,7 @@ CAPABILITIES = {"quota": {}}
 
 class QuotaDuplicateSnapshotAgent(ConformingAgent):
     def _handle_prompt(self, msg_id: Any, params: dict[str, Any]) -> None:
+        self._notify("quota/status_update", {"pools": []})
         self._notify("quota/status_update", {"pools": []})
         super()._handle_prompt(msg_id, params)
 

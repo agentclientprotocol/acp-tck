@@ -43,9 +43,13 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         id="ACP-JSONRPC-001",
         tier=Tier.MANDATORY,
         capability=None,
-        text="A response's `id` echoes the request `id` exactly, for both integer and string ids.",
+        text=(
+            "A response's `id` echoes the request `id` exactly, for both integer and string ids, "
+            "as JSON-RPC 2.0 requires; ACP's envelope fields, `id` included, follow that "
+            "specification."
+        ),
         citation=_cite(
-            "docs/protocol/v1/draft/overview.mdx:12-14; "
+            "docs/protocol/v1/draft/overview.mdx:324; "
             "agent-client-protocol-schema/src/v1/rpc.rs:11-13"
         ),
     ),
@@ -827,10 +831,12 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         text=(
             "A `session/set_title` that lands mid-turn does not affect the turn: the prompt "
             "still completes with a result whose `stopReason` is not `cancelled`. The sentence "
-            "has no RFC 2119 keyword, so the row is ADVISORY. SKIPs when the turn ended before "
-            "the rename response arrived, or when the rename fails (a `-32000` reply included). "
-            "Only callable when `sessionCapabilities.title` is advertised; the test is gated "
-            "on it."
+            "has no RFC 2119 keyword, so the row is ADVISORY. Permission requests during the turn "
+            "are granted, since the rename cancels nothing. SKIPs when the turn ended before "
+            "the rename response arrived, when the TCK had to cancel the turn itself (a "
+            "permission request with no allow option), or when the rename fails (a `-32000` "
+            "reply included). Only callable when `sessionCapabilities.title` is advertised; the "
+            "test is gated on it."
         ),
         citation=_cite("docs/protocol/v1/draft/session-titles.mdx:112"),
     ),
@@ -2664,7 +2670,9 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "Repeating a successful `session/rewind` for the same cursor is rejected with `-32602`: "
             "the rewind invalidates its cursor, and the agent rejects a cursor it no longer accepts. "
             "Continues ACP-REWIND-002's flow on the same connection; SKIPs as ACP-REWIND-002 does, "
-            "and when the first rewind did not succeed. Unstable feature."
+            "when the first rewind did not succeed, and when a `cursor_update` gave the target "
+            "cursor `capabilities.rewind` again after the first rewind (the client was then told "
+            "it may rewind there once more). Unstable feature."
         ),
         citation=_cite(
             "docs/protocol/v1/draft/prompt-turn.mdx:680; "
@@ -2711,13 +2719,13 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         tier=Tier.ADVISORY,
         capability=None,
         text=(
-            "The agent SHOULD NOT send a `quota/status_update` whose snapshot equals the last "
-            "snapshot it sent on the connection, an earlier `quota/status_update` or a "
-            "`quota/status` result (`_meta` is ignored). Judged over one connection with a "
-            "`quota/status` request, one prompt turn and a quiet period; SKIPs when no "
-            "`quota/status_update` arrives, and on a `-32000` reply, never with `AUTH-GATED:`, "
-            "since an ADVISORY row must not block the verdict. The test is gated on `quota`. "
-            "Unstable feature."
+            "The agent SHOULD NOT send a `quota/status_update` whose snapshot equals the "
+            "previous `quota/status_update` on the connection (`_meta` is ignored). A "
+            "`quota/status` response is not counted as a sent update, as for `ACP-AUTH-010`. "
+            "Judged over one connection with a `quota/status` request, one prompt turn and a "
+            "quiet period; SKIPs with fewer than two `quota/status_update` notifications, and "
+            "on a `-32000` reply, never with `AUTH-GATED:`, since an ADVISORY row must not block "
+            "the verdict. The test is gated on `quota`. Unstable feature."
         ),
         citation=_cite("schema/v1/schema.unstable.json#/$defs/QuotaStatusUpdateNotification"),
     ),

@@ -242,6 +242,17 @@ def test_system_prompt_code_row_skips_when_nothing_is_refused():
     assert _table_statuses(result.stdout).get("ACP-SYSPROMPT-004") == "SKIPPED", result.stdout
 
 
+def test_system_prompt_code_row_probes_each_restore_on_its_own_connection():
+    """`system_prompt_lenient_refuses_reload.py` accepts every unsupported `systemPrompt` on load and
+    resume but refuses a second restore of a session its process already restored with `-32603`.
+    With one connection per probe that refusal never happens, so ACP-SYSPROMPT-004 SKIPs (nothing
+    refused) instead of FAILing for a reason that is not about `systemPrompt`."""
+    result = _run_cli("system_prompt_lenient_refuses_reload.py", k="system_prompt")
+    statuses = _table_statuses(result.stdout)
+    assert statuses.get("ACP-SYSPROMPT-004") == "SKIPPED", result.stdout
+    assert {"ACP-SYSPROMPT-002", "ACP-SYSPROMPT-003"} <= _output_fail_ids(result.stdout), result.stdout
+
+
 def test_system_prompt_requiring_auth_skips_the_advisory_row_without_the_auth_marker(tmp_path):
     """`sysprompt_requires_auth.py` answers a `session/new` with a `systemPrompt` with `-32000`.
     ACP-SYSPROMPT-001..003 SKIP with `AUTH-GATED:` (the run is blocked by authentication);

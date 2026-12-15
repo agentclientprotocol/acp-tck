@@ -101,12 +101,6 @@ async def _list_entry(agent: Any, session_id: str, cwd: Path, *, timeout: float)
     return None
 
 
-def _request_session(entry: Any) -> Any:
-    """The `sessionId` an agent -> client request names."""
-    params = entry.parsed.get("params") if isinstance(entry.parsed, dict) else None
-    return params.get("sessionId") if isinstance(params, dict) else None
-
-
 # --- ACP-TITLE-001, ACP-TITLE-002: rejections ---
 
 
@@ -348,11 +342,11 @@ async def test_generated_title_does_not_replace_a_set_title(agent_launch, tmp_pa
 async def test_set_title_mid_turn_leaves_the_work_alone(agent_launch, tmp_path):
     """ACP-TITLE-007 (ADVISORY). The rename response arrives before the turn's idle (the rename
     landed mid-turn), and the idle's `stopReason` is not `cancelled` (`session-titles.mdx:118`).
-    The TCK sends no `session/cancel`, so a `cancelled` idle is the rename's doing, unless the turn
-    asked for permission: `run_prompt` answers such a request `cancelled` once its trigger (here the
-    rename) fired, which ends the turn `cancelled` by itself. "Doesn't affect that work" has no
-    client-visible definition beyond that. SKIPs when the turn ended first, the prompt was
-    rejected, the turn asked for permission and ended `cancelled`, or the rename fails."""
+    The TCK sends no `session/cancel` of its own accord, and permission requests are answered per
+    the `allow` policy, so a `cancelled` idle is the rename's doing. "Doesn't affect that work" has
+    no client-visible definition beyond that. SKIPs when the turn ended first, the prompt was
+    rejected, the TCK had to cancel the turn itself (a permission request with no allow option),
+    or the rename fails."""
     async with connected_agent(agent_launch) as agent:
         _, mid_turn = await _rename_mid_turn(agent_launch, agent, tmp_path)
         if not mid_turn.landed_mid_turn:
@@ -360,13 +354,8 @@ async def test_set_title_mid_turn_leaves_the_work_alone(agent_launch, tmp_path):
         turn = mid_turn.turn
         if turn.terminated_by == "error":
             pytest.skip(f"the prompt was rejected, so no turn ran: {turn.response_entry.text!r}")
-        if turn.stop_reason == "cancelled" and any(
-            _request_session(entry) == turn.session_id for _index, entry in turn.permission_requests
-        ):
-            pytest.skip(
-                "the turn asked for permission, which the mock client answers `cancelled` once the rename "
-                "is sent, so that answer may itself have ended the turn `cancelled`"
-            )
+        if turn.permission_cancels:
+            pytest.skip(f"the mock client cancelled the turn itself, not the rename: {turn.permission_cancels[0]}")
         assert turn.stop_reason != "cancelled", (
             f"a session/set_title that landed mid-turn ended the turn with stopReason 'cancelled': "
             f"{turn.idle_update.text!r}"

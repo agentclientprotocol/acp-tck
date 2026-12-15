@@ -38,6 +38,7 @@ def _run(fixture: str):
         ),
         ("set_title_generated_title_replaces.py", {"ACP-TITLE-006"}, set()),
         ("set_title_mid_turn_cancels_turn.py", {"ACP-TITLE-007"}, set()),
+        ("set_title_cancels_turn_asking_permission.py", {"ACP-TITLE-007"}, set()),
     ],
 )
 def test_defect_fixture_fails_only_its_title_row(fixture, failing, skipped):
@@ -80,6 +81,17 @@ def test_conforming_full_agent_skips_the_mid_turn_title_rows():
         assert statuses.get(req_id) == "PASS", f"{req_id}:\n{result.stdout}"
     for req_id in ("ACP-TITLE-006", "ACP-TITLE-007"):
         assert statuses.get(req_id) == "SKIPPED", f"{req_id}:\n{result.stdout}"
+
+
+def test_permission_asked_mid_turn_is_granted_so_title_007_passes():
+    """`set_title_asks_permission.py` asks for permission in the turn the rename lands in and ends it
+    `cancelled` only if the request was answered `cancelled`. The rename cancels nothing, so the mock
+    client grants the request and every title row PASSes. `set_title_cancels_turn_asking_permission.py`
+    (above) shows the row still FAILs an agent that cancels its work on the rename."""
+    result = _run("set_title_asks_permission.py")
+    statuses = _table_statuses(result.stdout)
+    for req_id in _TITLE_IDS:
+        assert statuses.get(req_id) == "PASS", f"{req_id}:\n{result.stdout}"
 
 
 def test_conforming_agent_skips_every_title_row():

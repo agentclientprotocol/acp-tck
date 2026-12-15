@@ -38,12 +38,10 @@ def snapshot_of(params: Any) -> str:
     return json.dumps(body, sort_keys=True)
 
 
-def repeated_snapshots(
-    transcript: list[TranscriptEntry], status_response: TranscriptEntry | None
-) -> tuple[int, list[Any]]:
+def repeated_snapshots(transcript: list[TranscriptEntry]) -> tuple[int, list[Any]]:
     """`(updates compared, repeated update params)` over the agent's `quota/status_update`s, in wire
-    order. The last snapshot sent is the previous update or, before any, the `quota/status` result
-    (`status_response`, when it is a success); an update with no earlier snapshot is not compared."""
+    order. Each update is compared only with the update before it: a `quota/status` response does not
+    count as a sent snapshot (as for `ACP-AUTH-010`), and the first update is not compared."""
     last: str | None = None
     compared = 0
     repeated: list[Any] = []
@@ -51,13 +49,7 @@ def repeated_snapshots(
         if entry.direction is not Direction.RECEIVED:
             continue
         message = entry.parsed
-        if not isinstance(message, dict):
-            continue
-        if entry is status_response:
-            result = message.get("result")
-            if isinstance(result, dict):
-                last = snapshot_of(result)
-        elif message.get("method") == "quota/status_update" and "id" not in message:
+        if isinstance(message, dict) and message.get("method") == "quota/status_update" and "id" not in message:
             current = snapshot_of(message.get("params"))
             if last is not None:
                 compared += 1
@@ -89,12 +81,11 @@ async def test_quota_status_is_implemented(agent_launch, agent_initialize_result
 
 @pytest.mark.requirement("ACP-QUOTA-003")
 @pytest.mark.capability("agentCapabilities.quota")
-async def test_quota_updates_differ_from_the_last_snapshot(agent_launch, agent_initialize_result, tmp_path):
+async def test_quota_updates_differ_from_the_previous_update(agent_launch, agent_initialize_result, tmp_path):
     """ACP-QUOTA-003 (ADVISORY). Over one connection that asks `quota/status`, runs one prompt turn and
-    waits a quiet period (the spec gives no deadline), no `quota/status_update` repeats the last snapshot
-    sent (`_meta` ignored): the previous update, or before any, the `quota/status` result. SKIPs, never with
-    `AUTH-GATED:`, on `-32000`, and when no update could be compared (none arrived, or the first had no
-    earlier snapshot)."""
+    waits a quiet period (the spec gives no deadline), no `quota/status_update` repeats the update before
+    it (`_meta` ignored). A `quota/status` result is not a sent update (as for `ACP-AUTH-010`). SKIPs, never
+    with `AUTH-GATED:`, on `-32000`, and with fewer than two updates."""
     if agent_initialize_result.result is not None:
         skip_if_version_mismatch(agent_initialize_result.result)
     timeout = agent_launch.default_timeout
@@ -111,10 +102,10 @@ async def test_quota_updates_differ_from_the_last_snapshot(agent_launch, agent_i
         assert isinstance(session_id, str), f"session/new did not return a string sessionId: {created.entry.text!r}"
         await run_prompt(agent, session_id, [{"type": "text", "text": _PROMPT_TEXT}], timeout=timeout)
         await read_answering(agent, quiet_period(timeout), since=len(agent.transcript))
-        compared, repeated = repeated_snapshots(agent.transcript, status.entry)
+        compared, repeated = repeated_snapshots(agent.transcript)
     if compared == 0:
-        pytest.skip("no quota/status_update arrived that had an earlier snapshot to compare with")
+        pytest.skip("fewer than two quota/status_update notifications arrived, so none could be compared")
     assert not repeated, (
-        "quota/status_update repeated the last snapshot sent on the connection, although agents "
+        "quota/status_update repeated the previous update's snapshot, although agents "
         f"SHOULD NOT send an unchanged one: {repeated!r}"
     )

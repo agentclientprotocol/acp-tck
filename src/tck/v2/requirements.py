@@ -1537,8 +1537,9 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "`tool_call` X by selecting the offered `reject_once` option, the agent does not "
             "carry out the operation: it never reports X `completed` later in the turn, on a "
             "`tool_call_update` or a later subject. SKIPPED when the agent asks no permission, "
-            "sends no request with a `tool_call` subject, or offers no `reject_once` option (the "
-            "mock client then declines with `session/cancel` instead and judges nothing). "
+            "sends no request with a `tool_call` subject, or none of its requests before the first one "
+            "that offers no `reject_once` option was rejected (that request, and any later one, "
+            "is declined with `session/cancel` instead and is not judged). "
             "Passes trivially for an agent that never completes a permission-gated tool call: no "
             "rule requires an allowed operation to run (`docs/protocol/v2/draft/tool-calls.mdx:310` "
             "`authorizes`), so no positive control can FAIL. The Preview RFD "
@@ -3369,9 +3370,11 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         text=(
             "A `session/set_title` that lands mid-turn does not affect the turn: the turn still "
             "ends with an idle `state_update` whose `stopReason` is not `cancelled`. The "
-            "sentence has no RFC 2119 keyword, so the row is ADVISORY. SKIPs when the turn "
-            "ended before the rename response arrived, when the prompt was rejected, or when the "
-            "rename fails (a `-32000` reply included). Only callable when "
+            "sentence has no RFC 2119 keyword, so the row is ADVISORY. Permission requests during "
+            "the turn are granted, since the rename cancels nothing. SKIPs when the turn "
+            "ended before the rename response arrived, when the prompt was rejected, when the "
+            "TCK had to cancel the turn itself (a permission request with no allow option), or "
+            "when the rename fails (a `-32000` reply included). Only callable when "
             "`capabilities.session.title` is advertised; the test is gated on it."
         ),
         citation=_cite("docs/protocol/v2/draft/session-titles.mdx:118"),

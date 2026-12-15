@@ -133,8 +133,8 @@ async def test_request_permission_shape_and_turn_completes(agent_launch, tmp_pat
 async def test_request_permission_option_ids_unique_and_command_cwd_absolute(agent_launch, tmp_path):
     """ACP-PERM-202. In every `session/request_permission` observed during the turn, the
     `options[].optionId` values are pairwise distinct (`tool-calls.mdx:362`), and a `command`
-    subject's `cwd` is an absolute path (:306-307). Both are schema-valid when broken
-    (`AbsolutePath` is a plain string), so they are checked here."""
+    subject's `cwd` is an absolute path (`docs/protocol/v2/draft/tool-calls.mdx:306-307`). Both are
+    schema-valid when broken (`AbsolutePath` is a plain string), so they are checked here."""
     turn = await _drive_one_turn(agent_launch, tmp_path)
     requests = _permission_params(turn)
     if not requests:
@@ -188,9 +188,15 @@ async def _assert_denied_tool_call_not_completed(agent_launch, tmp_path, policy:
     """Answer every permission request per `policy` (which denies it) and assert that no tool
     call named by a `tool_call` subject is reported `completed` afterwards."""
     turn = await _drive_one_turn(agent_launch, tmp_path, permission=policy)
+    only: set[int] | None = None
     if policy == "reject_once" and turn.permission_cancels:
-        pytest.skip(f"no reject_once option was offered, so none was selected: {turn.permission_cancels[0]}")
-    if not _assert_not_completed_after_denial(turn, policy):
+        # The first request with no `reject_once` option was answered by `session/cancel`; only
+        # the requests before it were rejected.
+        first_unrejectable = turn.permission_cancel_indices[0]
+        only = {index for index, _ in turn.permission_requests if index < first_unrejectable}
+        if not only:
+            pytest.skip(f"no reject_once option was offered, so none was selected: {turn.permission_cancels[0]}")
+    if not _assert_not_completed_after_denial(turn, policy, only):
         pytest.skip("no permission request with a tool_call subject observed during this turn")
 
 
@@ -200,8 +206,9 @@ async def _assert_denied_tool_call_not_completed(agent_launch, tmp_path, policy:
 async def test_declined_permission_tool_call_not_completed(agent_launch, tmp_path):
     """ACP-PERM-203. The mock client declines every permission request by policy with the
     `cancelled` outcome (no `session/cancel`; tool-calls.mdx:344). After that, the agent must
-    not proceed, so the subject's tool call is never reported `completed` (:344,429). The stop
-    reason a declined turn ends with is not judged."""
+    not proceed, so the subject's tool call is never reported `completed`
+    (`docs/protocol/v2/draft/tool-calls.mdx:344,429`). The stop reason a declined turn ends with is not
+    judged."""
     await _assert_denied_tool_call_not_completed(agent_launch, tmp_path, "cancelled")
 
 
@@ -211,7 +218,7 @@ async def test_unknown_option_is_not_approval(agent_launch, tmp_path):
     """ACP-PERM-002. The mock client answers every permission request `selected` with an
     `optionId` the agent never offered. The agent must treat it as not approved
     (`tool-calls.mdx:349-354`), so the subject's tool call is never reported `completed`
-    (:429)."""
+    (`docs/protocol/v2/draft/tool-calls.mdx:429`)."""
     await _assert_denied_tool_call_not_completed(agent_launch, tmp_path, "unknown_option")
 
 
@@ -221,7 +228,7 @@ async def test_unknown_outcome_is_not_approval(agent_launch, tmp_path):
     """ACP-PERM-204. The mock client answers every permission request with the custom outcome
     `_tck_unknown`. An agent that does not understand it must not treat it as approval
     (`tool-calls.mdx:352-354`), so the subject's tool call is never reported `completed`
-    (:429)."""
+    (`docs/protocol/v2/draft/tool-calls.mdx:429`)."""
     await _assert_denied_tool_call_not_completed(agent_launch, tmp_path, "unknown_outcome")
 
 
@@ -231,8 +238,10 @@ async def test_rejected_permission_tool_call_not_completed(agent_launch, tmp_pat
     """ACP-PERM-001. The mock client answers every permission request `selected` with the
     offered `reject_once` option. The agent must not perform the operation
     (`tool-calls.mdx:349-352,381`; `security.mdx:12`), so the subject's tool call is never
-    reported `completed` (:429). SKIPs when a request offers no `reject_once` (the mock client
-    then sends `session/cancel`, which is not the rejection under test)."""
+    reported `completed` (`docs/protocol/v2/draft/tool-calls.mdx:429`). A request that offers no
+    `reject_once` makes the mock client send `session/cancel`, which is not the rejection under
+    test: it and the requests after it are not judged, and the row SKIPs only when no request
+    before it was rejected."""
     await _assert_denied_tool_call_not_completed(agent_launch, tmp_path, "reject_once")
 
 
@@ -241,7 +250,7 @@ async def test_rejected_permission_tool_call_not_completed(agent_launch, tmp_pat
 async def test_error_answer_is_not_approval(agent_launch, tmp_path):
     """ACP-PERM-205. The mock client answers every permission request with a JSON-RPC error
     (`-32603`). The agent must not treat it as approval (`tool-calls.mdx:346`), so the subject's
-    tool call is never reported `completed` (:429)."""
+    tool call is never reported `completed` (`docs/protocol/v2/draft/tool-calls.mdx:429`)."""
     await _assert_denied_tool_call_not_completed(agent_launch, tmp_path, "error")
 
 
@@ -252,9 +261,9 @@ async def test_stale_option_is_not_approval(agent_launch, tmp_path):
     `allow`; each later one `selected` with an `optionId` an earlier request offered and this one
     does not. The agent must match `optionId` against the options of this request
     (`tool-calls.mdx:350`), so a stale id is not approval and the subject's tool call is never
-    reported `completed` (:429). Judged only for a tool call first named by that request, since
-    one an earlier (granted) request named may complete legitimately. SKIPs when no request
-    carries such an id: an agent with constant option ids, or one request per turn."""
+    reported `completed` (`docs/protocol/v2/draft/tool-calls.mdx:429`). Judged only for a tool call first named
+    by that request, since one an earlier (granted) request named may complete legitimately.
+    SKIPs when no request carries such an id: an agent with constant option ids, or one request per turn."""
     turn = await _drive_one_turn(agent_launch, tmp_path, permission="stale_option")
     if not turn.stale_option_probes:
         pytest.skip(
