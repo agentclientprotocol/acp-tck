@@ -227,3 +227,7 @@ Affects v1 and v2. "`session/list` only discovers sessions. It does **not** rest
 ## Placement of per-notification metadata in `params._meta` has no RFC keyword
 
 Affects v2. "Put data about a single notification, rather than the entity, in the `session/update` notification's `params._meta`." (`docs/protocol/v2/draft/extensibility.mdx:156`) is an imperative with no RFC keyword.
+
+## "The last one sent on the connection" does not say whether a status response counts
+
+Affects v1 and v2. Agents "SHOULD only send [`auth/status_update`] when the reported status differs from the last one sent on the connection" (`docs/protocol/v1/draft/authentication.mdx:434`, `docs/protocol/v2/draft/authentication.mdx:494`), and the `QuotaStatusUpdateNotification` schema description says agents "SHOULD NOT send a snapshot that is the same as the last one sent on the connection" (`schema/v1/schema.unstable.json#/$defs/QuotaStatusUpdateNotification`). Neither says whether an `auth/status` or `quota/status` response is a snapshot "sent on the connection", so an update equal to the preceding response may or may not be redundant. The TCK compares updates with updates only.
