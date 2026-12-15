@@ -7,7 +7,8 @@ parent or its siblings, and the child confirms with `idle` and `stopReason: "can
 `state_update` (`subagents.mdx:390,402,404`; the mirror on the parent is a SHOULD, judged by
 `ACP-SUBAGENT-201`), or reports `unknown` when it can no longer observe the child
 (`subagents.mdx:405`: the row SKIPs). Cancelling a session's work also cancels the descendant work it waits on
-(`subagents.mdx:409`). A child's tool call or terminal that advertises its own `cancel` is cancelled with
+(`subagents.mdx:409`), and each of them confirms with `idle` and `stopReason: "cancelled"`
+(`subagents.mdx:404`, prompt-lifecycle.mdx:1485). A child's tool call or terminal that advertises its own `cancel` is cancelled with
 `tool_call/cancel` / `terminal/cancel` sent with the child's `sessionId`, whether or not the child
 advertises `cancel` (tool-calls.mdx:463,619).
 
@@ -153,20 +154,34 @@ async def test_parent_stop_reaches_the_children_it_waits_on(
 ):
     """ACP-SUBAGENT-202 (CAPABILITY, `inferred:subagents`). Cancelling the parent's turn also
     cancels a descendant it is waiting on: each descendant that was running when the TCK sent
-    `session/cancel` and is not in its parent's latest `background` list reaches `idle`. SKIPs
-    when the parent's turn did not end `cancelled`, or no such descendant was running (an agent
-    that reports no `background` list leaves every child unclassified)."""
+    `session/cancel` and is not in its parent's latest `background` list reaches `idle` with
+    `stopReason: "cancelled"` (`subagents.mdx:404`, prompt-lifecycle.mdx:1485); a different, omitted
+    or `null` reason FAILs. Not judged: a descendant whose non-cancelled `idle` came within the race
+    window (`quiet_period`) with a stop reason it could have reached on its own, and one that
+    reported `unknown` and no cancelled `idle`. SKIPs when the parent's turn did not end
+    `cancelled`, or no such descendant was running (an agent that reports no `background` list
+    leaves every child unclassified)."""
     run = await _child_run(request, agent_launch, tmp_path, subagent_cancel_prompt_text)
     if run.cascade_skip is not None:
         pytest.skip(run.cascade_skip)
     if not run.cascade_judged:
+        excused = (
+            f" ({run.cascade_excused!r} ended within the race window or reported `unknown`)"
+            if run.cascade_excused
+            else ""
+        )
         pytest.skip(
             "no descendant was both running and known to be foreground (not in its parent's "
-            "reported `background` list) when the parent was cancelled"
+            f"reported `background` list) when the parent was cancelled{excused}"
         )
     assert not run.cascade_unstopped, (
         f"the parent's turn ended cancelled but descendant(s) {run.cascade_unstopped!r}, running "
         "and not in a `background` list, did not reach idle within the timeout"
+    )
+    assert not run.cascade_wrong, (
+        f"the parent's turn ended cancelled but descendant(s) {run.cascade_wrong!r} (child, "
+        "stopReason), running and not in a `background` list, went idle without "
+        "stopReason 'cancelled' after the race window"
     )
 
 
@@ -181,7 +196,9 @@ async def test_stopped_childrens_permission_requests_are_withdrawn(
     (`subagents.mdx:421`), unless its `subject` names an item in the child's latest `background`
     list as of that `idle` (prompt-lifecycle.mdx:1477; `stopped_requests_kept`). A cancelled child
     that settled within `quiet_period` after the TCK answered its held requests at `timeout / 2`
-    waited for them (`subagents.mdx:425`). SKIPs when no held request was pending when its
+    waited for them (`subagents.mdx:425`). The Client may answer a request early once its child
+    reports the cancelled `idle` but is never required to (`subagents.mdx:423`), so the TCK holds
+    them. SKIPs when no held request was pending when its
     session was stopped and no cancelled child waited for its requests."""
     run = await _child_run(request, agent_launch, tmp_path, subagent_cancel_prompt_text)
     transcript = request.config.stash[_RUN_KEY]["agent"].transcript

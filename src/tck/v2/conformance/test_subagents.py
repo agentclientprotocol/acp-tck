@@ -35,9 +35,10 @@ idle ending a child's work carries one; the prompted session's own turn-ending i
 018/019 and `ACP-LIST-004` judge the connection's last, probe phase (`_probe_children`): the
 `session/list` and the mutating requests naming an announced child, sent after the transcript the
 other rows judge was read. The probes deliberately break a Client MUST NOT (the restricted-methods
-allowlist), because the docs define the Agent's answer. 018 judges only an error's code and 019
-only a success, so one defect FAILs one row; each SKIPs when no child was announced (018: or no
-probe came back as an error). The probe phase also sends one more `session/new`, whose
+allowlist), because the docs define the Agent's answer. 018 judges an error's code and a
+`session/fork` that succeeded (a child cannot be forked), and 019 a `session/close` or
+`session/delete` that succeeded, so one defect FAILs one row; each SKIPs when no child was
+announced (018: or no probe came back as an error or, for `session/fork`, a success). The probe phase also sends one more `session/new`, whose
 `sessionId` 004 judges against the announced children.
 """
 
@@ -135,8 +136,9 @@ async def _probe_children(
 ) -> ChildProbes:
     """The probe phase described in the module docstring, over the children `transcript`
     announced, in this order: `session/list`, one `session/new`, then for each of the first two
-    children `session/resume`, `session/delete` (when `capabilities.session.delete` is
-    advertised) and, last, `session/close`. It stops asking once the agent stops answering."""
+    children `session/resume`, `session/fork` (when `capabilities.session.fork` is advertised),
+    `session/delete` (when `capabilities.session.delete` is advertised) and, last, `session/close`.
+    It stops asking once the agent stops answering."""
     children = announced_children(transcript, {session_id})
     if not children:
         return ChildProbes()
@@ -171,6 +173,8 @@ async def _probe_children(
         new_session = created_id if isinstance(created_id, str) else None
 
     methods: list[tuple[str, dict[str, Any]]] = [("session/resume", {"cwd": str(tmp_path)})]
+    if capability_is_supported(init_result, "capabilities.session.fork"):
+        methods.append(("session/fork", {"cwd": str(tmp_path)}))
     if capability_is_supported(init_result, "capabilities.session.delete"):
         methods.append(("session/delete", {}))
     methods.append(("session/close", {}))
@@ -450,27 +454,33 @@ def _probe_summary(probes: list[ChildProbe], what: str) -> str:
 @pytest.mark.requirement("ACP-SUBAGENT-018")
 async def test_request_naming_a_child_is_rejected_as_invalid_params(request, agent_launch, tmp_path):
     """ACP-SUBAGENT-018 (ADVISORY). After the judged transcript, the TCK sends `session/resume`,
-    `session/delete` (when advertised) and `session/close` naming each of the first two announced
-    children. This deliberately breaks a Client MUST NOT, because the docs define the Agent's
-    answer to exactly that input: any such request gets `-32602` (`error.mdx:62`,
-    `subagents.mdx:384`). Only mutating methods are probed (the RFD leaves read-only operations
-    their normal semantics). Judged for a probe that came back as an error; a success is
-    `ACP-SUBAGENT-019`'s. SKIPs without an announced child or when no probe was answered with an
-    error."""
+    `session/fork` (when `capabilities.session.fork` is advertised), `session/delete` (when
+    advertised) and `session/close` naming each of the first two announced children. This
+    deliberately breaks a Client MUST NOT, because the docs define the Agent's answer to exactly
+    that input: any such request gets `-32602` (`error.mdx:62`, `session-fork.mdx:137`,
+    `session-setup.mdx:498`, `subagents.mdx:384`). Only mutating methods are probed (the RFD leaves
+    read-only operations their normal semantics). Judged for a probe that came back as an error,
+    and for a `session/fork` that succeeded (a child cannot be forked, `session-fork.mdx:137`); a
+    success of `session/close` or `session/delete` is `ACP-SUBAGENT-019`'s. SKIPs without an
+    announced child or when no probe was answered with an error (or a `session/fork`, with a
+    success)."""
     probes = await _connection_probes(request, agent_launch, tmp_path)
     if not probes.children:
         pytest.skip("the agent announced no child session")
     errored = [probe for probe in probes.probes if probe.errored]
-    if not errored:
+    forked = [probe for probe in probes.probes if probe.method == "session/fork" and probe.succeeded]
+    if not errored and not forked:
         pytest.skip("no probe naming a child was answered with an error")
     wrong = [probe for probe in errored if probe.error_code != -32602]
-    assert not wrong, _summary(
-        [
-            f"{probe.method} for child {probe.child!r} got error {probe.error_code!r}, not "
-            f"-32602 (Invalid params)"
-            for probe in wrong
-        ]
-    )
+    problems = [
+        f"{probe.method} for child {probe.child!r} got error {probe.error_code!r}, not "
+        f"-32602 (Invalid params)"
+        for probe in wrong
+    ] + [
+        f"session/fork for child {probe.child!r} reported success; a child session cannot be forked"
+        for probe in forked
+    ]
+    assert not problems, _summary(problems)
 
 
 @pytest.mark.requirement("ACP-SUBAGENT-019")

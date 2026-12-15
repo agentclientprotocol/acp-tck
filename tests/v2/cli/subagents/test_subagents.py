@@ -170,7 +170,7 @@ _CHILD_PROBE_IDS = {"ACP-SUBAGENT-018", "ACP-SUBAGENT-019", "ACP-LIST-004"}
 )
 def test_child_probe_and_ordering_rows_pass_non_vacuously(fixture):
     """The announced child answers every request naming it (`session/resume`, `session/close`, and
-    `session/delete` when advertised) with `-32602`, is never listed, its ID is not handed to a later
+    `session/fork` and `session/delete` when advertised) with `-32602`, is never listed, its ID is not handed to a later
     `session/new`, and both copies of its state transitions precede the next one: every subagent row,
     `ACP-SUBAGENT-018`, `-019`, `-205` and `ACP-LIST-004` included, PASSes (none SKIPs)."""
     result = _run_cli(FIXTURES_DIR_V2, fixture, protocol_version=2, k=_SUBAGENT_K)
@@ -193,6 +193,7 @@ def test_child_probe_rows_skip_without_a_child():
     ("fixture", "failing"),
     [
         ("child_close_wrong_code.py", "ACP-SUBAGENT-018"),
+        ("child_fork_accepted.py", "ACP-SUBAGENT-018"),
         ("child_close_succeeds.py", "ACP-SUBAGENT-019"),
         ("child_delete_succeeds.py", "ACP-SUBAGENT-019"),
         ("lists_child_session.py", "ACP-LIST-004"),
@@ -203,9 +204,10 @@ def test_child_probe_rows_skip_without_a_child():
 )
 def test_child_probe_and_ordering_violators_fail_exactly_their_row(fixture, failing):
     """Each defect is announced, schema-valid and visible only to its own row: a `-32002` instead of
-    `-32602` (018 judges only an error's code), a `session/close`/`session/delete` that succeeds (019
-    judges only a success; the `delete` probe is sent because the fixture advertises it), a listed
-    child, a child's ID reused by a later `session/new` (the probe phase's, so `ACP-SUBAGENT-001`..`009`
+    `-32602` (018 judges an error's code), a `session/close`/`session/delete` that succeeds (019
+    judges only a success; the `delete` probe is sent because the fixture advertises it), a
+    `session/fork` of a child that succeeds (018's; the `fork` probe is sent because the fixture
+    advertises it), a listed child, a child's ID reused by a later `session/new` (the probe phase's, so `ACP-SUBAGENT-001`..`009`
     still PASS) and mirrors held back until the child's `idle` (every state is mirrored in order, so
     `ACP-SUBAGENT-201` PASSes)."""
     result = _run_cli(FIXTURES_DIR_V2, fixture, protocol_version=2, k=_SUBAGENT_K)

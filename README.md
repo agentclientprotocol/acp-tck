@@ -351,8 +351,9 @@ validated against the draft shapes when used. The schema is pinned to the spec c
 - `session/request_permission` flow (a selected `reject_once`, an unoffered or stale `optionId`, an unknown outcome
   or an error answer is never approval; `in_progress` after a grant) and tool-call status rules, `tool_call/cancel`
   and `terminal/cancel` (including `-32002` for a session no one created)
-- Subagents: child announcement, mirroring and idle state, requests that name a child, `session/list`
-  never returning one, pending child requests withdrawn when the parent is closed or the child is stopped, and
+- Subagents: child announcement, mirroring and idle state, requests that name a child (including a `session/fork` of
+  one, which is rejected), `session/list` never returning one, a cancelled parent's foreground children confirming
+  with a `cancelled` idle, pending child requests withdrawn when the parent is closed or the child is stopped, and
   children in resume replay (`ACP-SUBAGENT-*`; they SKIP when the agent exposes no child)
 - Agent -> client method rules (including the `_`/`$/`-prefix extensibility rule)
 - stdio transport and the JSON-RPC envelope (request ids, `id: null` requests rejected with `-32600`, no batching: JSON

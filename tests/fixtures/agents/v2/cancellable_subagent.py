@@ -107,13 +107,16 @@ class CancellableSubagentAgent(ConformingAgent):
         """Hook: what `session/cancel` for a running child does. It stops that child only."""
         self._stop_child(parent, child_id)
 
-    def _stop_child(self, parent: Any, child_id: str, stop_reason: str = "cancelled") -> None:
+    def _stop_child(self, parent: Any, child_id: str, stop_reason: str | None = "cancelled") -> None:
         for tool_call_id in list(self._open_tool_calls.get(child_id, [])):
             self._close_tool_call(child_id, tool_call_id)
         for terminal_id in list(self._open_terminals.get(child_id, [])):
             self._close_terminal(child_id, terminal_id)
         self._running_children[parent].remove(child_id)
-        self._send_child_state(parent, child_id, {"state": "idle", "stopReason": stop_reason})
+        state: dict[str, Any] = {"state": "idle"}
+        if stop_reason is not None:
+            state["stopReason"] = stop_reason
+        self._send_child_state(parent, child_id, state)
 
     def _finish_turn(self, session_id: Any, stop_reason: str | None = None) -> None:
         if stop_reason == "cancelled":

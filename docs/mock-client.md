@@ -129,7 +129,7 @@ anything else `-32601`. Plain reads (`drain_quiet`, `wait_for_response`, `wait_f
 that judge exactly what the agent sends.
 
 - v2: the subagent connection (`test_subagents.py`: one turn, a quiet drain, then `session/list`, `session/new`, and
-  `session/resume`, `session/delete` and `session/close` of the children) reads with
+  `session/resume`, `session/fork` (when advertised), `session/delete` and `session/close` of the children) reads with
   `drain_quiet(..., answer_requests=True)` and `wait_for_response_answering`, which answer like `drive_item_cancel`
   does after a turn.
 - v1: `read_answering(agent, seconds, since=, until=)` reads and answers each request through
@@ -259,7 +259,10 @@ tracking each announced child and its `cancel` capability, state, tool calls and
    `cancelled` prompt response (v1) FAILs 017. A sibling that reports `idle`/`cancelled` is only recorded
    (`acp_tck_cancelled_siblings`), since the Agent may cancel its own delegated work.
 3. `session/cancel` for the parent, so nothing is left behind. In v2, once its turn ends `cancelled`, every descendant
-   that was running and that the parent's work waits on must reach `idle` within `timeout / 2` (202). A descendant counts
+   that was running and that the parent's work waits on must reach `idle` with `stopReason: "cancelled"` within
+   `timeout / 2` (202; an omitted, `null` or other reason FAILs, except a non-cancelled idle within the race window
+   `quiet_period(timeout)` of the cancel, or a child that reported `unknown` and no cancelled idle, which are not
+   judged). A descendant counts
    as waited on only if its parent reported a `background` list after announcing it that does not name it; a child
    announced after the parent's latest list, or a parent that reports no list, leaves it unjudged, because the agent may
    re-send the state when the list changes only as a SHOULD.

@@ -219,6 +219,30 @@ def test_child_control_defect_fails_its_row_only(fixture: str, failing: str, ski
         assert status == expected, f"{req_id}:\n{stdout}"
 
 
+@pytest.mark.parametrize(
+    "fixture", ["cascaded_child_ends_end_turn.py", "cascaded_child_idle_without_stop_reason.py"]
+)
+def test_cascaded_child_that_does_not_confirm_with_cancelled_fails_the_cascade_row(fixture: str):
+    """The parent's cancel reaches the foreground child it waits on, which goes idle about 1 s
+    later (`--timeout 4`: past the 0.5 s race window) with `end_turn`, or with no `stopReason` at
+    all, instead of `cancelled` (`subagents.mdx:404`, prompt-lifecycle.mdx:1485): only `-202` FAILs."""
+    statuses, stdout = _child_control_statuses(fixture, timeout="4")
+    for req_id, status in statuses.items():
+        assert status == ("FAIL" if req_id == "ACP-SUBAGENT-202" else "PASS"), f"{req_id}:\n{stdout}"
+
+
+@pytest.mark.parametrize(
+    "fixture", ["cascaded_child_ends_in_race_window.py", "cascaded_child_state_unknown.py"]
+)
+def test_cascaded_child_that_is_excused_leaves_the_cascade_row_nothing_to_judge(fixture: str):
+    """A cascaded child that ends `end_turn` at once (the cancel raced with ended work,
+    `subagents.mdx:406`) or reports `unknown` and no idle (`subagents.mdx:405`) is not judged:
+    `-202` SKIPs, nothing FAILs, and the other rows still PASS."""
+    statuses, stdout = _child_control_statuses(fixture, timeout="4")
+    for req_id, status in statuses.items():
+        assert status == ("SKIPPED" if req_id == "ACP-SUBAGENT-202" else "PASS"), f"{req_id}:\n{stdout}"
+
+
 def _withdrawal_statuses(fixture: str) -> tuple[dict[str, str], str]:
     """`_child_control_statuses` plus `ACP-SUBAGENT-204`, judged over the same driven turn."""
     result = _run_cli(
