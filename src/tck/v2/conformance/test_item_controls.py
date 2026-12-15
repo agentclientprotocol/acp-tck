@@ -29,7 +29,7 @@ unless that situation occurs.
 
 Once an item of a kind advertised `cancel` at any point in the turn, the run also sends one request
 for an id no update announced: `-206` judges that it is rejected, `-207` (ADVISORY) the code. It
-breaks the client rule at :462/:602, which the probe rules allow because :465/:605 define the
+breaks the client rule at :462/:618, which the probe rules allow because :465/:621 define the
 answer. An agent that never advertises `cancel` may not implement the method, and then its answer
 is `-32601` (error.mdx:44), so the rows SKIP.
 
@@ -43,7 +43,7 @@ a result that comes with such an advertisement is a race and SKIPs.
 
 Once the `-201` request was accepted and the item is final (`-202`), the run sends the same request
 again when the item no longer advertises `cancel`: `-210` judges that it is rejected, `-211`
-(ADVISORY) the code. That request breaks the client rule at :462/:602 like the unknown-id probe, and
+(ADVISORY) the code. That request breaks the client rule at :462/:618 like the unknown-id probe, and
 tool-calls.mdx:465,621 define its answer ("a request that the Client sends again after the first one
 was accepted"). An item that still advertises `cancel` gets the already-final request instead
 (`-204`), so no item is asked twice and `-210` SKIPs.

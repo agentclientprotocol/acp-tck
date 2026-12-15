@@ -80,6 +80,9 @@ First and alone: this slice changes no requirement semantics.
    only, never the pin) and prints "Needs review" first, listing citations inside changed regions that it left as
    written. It is not idempotent and refuses unless `<old-pin>` equals the current `SCHEMA_REVISION`, so bumping the
    pin first blocks it. Fix the "Needs review" citations by hand against the new text.
+   `--fix` rewrites only `.mdx` line numbers. Check every other line citation to the spec repo (`.rs`, `.json`)
+   by hand against the old and new revision: grep `requirements.py`, the maps and the conformance code for
+   `.rs:` and `.json:`.
 2. **Vendor** the schema per `src/tck/v{1,2}/schema/VENDORED.md`: extract the two `.unstable.json` files with `git show <commit>:<path>`, update
    the commit and date there, and update `SCHEMA_REVISION` in `src/tck/v{1,2}/protocol.py`. Do not hand-edit the vendored
    JSON.

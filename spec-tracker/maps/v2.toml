@@ -409,8 +409,8 @@ reason = "No RFC 2119 keyword. Not decidable: whether a key describes the entity
 # --- plain-text fields (no RFC 2119 keyword) ---
 
 [[not_requirement]]
-citation = "docs/protocol/v2/draft/initialization.mdx:481-486; docs/protocol/v2/draft/session-config-options.mdx:101,143,153; docs/protocol/v2/draft/error.mdx:9; docs/protocol/v2/draft/authentication.mdx:102,467; docs/protocol/v2/draft/session-titles.mdx:98; schema/v2/schema.unstable.json#/$defs/Implementation; schema/v2/schema.unstable.json#/$defs/SetSessionTitleResponse @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
-statement = "The `title` in an implementation's `info`, a config option's, select value's and group's `name`, an error's `message`, an authentication method's `name`, an account's `label` and `description`, and the title returned by `session/set_title` are plain text."
+citation = "docs/protocol/v2/draft/initialization.mdx:481-486; docs/protocol/v2/draft/session-config-options.mdx:101,143,153; docs/protocol/v2/draft/error.mdx:9; docs/protocol/v2/draft/authentication.mdx:102,467; docs/protocol/v2/draft/session-titles.mdx:98; docs/protocol/v2/draft/session-list.mdx:190; schema/v2/schema.unstable.json#/$defs/Implementation; schema/v2/schema.unstable.json#/$defs/SetSessionTitleResponse @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
+statement = "The `title` in an implementation's `info`, a config option's, select value's and group's `name`, an error's `message`, an authentication method's `name`, an account's `label` and `description`, the title returned by `session/set_title`, and a `session_info_update`'s `title` are plain text."
 reason = "No RFC 2119 keyword. Not observable: any string is valid plain text, so a client cannot tell intended markup from literal characters."
 
 # --- overview.mdx and error.mdx ---
@@ -565,6 +565,11 @@ reason = "Not observable from a client: it needs the model to resolve a relative
 citation = "docs/protocol/v2/draft/session-setup.mdx:230 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
 statement = "A replayed tool call whose work is no longer running or waiting SHOULD have a final status (`completed`, `failed` or `cancelled`)."
 reason = "Vacuous without control of the history: it needs a replayed tool call whose work was interrupted, and the TCK cannot make an agent leave one behind. A replay of only finished calls passes either way."
+
+[[not_requirement]]
+citation = "docs/protocol/v2/draft/session-setup.mdx:293-294 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
+statement = "Replaying a command reports its message. It does not execute the command again."
+reason = "No RFC 2119 keyword. Not observable: whether the agent re-runs a command is internal, and a command's effects are not visible on the wire."
 
 [[not_requirement]]
 citation = "docs/protocol/v2/draft/session-setup.mdx:296 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
@@ -817,7 +822,7 @@ reason = "Unobservable: whether a request belongs to background work is internal
 [[not_requirement]]
 citation = "docs/protocol/v2/draft/tool-calls.mdx:391 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
 statement = "Agents SHOULD NOT give a permission option a `name` that contradicts its `kind`."
-reason = "Not mechanically decidable: it needs a natural-language judgement of `name`. ACP-PERM-002 covers the other half of the line (acting on a selected option)."
+reason = "Not mechanically decidable: it needs a natural-language judgement of `name`. The line's other half, that neither the display name nor the spelling of `optionId` overrides a rejection, is not part of this entry."
 
 [[not_requirement]]
 citation = "docs/protocol/v2/draft/tool-calls.mdx:393 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"

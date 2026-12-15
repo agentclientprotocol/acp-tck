@@ -57,7 +57,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         citation=_cite(
             "docs/protocol/v1/draft/error.mdx:6-10; "
             "docs/protocol/v1/draft/overview.mdx:314-318; "
-            "agent-client-protocol-schema/src/v1/error.rs:25-49; "
+            "agent-client-protocol-schema/src/v1/error.rs:28-52; "
             "schema/v1/schema.unstable.json#/$defs/Error"
         ),
     ),
@@ -2190,7 +2190,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         capability=None,
         text=(
             "Every error object's `message` is non-empty and free of embedded newlines (the schema "
-            "says it \"should be limited to a concise single sentence\" -- checked leniently, exact "
+            "says it \"SHOULD be limited to a concise single sentence\" -- checked leniently, exact "
             "wording is never asserted); `data` needs no further shape check. Evidence comes from "
             "an unrecognized-method request and an invalid-params `session/new`. A probe the agent "
             "leaves unanswered contributes no sample (silence on the custom method is ACP-EXT-001's "
@@ -2198,7 +2198,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         ),
         citation=_cite(
             "docs/protocol/v1/draft/error.mdx:9; "
-            "agent-client-protocol-schema/src/v1/error.rs:40-42; "
+            "agent-client-protocol-schema/src/v1/error.rs:43-45; "
             "schema/v1/schema.unstable.json#/$defs/Error/properties/message"
         ),
     ),

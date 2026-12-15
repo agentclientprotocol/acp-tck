@@ -139,7 +139,7 @@ async def test_mcp_message_notification_receives_no_response(agent_launch):
     declared `acp` MCP server and only to an agent that advertised `acp`, and `requestId` and
     `method` are required. The spec defines the agent's answer to exactly these inputs:
     `overview.mdx:333` says notifications never receive responses, and the (Draft)
-    MCP-over-ACP RFD repeats it for this envelope (`mcp-over-acp.mdx:225,257`: no response,
+    MCP-over-ACP RFD repeats it for this envelope (`mcp-over-acp.mdx:318,350`: no response,
     "malformed notifications do not receive synthetic replies"). Sent whether or not the agent
     advertises `capabilities.session.mcp.acp`: an agent that does not know the method must stay
     silent too. Only a reply fails this (`_helpers.is_response_line`); an agent that exits

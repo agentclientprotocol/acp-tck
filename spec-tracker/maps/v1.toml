@@ -449,7 +449,7 @@ statement = "An Agent does not guess a child's parentage, and does not temporari
 reason = "Unobservable: a child's true parent is known only to the agent, so a guessed parent cannot be told from a recovered one. A later announcement of the same child under a different parent is judged by ACP-SUBAGENT-005."
 
 [[not_requirement]]
-citation = "docs/protocol/v1/draft/subagents.mdx:152-153,478; docs/rfds/subagents.mdx:201-204 (Completed RFD) @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
+citation = "docs/protocol/v1/draft/subagents.mdx:152-153,470; docs/rfds/subagents.mdx:201-204 (Completed RFD) @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
 statement = "An Agent that keeps an operation unexposed does not later move an already-issued interaction to a different session, and once a child is exposed its new interactions use the child's session ID rather than falling back to the root (MUST NOT / MUST)."
 reason = "Unobservable: which session an interaction belongs to is known only to the agent, so a request sent under the root cannot be told from one that really belongs to the root."
 

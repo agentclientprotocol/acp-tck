@@ -110,7 +110,7 @@ async def test_every_message_update_carries_a_message_id(agent_launch, tmp_path)
 @pytest.mark.capability("capabilities.session")
 async def test_two_prompts_receive_distinct_message_ids(agent_launch, tmp_path):
     """ACP-PATCH-203 (CAPABILITY). Two `session/prompt`s with identical content receive two
-    distinct `messageId`s (`prompt-lifecycle.mdx:401`) -- the v2 analogue of v1's
+    distinct `messageId`s (`prompt-lifecycle.mdx:403`) -- the v2 analogue of v1's
     `duplicate_session_id.py` defect pattern, applied to message ids instead of session ids."""
     async with connected_agent(agent_launch) as agent:
         session_id = await new_session(agent, tmp_path, timeout=agent_launch.default_timeout)

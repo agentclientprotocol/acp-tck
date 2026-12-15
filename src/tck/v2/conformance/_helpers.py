@@ -3680,7 +3680,7 @@ class _StaleProbe(_FollowUpProbe):
 
 class _UnknownProbe(_FollowUpProbe):
     """An id no update announced, in the prompted session, which the agent must answer `-32602`
-    (tool-calls.mdx:465,621). It breaks the client rule at :462/:602 (nothing advertises `cancel`
+    (tool-calls.mdx:465,621). It breaks the client rule at :462/:618 (nothing advertises `cancel`
     for it), which the probe rules allow because the spec defines the answer. Sent only once an
     item of the kind advertised `cancel` during the turn: an agent that never does may not
     implement the method, and then `-32601` is its answer (error.mdx:44)."""
@@ -3701,7 +3701,7 @@ class _UnknownProbe(_FollowUpProbe):
 class _UncancellableProbe(_FollowUpProbe):
     """The first live item (not final, no `exitStatus`) that does not currently advertise
     `cancel`, which the agent must answer `-32602` (tool-calls.mdx:446,465,591,621). It breaks the
-    client rule at :462/:602, which the probe rules allow because the spec defines the answer.
+    client rule at :462/:618, which the probe rules allow because the spec defines the answer.
     Gated like `_UnknownProbe`. An item the main probe already sent a request for is skipped: the
     agent may be cancelling it, and a repeat request would judge the main row's finding again.
 
@@ -3765,7 +3765,7 @@ class _UncancellableProbe(_FollowUpProbe):
 class _RepeatProbe(_FollowUpProbe):
     """The item the main request was accepted for, once it is final and no longer advertises
     `cancel`: a request sent again must get `-32602` (tool-calls.mdx:465,621). It breaks the client
-    rule at :462/:602, which the probe rules allow because the spec defines the answer. An item that
+    rule at :462/:618, which the probe rules allow because the spec defines the answer. An item that
     still advertises `cancel` is `_StaleProbe`'s, and one a follow-up probe already sent a request
     for (`_ItemProbe.claimed`: the stale probe, before the agent withdrew `cancel`) is not sent
     another, so no item is asked twice."""
