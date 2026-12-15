@@ -68,6 +68,7 @@ from ._helpers import (
     session_messages,
     subagent_updates,
     v2_only_agent,
+    wait_for_response_answering,
 )
 
 _DEFAULT_PROMPT_TEXT = "hi"
@@ -123,7 +124,7 @@ async def _ask(agent, method: str, params: dict[str, Any], timeout: float) -> di
     answer within `timeout` or sent a non-object reply."""
     try:
         request_id = await agent.send_request(method, params)
-        entry = await agent.wait_for_response(request_id, timeout=timeout)
+        entry = await wait_for_response_answering(agent, request_id, timeout=timeout)
     except (AgentTimeout, AgentExited):
         return None
     return entry.parsed if isinstance(entry.parsed, dict) else None
@@ -207,7 +208,7 @@ async def _connection_transcript(
             timeout = agent_launch.default_timeout
             session_id = await new_session(agent, tmp_path, timeout=timeout)
             await run_prompt(agent, session_id, [{"type": "text", "text": prompt_text}], timeout=timeout)
-            await drain_quiet(agent, quiet_period(timeout))
+            await drain_quiet(agent, quiet_period(timeout), answer_requests=True)
             transcript = list(agent.transcript)
             probes = await _probe_children(agent, init_result, tmp_path, timeout, transcript, session_id)
             cache.update(agent=agent, transcript=transcript, session_id=session_id, probes=probes)

@@ -55,9 +55,10 @@ the agent to `session/new`, `list`, `resume`, `close`, `prompt`, `cancel`, `upda
   (`_archive_filter_rejection`); `session/delete` also forgets the flag.
 - `session/list` rejects a relative `cwd` filter (`_list_cwd_rejection`) and any cursor
   (`_list_cursor_rejection`, since it never issues one) with `-32602`; each is an overridable hook.
-- A session-scoped request (`session/prompt`, `session/set_config_option`, `session/resume`)
-  naming a session that is not active is answered by `_unknown_session`: `-32002` with
-  `data.sessionId` (`error.mdx:56-58`). Defect fixtures override it, or the handlers, to break it.
+- A session-scoped request (`session/prompt`, `session/set_config_option`, `session/resume`,
+  `tool_call/cancel`, `terminal/cancel`) naming a session that is not active is answered by
+  `_unknown_session`: `-32002` with `data.sessionId` (`error.mdx:56-58`); for the two cancels it
+  comes before the item check (`-32602`). Defect fixtures override it, or the handlers, to break it.
   `session/close` and `session/delete` of an unknown id still succeed.
 - `session/fork` (only when `capabilities.session.fork` is advertised) creates a live session with
   a copy of the source's history; a source it never created is `-32002` via `_unknown_session`,
@@ -1587,10 +1588,28 @@ class ConformingAgent:
                 update = {"sessionUpdate": "terminal_update", "terminalId": item_id, "exitStatus": {"exitCode": 0}}
             self._send_update(session_id, update)
 
+    def _item_session_active(self, session_id: Any) -> bool:
+        """Whether `tool_call/cancel`/`terminal/cancel` may name `session_id`: a live session, or
+        a subagent's child session that holds items of its own (a fixture registers those in
+        `_open_tool_calls`/`_open_terminals` without creating it). A closed session is not."""
+        try:
+            if session_id in self._sessions:
+                return True
+            if session_id in self._closed_sessions:
+                return False
+            return session_id in self._open_tool_calls or session_id in self._open_terminals
+        except TypeError:  # an unhashable `sessionId`
+            return False
+
     def _handle_tool_call_cancel(self, msg_id: Any, params: dict[str, Any]) -> None:
         """`tool_call/cancel` (tool-calls.mdx:464-465): `{}` once accepted, then the
-        confirmation; `-32602` for an id that is not an open cancellable tool call."""
+        confirmation; `-32002` for a session that is not active (`_unknown_session`), checked
+        first (error.mdx:56-58), then `-32602` for an id that is not an open cancellable tool
+        call."""
         session_id, tool_call_id = params.get("sessionId"), params.get("toolCallId")
+        if not self._item_session_active(session_id):
+            self._unknown_session(msg_id, session_id)
+            return
         if tool_call_id not in self._open_tool_calls.get(session_id, []):
             self._error(msg_id, -32602, "Unknown, final or not cancellable tool call")
             return
@@ -1615,8 +1634,12 @@ class ConformingAgent:
 
     def _handle_terminal_cancel(self, msg_id: Any, params: dict[str, Any]) -> None:
         """`terminal/cancel` (tool-calls.mdx:620-621): `{}` once accepted, then the confirmation;
-        `-32602` for an id that is not a running cancellable terminal."""
+        `-32002` for a session that is not active (`_unknown_session`), checked first
+        (error.mdx:56-58), then `-32602` for an id that is not a running cancellable terminal."""
         session_id, terminal_id = params.get("sessionId"), params.get("terminalId")
+        if not self._item_session_active(session_id):
+            self._unknown_session(msg_id, session_id)
+            return
         if terminal_id not in self._open_terminals.get(session_id, []):
             self._error(msg_id, -32602, "Unknown, exited or not cancellable terminal")
             return
@@ -1823,11 +1846,22 @@ class AsksPermissionAgent(ConformingAgent):
     With `permission_tool_call=True` the request carries a `tool_call` subject that creates a
     `pending` tool call. The tool call ends `completed` only when the answer selects an offered
     `allow_*` option, else `cancelled` (tool-calls.mdx:344,349-354,429): the self-test for
-    `ACP-PERM-203`/`ACP-PERM-002`.
+    `ACP-PERM-203`/`ACP-PERM-002`. An approved tool call reports `in_progress` before
+    `completed`.
+
+    With `per_request_option_ids=True` (opt-in) each request's `optionId`s carry the request's
+    number (`allow-once-2`), so an id offered on an earlier request is absent from a later one:
+    the self-test for the `stale_option` policy. The default keeps constant ids, which that
+    policy cannot probe.
     """
 
-    def __init__(self, *, permission_tool_call: bool = False, **kwargs: Any) -> None:
+    def __init__(
+        self, *, permission_tool_call: bool = False, per_request_option_ids: bool = False, **kwargs: Any
+    ) -> None:
         super().__init__(**kwargs)
+        self._per_request_option_ids = per_request_option_ids
+        self._offered_options: dict[Any, list[dict[str, Any]]] = {}  # request id -> options sent
+        self._answered_options: list[dict[str, Any]] = []  # the options of the request being answered
         self._perm_counter = 0
         self._pending_permission: dict[str, Any] | None = None
         self._permission_tool_call = permission_tool_call
@@ -1851,6 +1885,7 @@ class AsksPermissionAgent(ConformingAgent):
             "title": "Allow this action?",
             "options": self._permission_options(),
         }
+        self._offered_options[perm_id] = params["options"]
         subject = self._permission_subject()
         if subject is not None:
             params["subject"] = subject
@@ -1874,12 +1909,12 @@ class AsksPermissionAgent(ConformingAgent):
         }
 
     def _approves(self, outcome: dict[str, Any]) -> bool:
-        """Whether `outcome` selects an offered `allow_*` option; an unmatched `optionId` is not
-        approval (tool-calls.mdx:349-354)."""
+        """Whether `outcome` selects an `allow_*` option offered in the request being answered; an
+        unmatched `optionId` is not approval (tool-calls.mdx:349-354)."""
         return outcome.get("outcome") == "selected" and any(
             option.get("optionId") == outcome.get("optionId")
             and str(option.get("kind")).startswith("allow")
-            for option in self._permission_options()
+            for option in self._answered_options
         )
 
     def _permission_tool_call_status(self, outcome: Any) -> str:
@@ -1889,6 +1924,12 @@ class AsksPermissionAgent(ConformingAgent):
     def _settle_permission_tool_call(self, session_id: Any, outcome: Any) -> None:
         tool_call_id, self._permission_tool_call_id = self._permission_tool_call_id, None
         if tool_call_id is not None:
+            if self._permission_tool_call_status(outcome) == "completed":
+                # An approved operation runs before it completes.
+                self._send_update(
+                    session_id,
+                    {"sessionUpdate": "tool_call_update", "toolCallId": tool_call_id, "status": "in_progress"},
+                )
             self._send_update(
                 session_id,
                 {
@@ -1904,9 +1945,10 @@ class AsksPermissionAgent(ConformingAgent):
         return f"perm-{self._perm_counter}"
 
     def _permission_options(self) -> list[dict[str, Any]]:
+        suffix = f"-{self._perm_counter}" if self._per_request_option_ids else ""
         return [
-            {"optionId": "allow-once", "name": "Allow", "kind": "allow_once"},
-            {"optionId": "reject-once", "name": "Reject", "kind": "reject_once"},
+            {"optionId": f"allow-once{suffix}", "name": "Allow", "kind": "allow_once"},
+            {"optionId": f"reject-once{suffix}", "name": "Reject", "kind": "reject_once"},
         ]
 
     def _handle_response(self, message: dict[str, Any]) -> None:
@@ -1914,6 +1956,7 @@ class AsksPermissionAgent(ConformingAgent):
         if pending is None or message.get("id") != pending["perm_id"]:
             return  # not a reply to our own outstanding permission request
         self._pending_permission = None
+        self._answered_options = self._offered_options.get(pending["perm_id"], [])
         result = message.get("result") or {}
         answer = result.get("outcome") if isinstance(result.get("outcome"), dict) else {}
         self._permission_approved = self._approves(answer)

@@ -53,6 +53,7 @@ from tck.common.plugin import (
 from .. import SPEC
 from ..protocol import (
     AUTHENTICATION_REQUIRED,
+    INTERNAL_ERROR,
     INVALID_PARAMS,
     METHOD_NOT_FOUND,
     PROTOCOL_VERSION,
@@ -365,12 +366,19 @@ def exchange_received(agent: AgentProcess, response_entry: TranscriptEntry) -> l
     return []
 
 
-async def drain_quiet(agent: AgentProcess, quiet: float) -> list[TranscriptEntry]:
+async def drain_quiet(
+    agent: AgentProcess, quiet: float, *, answer_requests: bool = False
+) -> list[TranscriptEntry]:
     """Read whatever the agent sends for up to `quiet` seconds and return everything observed
     (`session/update` notifications and anything else alike) -- the generic "nothing more is
-    coming" drain `ACP-RESUME-202` uses to confirm no replay update trails the response."""
+    coming" drain `ACP-RESUME-202` uses to confirm no replay update trails the response.
+
+    With `answer_requests`, an agent -> client request read meanwhile is answered as
+    `answer_post_turn_requests` does, for a caller that drains while background work (a
+    subagent's) can still ask and the agent may be waiting for the answer."""
     collected: list[TranscriptEntry] = []
     loop = asyncio.get_running_loop()
+    since = len(agent.transcript)
     deadline = loop.time() + quiet
     while True:
         remaining = deadline - loop.time()
@@ -381,7 +389,30 @@ async def drain_quiet(agent: AgentProcess, quiet: float) -> list[TranscriptEntry
         except AgentTimeout:
             break
         collected.append(entry)
+        if answer_requests:
+            await answer_post_turn_requests(agent, entry, since=since)
     return collected
+
+
+async def wait_for_response_answering(agent: AgentProcess, request_id: Any, *, timeout: float) -> TranscriptEntry:
+    """`agent.wait_for_response` that also answers the agent -> client requests read while
+    waiting, as `answer_post_turn_requests` does: a request sent while a child session can still
+    ask may be what the agent waits on before it answers `request_id`. Raises `AgentTimeout` when
+    no response arrives within `timeout`. Unlike `wait_for_response` it leaves the response in
+    `agent.pending()`."""
+    loop = asyncio.get_running_loop()
+    since = len(agent.transcript)
+    deadline = loop.time() + timeout
+    while True:
+        remaining = deadline - loop.time()
+        if remaining <= 0:
+            raise AgentTimeout(
+                f"no response to {request_id!r} within {timeout}s", agent.transcript, stderr=agent.stderr_text()
+            )
+        entry = await agent.read_line(timeout=remaining)
+        if entry.matches_id(request_id):
+            return entry
+        await answer_post_turn_requests(agent, entry, since=since)
 
 
 async def list_sessions(
@@ -2049,7 +2080,9 @@ def last_known_state(agent: AgentProcess, session_id: str) -> Any:
     return state
 
 
-PermissionPolicy = Literal["allow", "reject_once", "unknown_option", "unknown_outcome", "cancelled"]
+PermissionPolicy = Literal[
+    "allow", "reject_once", "unknown_option", "unknown_outcome", "cancelled", "error", "stale_option"
+]
 """How `run_prompt` answers `session/request_permission` (until `session/cancel` is sent):
 `allow` (the default) selects `allow_once`, else `allow_always`, else `reject_once`;
 `reject_once` selects `reject_once`. When the policy's kinds are not offered it never picks
@@ -2057,7 +2090,20 @@ another option (a `*_always` would persist an approval or a standing deny in the
 agent): it sends `session/cancel` and answers `cancelled`. `unknown_option` selects an
 `optionId` the agent never offered; `unknown_outcome` answers a `_`-prefixed custom outcome
 (`UNKNOWN_PERMISSION_OUTCOME`); `cancelled` answers the `cancelled` outcome without sending
-`session/cancel`."""
+`session/cancel`; `error` answers a JSON-RPC error `-32603` (`PERMISSION_ERROR_CODE`), not a
+result (docs/protocol/v2/draft/tool-calls.mdx:346). `stale_option` is for the second or later
+request of a turn: it selects an `optionId` an earlier request offered that this one does not
+(docs/protocol/v2/draft/tool-calls.mdx:350). The first request, and one with no such id, are
+answered like `allow`, the latter with a note (`STALE_OPTION_UNAVAILABLE`) so the caller can skip."""
+
+PERMISSION_ERROR_CODE = INTERNAL_ERROR
+"""The JSON-RPC error code the `error` policy answers with."""
+
+STALE_OPTION_UNAVAILABLE = (
+    "no optionId offered on an earlier request was absent from this one, so there was no stale id to select"
+)
+"""The note `permission_outcome` returns for a second or later request under `stale_option` when
+every earlier `optionId` is offered again (an agent with constant option ids)."""
 
 UNKNOWN_PERMISSION_OPTION_ID = "_tck_unoffered_option"
 """The `optionId` the `unknown_option` policy selects (`_`-prefixed per the extensibility rule)."""
@@ -2067,9 +2113,36 @@ UNKNOWN_PERMISSION_OUTCOME = "_tck_unknown"
 open enum (`#/$defs/RequestPermissionOutcome`, `other` branch) and `_` marks an extension."""
 
 
-def permission_outcome(options: Any, policy: PermissionPolicy) -> tuple[dict[str, Any], str | None]:
-    """The `RequestPermissionOutcome` for `policy`, plus a note when the preferred option kind
-    was not offered (else `None`). Options are picked by `kind`, never by position.
+def permission_error() -> dict[str, Any]:
+    """The answer the `error` policy gives: `{"error": {...}}`, which `permission_reply` sends as
+    a JSON-RPC error response. A `RequestPermissionOutcome` always has an `outcome` key."""
+    return {"error": {"code": PERMISSION_ERROR_CODE, "message": "Internal error"}}
+
+
+def permission_reply(request_id: Any, answer: dict[str, Any]) -> dict[str, Any]:
+    """The JSON-RPC response to a permission request for `answer` (an outcome, or
+    `permission_error()`)."""
+    if "error" in answer:
+        return {"jsonrpc": "2.0", "id": request_id, "error": answer["error"]}
+    return {"jsonrpc": "2.0", "id": request_id, "result": {"outcome": answer}}
+
+
+def _option_ids(options: Any) -> set[str]:
+    """The string `optionId`s of `options`, tolerating malformed entries."""
+    if not isinstance(options, list):
+        return set()
+    return {o["optionId"] for o in options if isinstance(o, dict) and isinstance(o.get("optionId"), str)}
+
+
+def permission_outcome(
+    options: Any, policy: PermissionPolicy, offered_before: frozenset[str] | set[str] = frozenset()
+) -> tuple[dict[str, Any], str | None]:
+    """The answer for `policy` (a `RequestPermissionOutcome`, or `permission_error()` for the
+    `error` policy), plus a note when the preferred option kind was not offered (else `None`).
+    Options are picked by `kind`, never by position. `offered_before` is the `optionId`s the
+    turn's earlier requests offered, which only `stale_option` reads: the first request (empty)
+    is answered like `allow`, with no note; a later one with no id absent from `options` gets
+    `STALE_OPTION_UNAVAILABLE`.
 
     `allow`: `allow_once`, else `allow_always` (noted), else `reject_once` (noted).
     `reject_once`: `reject_once` only. Neither ever selects a `*_always` it was not asked for:
@@ -2082,6 +2155,16 @@ def permission_outcome(options: Any, policy: PermissionPolicy) -> tuple[dict[str
         return {"outcome": "selected", "optionId": UNKNOWN_PERMISSION_OPTION_ID}, None
     if policy == "unknown_outcome":
         return {"outcome": UNKNOWN_PERMISSION_OUTCOME}, None
+    if policy == "error":
+        return permission_error(), None
+    if policy == "stale_option":
+        stale = sorted(offered_before - _option_ids(options))
+        if stale:
+            return {"outcome": "selected", "optionId": stale[0]}, None
+        outcome, note = permission_outcome(options, "allow")
+        if not offered_before:
+            return outcome, note
+        return outcome, STALE_OPTION_UNAVAILABLE if note is None else f"{STALE_OPTION_UNAVAILABLE}; {note}"
     candidates = [o for o in options if isinstance(o, dict)] if isinstance(options, list) else []
 
     def first_of_kind(kind: str) -> dict[str, Any] | None:
@@ -2120,9 +2203,11 @@ def client_cancelled(agent: AgentProcess, session_id: str, since: int) -> bool:
     return False
 
 
-def _answer_permission(options: Any, policy: PermissionPolicy) -> tuple[dict[str, Any], str | None]:
+def _answer_permission(
+    options: Any, policy: PermissionPolicy, offered_before: frozenset[str] | set[str] = frozenset()
+) -> tuple[dict[str, Any], str | None]:
     """`permission_outcome`, recording any fallback note on the current test's report entry."""
-    outcome, note = permission_outcome(options, policy)
+    outcome, note = permission_outcome(options, policy, offered_before)
     if note is not None:
         record_test_property("acp_tck_permission_fallback", note)
     return outcome, note
@@ -2193,7 +2278,7 @@ class ChildPermissionHold:
             return
         held.answered_on = reason
         start = len(agent.transcript)
-        await agent.send_message({"jsonrpc": "2.0", "id": held.request_id, "result": {"outcome": outcome}})
+        await agent.send_message(permission_reply(held.request_id, outcome))
         # Another task may read lines while the write drains, so find the answer itself.
         held.answered_at = next(
             index
@@ -2284,6 +2369,9 @@ class PromptTurn:
     """A note per other `session/request_permission` the policy could not satisfy: the mock
     client sent `session/cancel` and answered `cancelled` instead. Also recorded as the
     `acp_tck_permission_fallback` property."""
+    stale_option_probes: list[tuple[int, str]] = field(default_factory=list)
+    """`(transcript_index, optionId)` for every request the `stale_option` policy answered with an
+    `optionId` an earlier request of the same session offered and the request did not."""
 
 
 async def run_prompt(
@@ -2411,6 +2499,8 @@ async def run_prompt(
     permission_requests: list[tuple[int, TranscriptEntry]] = []
     permission_fallbacks: list[str] = []
     permission_cancels: list[str] = []
+    stale_option_probes: list[tuple[int, str]] = []
+    offered_option_ids: dict[str, set[str]] = {}  # sessionId -> optionIds earlier requests offered
     cancelled_at_index: int | None = None
     state_at_cancel: Any = None
     held_permission: TranscriptEntry | None = None
@@ -2464,9 +2554,7 @@ async def run_prompt(
         return delay_cancel and cancelled_at_index is None
 
     async def _send_permission_answer(request_id: Any, outcome: dict[str, Any]) -> None:
-        await agent.send_message(
-            {"jsonrpc": "2.0", "id": request_id, "result": {"outcome": outcome}}
-        )
+        await agent.send_message(permission_reply(request_id, outcome))
 
     async def _answer_held(reason: str) -> None:
         """Answer the held permission request `cancelled`, once."""
@@ -2615,6 +2703,9 @@ async def run_prompt(
             permission_requests.append((line_index, entry))
             req_params = msg.get("params") if isinstance(msg.get("params"), dict) else {}
             for_this_session = req_params.get("sessionId") == session_id
+            offered_key = str(req_params.get("sessionId"))
+            offered_before = frozenset(offered_option_ids.get(offered_key, ()))
+            offered_option_ids.setdefault(offered_key, set()).update(_option_ids(req_params.get("options")))
             for_background = for_this_session and bool(
                 latest_background and permission_subject_keys(req_params) & latest_background
             )
@@ -2652,7 +2743,13 @@ async def run_prompt(
             if cancelled:
                 outcome: dict[str, Any] = {"outcome": "cancelled"}
             else:
-                outcome, note = _answer_permission(req_params.get("options"), permission)
+                outcome, note = _answer_permission(req_params.get("options"), permission, offered_before)
+                if (
+                    permission == "stale_option"
+                    and outcome.get("optionId") in offered_before
+                    and outcome["optionId"] not in _option_ids(req_params.get("options"))
+                ):
+                    stale_option_probes.append((line_index, outcome["optionId"]))
                 if note is not None and outcome["outcome"] == "cancelled" and for_background:
                     # `session/cancel` does not cover listed background work
                     # (prompt-lifecycle.mdx:1471,1477), so only this request is declined
@@ -2818,6 +2915,7 @@ async def run_prompt(
         action_sent_at_index=action_sent_at_index,
         permission_fallbacks=permission_fallbacks,
         permission_cancels=permission_cancels,
+        stale_option_probes=stale_option_probes,
     )
 
 
@@ -3126,6 +3224,191 @@ async def prompt_during_active_work(
     return _result("held", None)
 
 
+@dataclass(frozen=True)
+class PromptAfterCancel:
+    """The outcome of `prompt_after_cancel`. Indices are transcript line indices."""
+
+    turn: PromptTurn
+    """The first prompt's turn (the cancelled one); its `on_action` wrote `session/cancel` and
+    prompt B."""
+    b_id: Any
+    b_response: TranscriptEntry | None
+    """Prompt B's response, or `None` if none arrived within `timeout` of the first turn's end."""
+    b_response_index: int | None
+    cancel_index: int | None
+    """The `session/cancel` write; `None` when the scenario did not get that far."""
+    b_sent_index: int | None
+    """Prompt B's write, right after the cancel."""
+    cancelled_idle_index: int | None
+    """The first `idle` with `stopReason: "cancelled"` the TCK read for the session at or after
+    the cancel."""
+    b_end_index: int | None
+    """B's turn-ending `idle`: the first `idle` after an active state that follows the cancelled
+    idle (or, with none, the first turn's end). `None` when B never ran (an error response, or
+    no response and no turn within `timeout`)."""
+    cancel_exercised: bool
+    """`session/cancel` was written while the first prompt's work was `running`/`requires_action`,
+    so it was a real cancellation. A turn the agent finished on its own just before it read the
+    cancel looks the same; the caller applies the race window to `turn`."""
+    idle_before_b_sent: bool
+    """The cancelled idle was read before B was written (its index is between the cancel's and
+    B's). Then B was not sent while cancellation was in progress (docs/protocol/v2/draft/prompt-lifecycle.mdx:1487), and
+    only the "not cancelled by it" half (docs/protocol/v2/draft/prompt-lifecycle.mdx:1471) is exercised. The two writes are back to back, so
+    this holds only if a line was recorded between them; an agent that finishes cancelling before
+    it reads B is indistinguishable from one that holds B."""
+    not_exercised: str | None
+    """Why the scenario does not show a prompt sent right after `session/cancel`, else `None`."""
+
+    @property
+    def b_error(self) -> dict[str, Any] | None:
+        msg = self.b_response.parsed if self.b_response is not None else None
+        error = msg.get("error") if isinstance(msg, dict) else None
+        return error if isinstance(error, dict) else None
+
+
+def _state_updates_since(agent: AgentProcess, session_id: str, start: int) -> list[tuple[int, dict[str, Any]]]:
+    """`(line_index, update)` for every `state_update` of `session_id` the agent sent at or after
+    transcript index `start`."""
+    found: list[tuple[int, dict[str, Any]]] = []
+    for index in range(start, len(agent.transcript)):
+        entry = agent.transcript[index]
+        if entry.direction is not Direction.RECEIVED:
+            continue
+        for msg in iter_messages(entry):
+            update = session_state_update(msg, session_id)
+            if update is not None:
+                found.append((index, update))
+    return found
+
+
+def _turn_end_after(updates: list[tuple[int, dict[str, Any]]], base: int) -> int | None:
+    """The index of the first `idle` that follows an active state, both after line `base`."""
+    active = False
+    for index, update in updates:
+        if index <= base:
+            continue
+        if is_active_state(update.get("state")):
+            active = True
+        elif update.get("state") == "idle" and active:
+            return index
+    return None
+
+
+async def prompt_after_cancel(
+    agent: AgentProcess, session_id: str, first_text: str, *, timeout: float
+) -> PromptAfterCancel:
+    """Write `session/cancel` and a second `session/prompt` (B, `SECOND_PROMPT_TEXT`) back to
+    back while the first prompt's work is active, then follow both to their ends. A prompt
+    received after `session/cancel` is not covered by it (docs/protocol/v2/draft/prompt-lifecycle.mdx:1471), and the
+    agent must not reject it only because cancellation is in progress (docs/protocol/v2/draft/prompt-lifecycle.mdx:1487).
+
+    The first prompt (`first_text`, normally the cancel prompt) runs through `run_prompt`; B is
+    its `on_action`, which sends the cancel and B with no await between the two writes and no
+    gap: on stdio both reach the agent in wire order, which is what "received after" means, and
+    a gap could let the cancelled idle arrive first. `idle_before_b_sent` records whether it did
+    anyway. Afterwards the TCK reads until B's response and, when B was accepted, its turn's
+    `idle` (answering agent requests, `session/request_permission` per the `allow` policy), each
+    for up to `timeout`; neither is required, so a missing one is `None`, not an error.
+    Raises `AgentTimeout` if the first turn never ends."""
+    b_id: Any = None
+    cancel_index: int | None = None
+    b_sent_index: int | None = None
+
+    async def _cancel_then_b() -> Any:
+        nonlocal b_id, cancel_index, b_sent_index
+        await agent.send_notification("session/cancel", {"sessionId": session_id})
+        cancel_index = len(agent.transcript) - 1
+        b_id = await agent.send_request(
+            "session/prompt",
+            {"sessionId": session_id, "prompt": [{"type": "text", "text": SECOND_PROMPT_TEXT}]},
+        )
+        b_sent_index = len(agent.transcript) - 1
+        return b_id
+
+    turn = await run_prompt(
+        agent,
+        session_id,
+        [{"type": "text", "text": first_text}],
+        on_action=_cancel_then_b,
+        cancel_wait=timeout / 4,
+        timeout=timeout,
+    )
+    answer_since = len(agent.transcript)
+
+    def _b_response() -> TranscriptEntry | None:
+        return next(
+            (
+                e
+                for e in agent.transcript
+                if b_id is not None and e.direction is Direction.RECEIVED and e.matches_id(b_id)
+            ),
+            None,
+        )
+
+    def _b_end() -> int | None:
+        if b_sent_index is None:
+            return None
+        updates = _state_updates_since(agent, session_id, b_sent_index)
+        cancelled = next(
+            (i for i, u in updates if u.get("state") == "idle" and u.get("stopReason") == "cancelled"), None
+        )
+        base = cancelled if cancelled is not None else (
+            turn.idle_index if turn.idle_index is not None else turn.response_index
+        )
+        return _turn_end_after(updates, base)
+
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout
+    while b_id is not None:
+        response = _b_response()
+        if response is not None and (
+            (isinstance(response.parsed, dict) and "error" in response.parsed) or _b_end() is not None
+        ):
+            break
+        remaining = deadline - loop.time()
+        if remaining <= 0:
+            break
+        try:
+            entry = await agent.read_line(timeout=remaining)
+        except AgentTimeout:
+            break
+        await answer_post_turn_requests(agent, entry, since=answer_since)
+
+    response = _b_response()
+    response_index = agent.transcript.index(response) if response is not None else None
+    cancelled_idle_index = None
+    if cancel_index is not None:
+        for index, update in _state_updates_since(agent, session_id, cancel_index):
+            if update.get("state") == "idle" and update.get("stopReason") == "cancelled":
+                cancelled_idle_index = index
+                break
+    b_error = isinstance(response.parsed, dict) and "error" in response.parsed if response is not None else False
+    exercised = turn.action_sent_at_index is not None and is_active_state(turn.state_at_cancel)
+    not_exercised = None
+    if turn.action_sent_at_index is None:
+        not_exercised = "the first prompt's turn ended before session/cancel and a second prompt could be sent"
+    elif not exercised:
+        not_exercised = (
+            f"the session was {turn.state_at_cancel!r}, not running/requires_action, when "
+            "session/cancel was written"
+        )
+    return PromptAfterCancel(
+        turn=turn,
+        b_id=b_id,
+        b_response=response,
+        b_response_index=response_index,
+        cancel_index=cancel_index,
+        b_sent_index=b_sent_index,
+        cancelled_idle_index=cancelled_idle_index,
+        b_end_index=None if b_error else _b_end(),
+        cancel_exercised=exercised,
+        idle_before_b_sent=(
+            cancelled_idle_index is not None and b_sent_index is not None and cancelled_idle_index < b_sent_index
+        ),
+        not_exercised=not_exercised,
+    )
+
+
 @dataclass
 class ItemCancel:
     """What cancelling one kind of item (`tool_call/cancel` or `terminal/cancel`) showed."""
@@ -3165,6 +3448,8 @@ class FollowUpCancel:
     item_id: str | None = None
     result: Any = None
     error: dict[str, Any] | None = None
+    response: TranscriptEntry | None = None
+    """The response entry, for `error`/`result`."""
 
 
 @dataclass
@@ -3183,6 +3468,9 @@ class ItemCancelRun:
     terminal_uncancellable: FollowUpCancel = field(default_factory=FollowUpCancel)
     tool_call_repeat: FollowUpCancel = field(default_factory=FollowUpCancel)
     terminal_repeat: FollowUpCancel = field(default_factory=FollowUpCancel)
+    tool_call_unknown_session: FollowUpCancel = field(default_factory=FollowUpCancel)
+    """The main tool call's id requested in a session no one created (`_UnknownSessionProbe`)."""
+    terminal_unknown_session: FollowUpCancel = field(default_factory=FollowUpCancel)
     tool_call_cancel_seen: bool = False
     """Some tool call advertised `cancel` at some point in the turn (the follow-up gate)."""
     terminal_cancel_seen: bool = False
@@ -3325,6 +3613,11 @@ class _FollowUpProbe:
         self.response: TranscriptEntry | None = None
         self.done = False
 
+    probe_session_id: str | None = None
+    """The `sessionId` to send instead of the prompted session's."""
+    claims_target = True
+    """Whether the target is added to `_ItemProbe.claimed`."""
+
     def _target(self, tracker: PatchTracker) -> str | None:
         """The id to send the request for now, or `None` while there is none."""
         raise NotImplementedError
@@ -3348,14 +3641,17 @@ class _FollowUpProbe:
             target = self._target(tracker)
             if target is not None:
                 self.result.item_id = target
-                self.main.claimed.add(target)
+                if self.claims_target:
+                    self.main.claimed.add(target)
                 self.sent_at = now
                 self.request_id = await agent.send_request(
-                    self.main.method, {"sessionId": session_id, self.main.id_field: target}
+                    self.main.method,
+                    {"sessionId": self.probe_session_id or session_id, self.main.id_field: target},
                 )
             return
         if self.response is not None:
             message = self.response.parsed
+            self.result.response = self.response
             if "error" in message:
                 self.result.outcome, self.result.error = "error", message["error"]
             else:
@@ -3484,6 +3780,30 @@ class _RepeatProbe(_FollowUpProbe):
         return item_id
 
 
+UNKNOWN_SESSION_ID = "_tck_unknown_session"
+"""A `sessionId` no one created, `_`-prefixed so it cannot collide with the agent's ids."""
+
+
+class _UnknownSessionProbe(_FollowUpProbe):
+    """The main request's item id, sent in a session no one created (`UNKNOWN_SESSION_ID`): a
+    session-scoped request naming a session that is not active gets `-32002` with
+    `data.sessionId` (docs/protocol/v2/draft/error.mdx:56-58), and the session is checked before
+    the item (`assert_unknown_session_error` judges the response). Sent once an item of the kind
+    advertised `cancel` during the turn (an agent that never does may not implement the method,
+    and then `-32601` is its answer) and the main request was answered. It breaks the client rule
+    that the request goes to an item that advertises `cancel`, which the probe rules allow because
+    the spec defines the answer. The item is the main probe's own, so it is not `claimed`."""
+
+    probe_session_id = UNKNOWN_SESSION_ID
+    claims_target = False
+
+    def _target(self, tracker: PatchTracker) -> str | None:
+        seen = tracker.tool_call_cancel_seen if self.main.kind == "tool_call" else tracker.terminal_cancel_seen
+        if not seen or not self.main.done or self.main.result.outcome == "unanswered":
+            return None
+        return self.main.result.item_id
+
+
 async def answer_post_turn_requests(agent: AgentProcess, entry: TranscriptEntry, *, since: int) -> None:
     """Answer the agent -> client requests in `entry`, a line read after `run_prompt` returned,
     as `run_prompt` would have: `session/request_permission` per the `allow` policy (`cancelled`
@@ -3560,6 +3880,7 @@ async def drive_item_cancel(
     follow_ups += [_UnknownProbe(probe) for probe in probes]
     follow_ups += [_UncancellableProbe(probe, grace=grace) for probe in probes]
     follow_ups += [_RepeatProbe(probe) for probe in probes]
+    follow_ups += [_UnknownSessionProbe(probe) for probe in probes]
     tracker = PatchTracker()
     cursor = since = len(agent.transcript)
     started = last_activity = loop.time()
@@ -3651,6 +3972,8 @@ async def drive_item_cancel(
         terminal_uncancellable=follow_ups[5].result,
         tool_call_repeat=follow_ups[6].result,
         terminal_repeat=follow_ups[7].result,
+        tool_call_unknown_session=follow_ups[8].result,
+        terminal_unknown_session=follow_ups[9].result,
         tool_call_cancel_seen=tracker.tool_call_cancel_seen,
         terminal_cancel_seen=tracker.terminal_cancel_seen,
     )

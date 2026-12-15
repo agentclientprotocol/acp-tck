@@ -5,13 +5,21 @@ from __future__ import annotations
 
 import asyncio
 import json
+import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from tck.common.harness import Direction, TranscriptEntry
+from tck.common.harness import AgentLaunch, AgentProcess, AgentTimeout, Direction, TranscriptEntry
 from tck.v2.conformance._helpers import (
+    UNKNOWN_SESSION_ID,
+    _UnknownSessionProbe,
+    drain_quiet,
+    drive_item_cancel,
+    new_session,
+    v2_only_agent,
+    wait_for_response_answering,
     announced_children,
     child_replay_complete_problems,
     replayed_child_history_problems,
@@ -1370,3 +1378,166 @@ def test_resume_reaction_starts_at_the_first_message_for_the_resumed_session_or_
     # and a live child state_update in flight before the replay no longer breaks its replay_complete
     replay = [_child_state("c"), _sub("p", "c"), _replay_complete("c")]
     assert child_replay_complete_problems(replay[resume_reaction_start(replay, "p") :], "p") == (["c"], [])
+
+
+def _unknown_session_probe(kind: str = "tool_call", *, outcome: str = "confirmed", done: bool = True):
+    method, id_field = ("tool_call/cancel", "toolCallId") if kind == "tool_call" else ("terminal/cancel", "terminalId")
+    main = _ItemProbe(kind, method, id_field, grace=0.5)
+    main.result.outcome, main.result.item_id, main.done = outcome, "i1", done
+    return main, _UnknownSessionProbe(main)
+
+
+def test_unknown_session_probe_uses_the_main_items_id_and_does_not_claim_it():
+    main, probe = _unknown_session_probe()
+    tracker = _tracked(_tool_call("i1", capabilities={"cancel": {}}))
+    assert probe._target(tracker) == "i1"
+    assert probe.probe_session_id == UNKNOWN_SESSION_ID == "_tck_unknown_session"
+    # claiming it would keep `_RepeatProbe` from asking about the item the main request cancelled
+    assert not probe.claims_target
+    assert main.claimed == set()
+
+
+@pytest.mark.parametrize(
+    ("outcome", "done", "advertised"),
+    [
+        ("none", False, True),  # no main request was sent or answered yet
+        ("raced", False, True),  # the main probe is still looking for an item
+        ("unanswered", True, True),  # the main request was never answered
+        ("confirmed", True, False),  # no item of the kind advertised `cancel`
+    ],
+)
+def test_unknown_session_probe_waits_for_an_answered_main_request_and_an_advertised_cancel(
+    outcome, done, advertised
+):
+    main, probe = _unknown_session_probe(outcome=outcome, done=done)
+    tracker = _tracked(_tool_call("i1", capabilities={"cancel": {}} if advertised else None))
+    assert probe._target(tracker) is None
+
+
+def test_unknown_session_probe_covers_terminals_too():
+    main, probe = _unknown_session_probe("terminal")
+    tracker = PatchTracker()
+    tracker.apply("update", {"sessionUpdate": "terminal_update", "terminalId": "i1", "capabilities": {"cancel": {}}})
+    assert probe._target(tracker) == "i1"
+
+
+_FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "agents" / "v2"
+_ITEM_CANCEL_AGENT = (
+    "from _base import ConformingAgent\n"
+    "{extra}"
+    "{name}(capabilities={{'session': {{}}}}, cancellable_work=True).run()"
+)
+_ITEM_FIRST = (
+    "class ItemFirst(ConformingAgent):\n"
+    "    def _item_session_active(self, session_id):\n"
+    "        return True\n"
+)
+
+
+def _drive_items(agent_code: str, tmp_path):
+    code = f"import sys; sys.path.insert(0, {str(_FIXTURES)!r})\n{agent_code}"
+    launch = AgentLaunch(command=[sys.executable, "-c", code], startup_timeout=5.0, default_timeout=2.0)
+
+    async def go():
+        async with v2_only_agent(launch, require_session=True) as agent:
+            session_id = await new_session(agent, tmp_path, timeout=2.0)
+            return agent, await drive_item_cancel(agent, session_id, "__hang__", timeout=2.0)
+
+    return asyncio.run(go())
+
+
+def test_item_cancel_in_an_unknown_session_is_answered_minus_32002_before_the_item_check(tmp_path):
+    agent, run = _drive_items(_ITEM_CANCEL_AGENT.format(extra="", name="ConformingAgent"), tmp_path)
+    assert run.tool_call.outcome == "confirmed" and run.terminal.outcome == "confirmed"
+    for probe, method, main, id_field in (
+        (run.tool_call_unknown_session, "tool_call/cancel", run.tool_call, "toolCallId"),
+        (run.terminal_unknown_session, "terminal/cancel", run.terminal, "terminalId"),
+    ):
+        assert probe.outcome == "error"
+        assert probe.item_id == main.item_id
+        assert_unknown_session_error(probe.response, method, UNKNOWN_SESSION_ID)
+        sent = [
+            e.parsed["params"]
+            for e in agent.transcript
+            if e.direction is Direction.SENT and (e.parsed or {}).get("method") == method
+            and e.parsed["params"]["sessionId"] == UNKNOWN_SESSION_ID
+        ]
+        assert sent == [{"sessionId": UNKNOWN_SESSION_ID, id_field: main.item_id}]
+
+
+def test_item_cancel_checking_the_item_before_the_session_is_not_conforming(tmp_path):
+    code = _ITEM_CANCEL_AGENT.format(extra=_ITEM_FIRST, name="ItemFirst")
+    _, run = _drive_items(code, tmp_path)
+    for probe, method in (
+        (run.tool_call_unknown_session, "tool_call/cancel"),
+        (run.terminal_unknown_session, "terminal/cancel"),
+    ):
+        assert probe.outcome == "error" and probe.error["code"] == -32602
+        with pytest.raises(AssertionError, match="expected code -32002"):
+            assert_unknown_session_error(probe.response, method, UNKNOWN_SESSION_ID)
+
+
+_ASKS_THEN_REPORTS = r"""
+import json, sys
+def out(m):
+    sys.stdout.write(json.dumps(m) + "\n"); sys.stdout.flush()
+mode = sys.argv[1]
+if mode == "wait":
+    request = json.loads(sys.stdin.readline())
+out({"jsonrpc": "2.0", "id": "perm-1", "method": "session/request_permission", "params": {
+    "sessionId": "child", "title": "ok?",
+    "options": [{"optionId": "yes", "name": "Yes", "kind": "allow_once"}]}})
+out({"jsonrpc": "2.0", "id": "fs-1", "method": "fs/read_text_file", "params": {}})
+answers = {}
+for _ in range(2):
+    message = json.loads(sys.stdin.readline())
+    answers[message["id"]] = message
+if mode == "wait":
+    out({"jsonrpc": "2.0", "id": request["id"], "result": {"answers": answers}})
+else:
+    out({"jsonrpc": "2.0", "method": "_x/answers", "params": {"answers": answers}})
+sys.stdin.read()
+"""
+
+
+def _answers_launch(mode: str) -> AgentLaunch:
+    return AgentLaunch(
+        command=[sys.executable, "-c", _ASKS_THEN_REPORTS, mode], startup_timeout=2.0, default_timeout=2.0
+    )
+
+
+def _check_answers(answers: dict[str, Any]) -> None:
+    assert answers["perm-1"]["result"] == {"outcome": {"outcome": "selected", "optionId": "yes"}}
+    assert answers["fs-1"]["error"]["code"] == -32601
+
+
+def test_drain_quiet_answers_agent_requests_only_when_asked_to():
+    async def go(answer: bool):
+        async with AgentProcess(_answers_launch("drain")) as agent:
+            return await drain_quiet(agent, 0.6, answer_requests=answer)
+
+    entries = asyncio.run(go(True))
+    reported = [e.parsed for e in entries if (e.parsed or {}).get("method") == "_x/answers"]
+    assert len(reported) == 1
+    _check_answers(reported[0]["params"]["answers"])
+    # the default stays a passive read: the agent never gets an answer, so it never reports
+    assert not [e for e in asyncio.run(go(False)) if (e.parsed or {}).get("method") == "_x/answers"]
+
+
+def test_wait_for_response_answering_answers_requests_the_response_depends_on():
+    async def go():
+        async with AgentProcess(_answers_launch("wait")) as agent:
+            request_id = await agent.send_request("session/resume", {"sessionId": "child"})
+            entry = await wait_for_response_answering(agent, request_id, timeout=2.0)
+            return entry.parsed["result"]["answers"]
+
+    _check_answers(asyncio.run(go()))
+
+
+def test_wait_for_response_answering_times_out_when_no_response_comes():
+    async def go():
+        async with AgentProcess(_answers_launch("drain")) as agent:
+            await wait_for_response_answering(agent, 99, timeout=0.5)
+
+    with pytest.raises(AgentTimeout):
+        asyncio.run(go())

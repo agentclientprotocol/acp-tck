@@ -58,10 +58,16 @@ position or "first option".
 | `unknown_option` | `selected` with an `optionId` the agent never offered (`_tck_unoffered_option`). |
 | `unknown_outcome` (v2 only) | a custom `_`-prefixed outcome (`_tck_unknown`), legal because the outcome is an open enum. |
 | `cancelled` | the `cancelled` outcome, without sending `session/cancel`. |
+| `error` (v2 only) | a JSON-RPC error `-32603`, not a result: an Agent MUST NOT treat an error response as approval (`docs/protocol/v2/draft/tool-calls.mdx:346`). Never a fallback, and the request is still answered `cancelled` once the TCK has cancelled its session. |
+| `stale_option` (v2 only) | for the second or later request of a turn: `selected` with an `optionId` an earlier request of the same session offered and this one does not, which the Agent MUST NOT accept (it matches `optionId` against the options of this request, `docs/protocol/v2/draft/tool-calls.mdx:350`). The first request, and one with no such id, are answered like `allow`; the latter records `STALE_OPTION_UNAVAILABLE` as a fallback, so the test SKIPs. `PromptTurn.stale_option_probes` lists each probe made. |
 
 No policy ever selects a `reject_always`, and only `allow` ever falls back to `allow_always`, because an `*_always`
 persists an approval or a standing deny in the operator's own agent. A fallback is recorded as the
 `acp_tck_permission_fallback` test property and in `PromptTurn.permission_fallbacks`.
+
+`stale_option` can only probe an agent whose option ids differ between requests. Most agents keep constant ids
+(`allow`, `reject`), so against them it SKIPs: no agent MUST do otherwise. The v2 `AsksPermissionAgent` fixture
+(`per_request_option_ids=True`, off by default) numbers its ids per request for the self-test.
 
 **Unsatisfiable policy.** When none of the policy's option kinds is offered, the mock client never picks another
 option. As a conforming client does before answering a pending request `cancelled`, it sends `session/cancel` for
@@ -109,6 +115,15 @@ trigger and no `hold_permission`, the trigger fires when the first one arrives. 
 `ACP-SUBAGENT-203` (`session/close` once the first child request is held) and the child-cancel driver
 (`ACP-SUBAGENT-204`, below) use it.
 
+## Requests outside a turn (v2 only)
+
+Background work, including a subagent's, may ask for permission after a turn's idle, and the agent may wait for the
+answer before it answers anything else. The v2 subagent connection (`test_subagents.py`: one turn, a quiet drain,
+then `session/list`, `session/new`, and `session/resume`, `session/delete` and `session/close` of the children)
+therefore reads with `drain_quiet(..., answer_requests=True)` and `wait_for_response_answering`, which answer like
+`drive_item_cancel` does after a turn: `session/request_permission` per the `allow` policy, anything else `-32601`.
+Plain `drain_quiet` stays a passive read, for the rows that judge exactly what the agent sends.
+
 ## Background-work permission requests (v2 only)
 
 A request whose `subject` names an item in the session's latest `state_update.background` list (a terminal, tool
@@ -143,6 +158,30 @@ Anything else is judged normally: `cancelled` passes; an error or a late non-`ca
 `quiet_period(timeout)` is `timeout / 10` clamped to 0.5-2.0 s.
 `--cancel-prompt TEXT` gives a real agent enough work to still be in flight when the trigger lands.
 
+## A prompt right after `session/cancel` (v2 only)
+
+`prompt_after_cancel` drives a prompt B that is received after `session/cancel`, which that cancel does not cover
+(`docs/protocol/v2/draft/prompt-lifecycle.mdx:1471`); the Agent MUST NOT reject it only because cancellation is in
+progress, and may hold it with its response pending (`docs/protocol/v2/draft/prompt-lifecycle.mdx:1487`). The first
+prompt (the cancel prompt) goes through `run_prompt` with B as its `on_action`. On the first active state the driver
+writes `session/cancel` and B back to back, with no await and no gap between the writes: on stdio the agent reads them
+in wire order, which is what "received after" means, and neither official SDK reorders them. A gap would only hide
+an agent that mishandles the race, and could let the cancel finish first. Afterwards the driver reads for up to
+`timeout` for B's response and, if B was accepted, B's turn-ending `idle`, answering agent requests as it does after a
+turn (`allow`, and not `cancelled`: the cancel no longer applies to B).
+
+`PromptAfterCancel` returns B's id and response and the transcript indices of the cancel, B's write, the first
+`cancelled` idle and B's turn-ending idle (`None` for one that never came), plus:
+
+- `cancel_exercised`: the session was `running`/`requires_action` when `session/cancel` was written. A turn the agent
+  finished on its own just before it read the cancel looks the same, so a test applies the race window
+  (`skip_if_turn_end_race_not_exercised`) to `turn`;
+- `idle_before_b_sent`: the cancelled idle was read before B was written. Then B was not sent while cancellation was in
+  progress, and only "a prompt received after the cancel is not cancelled by it" is exercised, not the "in progress"
+  part, which a test reports as not exercised. With the writes back to back the TCK reads nothing in between, so this is
+  true only if a line was recorded between them. An agent that finishes cancelling before it reads B cannot be told
+  from one that holds B, so a client never sees "in progress" directly.
+
 ## Cancelling a single item (v2 only)
 
 `ACP-TOOLCANCEL-*` and `ACP-TERMCANCEL-*` use `drive_item_cancel` instead of `run_prompt`'s trigger. It sends
@@ -165,6 +204,11 @@ prompt essentially never does) and reads the turn in wire order, tracking each t
   currently advertise `cancel`, it sends one request, which must be rejected (`-208`/`-209` rows), on the same
   grounds. A result is not judged when that item's advertisement of `cancel` arrives after the request was sent, up to
   `quiet_period(timeout)` after the response: the agent may rightly accept once the item became cancellable;
+- once an item of a kind has advertised `cancel` and its main request was answered, it sends the main item's request
+  again with `sessionId: "_tck_unknown_session"` (`ItemCancelRun.tool_call_unknown_session` /
+  `terminal_unknown_session`), which must get `-32002` with `data.sessionId`: the session is checked before the item
+  (`docs/protocol/v2/draft/error.mdx:56-58`). The response is `FollowUpCancel.response`, judged with
+  `assert_unknown_session_error`. It does not count as a further request for that item, so the repeat probe still runs;
 - once nothing more is live (nothing new for `max(quiet_period(timeout), timeout / 4)`, `quiet_period(timeout)` after
   the turn's idle, or `timeout` since the prompt), it sends its own `session/cancel` for the turn.
 
