@@ -299,7 +299,7 @@ spec commit recorded in `src/tck/v1/schema/VENDORED.md`.
   status, never repeated, `not_required` and `authenticated` consistent with `session/new` and `accounts`)
 - Client-capability negatives: the agent must never call `fs/*`, `terminal/*`, or `elicitation/create`, or send
   notice, compaction, plan, subagent, prompt-suggestion or cursor updates, when the client didn't advertise the
-  matching capability (`ACP-CLIENTCAP-001`..`009`)
+  matching capability (`ACP-CLIENTCAP-001`..`009`; a `plan: null` client counts as not advertising `plan`)
 - Subagents: over a connection that advertises `clientCapabilities.subagents`, an agent that exposes a
   child must announce it before any traffic for it, keep the association and `session` references consistent, report
   absolute directories and schema-valid state, reject requests that name a child, and never list one in `session/list`
@@ -307,8 +307,9 @@ spec commit recorded in `src/tck/v1/schema/VENDORED.md`.
 - Error codes: unknown sessions (`session/set_title` included, and an empty title), requests before `initialize`,
   unadvertised methods, unknown modes and config values, reserved-range codes
 - Extensibility and hygiene: `_`-prefixed custom methods must get a response (`ACP-EXT-001`), custom notifications
-  are ignored, `_meta` passthrough, unknown top-level keys (including on error objects), error message shape and
-  `-32602` for invalid params
+  are ignored, `_meta` passthrough, agent-sent W3C trace-context `_meta` keys (`traceparent`, `tracestate`,
+  `baggage`) carrying trace-context values (`ACP-META-002`, SKIPs when the agent emits none), unknown top-level keys
+  (including on error objects), error message shape and `-32602` for invalid params
 - Transport/JSON-RPC hygiene: stdio framing, envelope validation, unrecognised-method handling, no replies to
   notifications, `$/cancel_request` (unknown ids, and an in-flight `session/prompt`)
 - `INFORMATIONAL` probes (reported only, spec silent or reference agents disagree): malformed JSON, structurally-invalid

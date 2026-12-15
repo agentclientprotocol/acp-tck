@@ -44,7 +44,10 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         tier=Tier.MANDATORY,
         capability=None,
         text="A response's `id` echoes the request `id` exactly, for both integer and string ids.",
-        citation=_cite("agent-client-protocol-schema/src/v1/rpc.rs:11-13"),
+        citation=_cite(
+            "docs/protocol/v1/draft/overview.mdx:12-14; "
+            "agent-client-protocol-schema/src/v1/rpc.rs:11-13"
+        ),
     ),
     Requirement(
         id="ACP-JSONRPC-002",
@@ -1647,12 +1650,15 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         capability=None,
         text=(
             "The agent MUST NOT send `plan_update` or `plan_removed` unless the client "
-            "advertised `clientCapabilities.plan` -- checked the same way as ACP-CLIENTCAP-004. "
-            "An agent that never sends these passes vacuously."
+            "advertised `clientCapabilities.plan` -- checked the same way as ACP-CLIENTCAP-004, "
+            "over two connections: one with `clientCapabilities: {}` and one with "
+            "`clientCapabilities.plan: null`, which the docs say is the same as omitted (the "
+            "Client does not advertise support). An agent that never sends these passes vacuously."
         ),
         citation=_cite(
             "docs/protocol/v1/draft/agent-plan.mdx:10,53; "
             "docs/protocol/v1/draft/prompt-turn.mdx:25-26; "
+            "docs/protocol/v1/draft/initialization.mdx:174-178; "
             "schema/v1/schema.unstable.json#/$defs/PlanCapabilities"
         ),
     ),
@@ -1784,8 +1790,10 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "the rule applies again on every load, and exempt only a replayed "
             "`session_message`'s participants), so this is a discrepancy kept on the Completed "
             "RFD's basis: judging a replayed reference against the load's own announcements "
-            "would be stricter than the RFD allows. A reference does not count as traffic "
-            "carrying the child's ID, so it never FAILs `ACP-SUBAGENT-001`. Shared id with v2."
+            "would be stricter than the RFD allows. This is a likely spec gap that may be "
+            "tightened upstream; the exemption may then be removed. A reference does not count "
+            "as traffic carrying the child's ID, so it never FAILs `ACP-SUBAGENT-001`. Shared id "
+            "with v2."
         ),
         citation=_cite(
             "docs/protocol/v1/draft/subagents.mdx:88,92,525; "
@@ -1896,13 +1904,19 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "same transcript; `null` clears, omitted keeps), they identify different sessions. A "
             "message a session sends to itself FAILs, whatever session the update is sent on "
             "(`ACP-SUBAGENT-008` judges only messages with different participants, so one defect "
-            "never FAILs both). Stated only by the Subagents RFD (Completed RFD: `they identify "
-            "different sessions`), so the row is capped at CAPABILITY and gated by "
-            "`inferred:subagents` (documentation-only). Judged for every `session_message` over "
+            "never FAILs both). The adopted docs imply two views of a message, one in the "
+            "sender's transcript and one in the recipient's (`subagents.mdx:285-286`), but do not "
+            "say the participants differ. The Completed Subagents RFD states it (`they identify "
+            "different sessions`) and is used as the reference because the adopted docs have a "
+            "gap, so the row is capped at CAPABILITY and gated by `inferred:subagents` "
+            "(documentation-only). Judged for every `session_message` over "
             "the connection that advertised `subagents` (see `ACP-SUBAGENT-001` for its scope); "
             "SKIPs when no message has both participants known. Shared id with v2."
         ),
-        citation=_cite("docs/rfds/subagents.mdx:483-486 (Completed RFD)"),
+        citation=_cite(
+            "docs/protocol/v1/draft/subagents.mdx:285-286; "
+            "docs/rfds/subagents.mdx:483-486 (Completed RFD)"
+        ),
     ),
     Requirement(
         id="ACP-SUBAGENT-008",
@@ -1914,14 +1928,20 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "transcript holds the outgoing view and the recipient's the incoming view, so an "
             "update sent on a third session FAILs. Participants are stored across upserts of the "
             "same `messageId`, as for `ACP-SUBAGENT-007`, whose equal-participant case this row "
-            "leaves out. Stated only by the Subagents RFD (Completed RFD: `the outer "
-            "params.sessionId matches one of them`), so the row is capped at CAPABILITY and gated "
-            "by `inferred:subagents`. Judged for every `session_message` over the connection that "
+            "leaves out. The adopted docs imply the two views, the sender's outgoing one and the "
+            "recipient's incoming one (`subagents.mdx:285-286`), but do not say which session the "
+            "outer `params.sessionId` is. The Completed Subagents RFD states it (`the outer "
+            "params.sessionId matches one of them`) and is used as the reference because the "
+            "adopted docs have a gap, so the row is capped at CAPABILITY and gated by "
+            "`inferred:subagents`. Judged for every `session_message` over the connection that "
             "advertised `subagents` (see `ACP-SUBAGENT-001` for its scope); SKIPs when no message "
             "has both participants known. A participant that was never announced is "
             "`ACP-SUBAGENT-001`'s. Shared id with v2."
         ),
-        citation=_cite("docs/rfds/subagents.mdx:483-487 (Completed RFD)"),
+        citation=_cite(
+            "docs/protocol/v1/draft/subagents.mdx:285-286; "
+            "docs/rfds/subagents.mdx:483-487 (Completed RFD)"
+        ),
     ),
     Requirement(
         id="ACP-SUBAGENT-009",
@@ -1936,17 +1956,20 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "the referenced view's own participants. A reference to a view the agent never "
             "reported, or to a view with no reference of its own, is not judged (each side is "
             "reported only when observed, and the draft docs add that views are not linked by "
-            "equal IDs alone). The draft docs define what each field names and add only a SHOULD "
-            "to link the two views; the RFD alone states the MUST that both references agree, "
-            "so the row is capped at CAPABILITY and gated by `inferred:subagents`. Judged on the stored state after every `session_message` over "
+            "equal IDs alone). The draft docs imply the two views and add only a SHOULD to link "
+            "them (`subagents.mdx:285-286`); the Completed Subagents RFD alone states the MUST "
+            "that both references agree (`docs/rfds/subagents.mdx:470`). It is used as the "
+            "reference because the adopted docs have a gap, so the row is capped at CAPABILITY "
+            "and gated by `inferred:subagents`. Judged on the stored state after every "
+            "`session_message` over "
             "the connection that advertised `subagents` (see `ACP-SUBAGENT-001` for its scope); "
             "SKIPs when no two views were found that both carry a reference, so no link was "
             "judged. `session_message_chunk` carries no identity, so is not judged. Shared id "
             "with v2."
         ),
         citation=_cite(
+            "docs/protocol/v1/draft/subagents.mdx:285-286; "
             "docs/rfds/subagents.mdx:464-473 (Completed RFD); "
-            "docs/protocol/v1/draft/subagents.mdx:286; "
             "docs/protocol/v1/draft/prompt-turn.mdx:98-102; "
             "docs/protocol/v1/draft/schema.mdx:8663,8677"
         ),
@@ -2617,6 +2640,23 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "docs/protocol/v1/draft/extensibility.mdx:10-14,37-43; "
             "schema/v1/schema.unstable.json#/$defs/PromptRequest/properties/_meta"
         ),
+    ),
+    Requirement(
+        id="ACP-META-002",
+        tier=Tier.ADVISORY,
+        capability=None,
+        text=(
+            "Wherever the agent emits a `_meta` object (any depth outside another `_meta`) with a "
+            "root `traceparent`, `tracestate` or `baggage` key during an ordinary `session/new` "
+            "+ `session/prompt` exchange, the value is trace-context shaped: `traceparent` "
+            "matches the W3C Trace Context grammar (`version-trace_id-parent_id-trace_flags`, "
+            "lowercase hex, no all-zero ids); `tracestate` and `baggage` are only checked to be strings. A `null` "
+            "value is not judged. Passive: the TCK sends no probe for it, so it SKIPs when the "
+            "agent emits none of these keys, and on `-32000` from `session/new` (without the "
+            "`AUTH-GATED:` marker, since an ADVISORY row must not block the verdict). ADVISORY "
+            "because the docs only say these keys SHOULD be reserved for W3C trace context."
+        ),
+        citation=_cite("docs/protocol/v1/draft/extensibility.mdx:37-41"),
     ),
     Requirement(
         id="ACP-ERROR-001",

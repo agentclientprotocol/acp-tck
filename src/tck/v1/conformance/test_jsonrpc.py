@@ -36,7 +36,8 @@ from ._helpers import (
 
 @pytest.mark.requirement("ACP-JSONRPC-001")
 async def test_id_is_echoed_for_integer_and_string_ids(agent_launch, tmp_path):
-    """ACP-JSONRPC-001.
+    """ACP-JSONRPC-001 (overview.mdx:12-14: the protocol follows JSON-RPC 2.0, so a response echoes
+    the request id).
 
     Only ever sends one `initialize` per connection: a second one is unspecified in v1 and a
     strict agent may reject it with `-32600`, falsely FAILing an agent that echoes ids fine.

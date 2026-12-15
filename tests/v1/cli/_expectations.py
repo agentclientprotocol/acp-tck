@@ -64,7 +64,12 @@ _SUBAGENT_CANCEL_IDS = {"ACP-SUBAGENT-016", "ACP-SUBAGENT-017"}
 _SUBAGENT_PROBE_IDS = {"ACP-SUBAGENT-018", "ACP-SUBAGENT-019", "ACP-LIST-004"}
 _SUBAGENT_STATE_IDS = {"ACP-SUBAGENT-020"}
 
-_ADVISORY_IDS = _SUBAGENT_ADVISORY_IDS | _SUBAGENT_STATE_IDS | {
+# Passive ADVISORY rows that SKIP unless an agent happens to emit the thing they judge (the TCK sends
+# no probe for it), so they SKIP against every conforming fixture: `ACP-META-002` needs an agent-sent
+# `traceparent`/`tracestate`/`baggage` `_meta` key.
+_PASSIVE_IDS = {"ACP-META-002"}
+
+_ADVISORY_IDS = _SUBAGENT_ADVISORY_IDS | _SUBAGENT_STATE_IDS | _PASSIVE_IDS | {
     "ACP-SUBAGENT-018",
     "ACP-JSONRPC-004",
     "ACP-JSONRPC-005",
@@ -186,7 +191,7 @@ immediately, same as `conforming.py`. So for all of them, `session/cancel` (and
 `ACP-JSONRPC-007`'s `$/cancel_request`) always loses the race and the cancel tests SKIP with
 "cancellation not exercised" rather than PASS or FAIL."""
 
-_CAPABILITY_GATED_IDS = _CAPABILITY_IDS | _SUBAGENT_ADVISORY_IDS | _SUBAGENT_STATE_IDS | {
+_CAPABILITY_GATED_IDS = _CAPABILITY_IDS | _SUBAGENT_ADVISORY_IDS | _SUBAGENT_STATE_IDS | _PASSIVE_IDS | {
     "ACP-SUBAGENT-018",
     "ACP-LOAD-003",
     "ACP-LIST-003",
@@ -220,7 +225,7 @@ _CAPABILITY_GATED_IDS = _CAPABILITY_IDS | _SUBAGENT_ADVISORY_IDS | _SUBAGENT_STA
 """Every id that SKIPs (rather than PASSes) against `conforming.py`, which advertises
 `agentCapabilities: {}` and no modes/configOptions/authMethods -- every CAPABILITY-tier id
 (including `ACP-AUTH-003`, `capability="inferred:authMethods"` and the `inferred:subagents` rows),
-plus the ADVISORY `ACP-SUBAGENT-011..014`, the INFORMATIONAL `ACP-OPTIONS-010` and the twenty-seven ADVISORY ids
+plus the ADVISORY `ACP-SUBAGENT-011..014`, the passive ADVISORY `_PASSIVE_IDS`, the INFORMATIONAL `ACP-OPTIONS-010` and the twenty-seven ADVISORY ids
 (`ACP-LOAD-003`, `ACP-LIST-003`, `ACP-DELETE-002`, `ACP-CLOSE-003`, `ACP-TITLE-001`, `ACP-TITLE-002`, `ACP-TITLE-006`, `ACP-TITLE-007`, `ACP-AUTH-008`..`012`, `ACP-ERROR-004`, `ACP-ERROR-007`,
 `ACP-PERM-001`, `ACP-PERM-002`, `ACP-SUGGEST-004`, `ACP-CURSOR-004`, `ACP-FORK-003`..`005`, `ACP-OPTIONS-007`, `ACP-OPTIONS-008`, `ACP-OPTIONS-009`, `ACP-OPTIONS-013`, `ACP-SYSPROMPT-004`) whose tests are still gated (by a `@pytest.mark.capability(...)`
 marker, for `ACP-ERROR-004`/`007` by what `session/new` returned, for `ACP-PERM-*` by the agent

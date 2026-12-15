@@ -73,3 +73,13 @@ def test_subagent_traffic_is_only_sent_to_a_client_that_advertised_subagents():
         result = _run_cli(fixture, k="test_client_capabilities or test_prompt")
         assert _table_statuses(result.stdout)["ACP-CLIENTCAP-007"] == expected, result.stdout
         assert _table_statuses(result.stdout)["ACP-PROMPT-002"] == "PASS", result.stdout
+
+
+def test_plan_update_to_a_null_plan_client_fails_clientcap_006():
+    """`emits_plan_update_null_plan.py` sends `plan_update` only to a client that sent
+    `clientCapabilities.plan: null`, which initialization.mdx:174-178 treats as not advertised, so
+    the `plan`-less connection stays clean and only the `plan: null` one trips ACP-CLIENTCAP-006.
+    The ACP-PLAN rows' own `plan: {}` connection is not sent it either."""
+    result = _run_cli("emits_plan_update_null_plan.py")
+    assert result.returncode != 0, result.stdout
+    assert _output_fail_ids(result.stdout) == {"ACP-CLIENTCAP-006"}, result.stdout

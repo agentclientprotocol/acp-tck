@@ -102,8 +102,11 @@ async def test_session_content_names_a_known_session(
 ):
     """ACP-SUBAGENT-002. Every `session` tool-call content item names a session the client
     created or one an earlier `subagent_update` on a known session announced. A reference
-    replayed inside the `session/load` exchange is a historical address and is not judged.
-    SKIPs when no `session` content item appears outside a replay."""
+    replayed inside the `session/load` exchange is a historical address and is not judged: the
+    docs state no such exemption (subagents.mdx:92,525; tool-calls.mdx:348-351), so this is a
+    likely spec gap kept on the Completed RFD's basis (docs/rfds/subagents.mdx:645-648) that
+    may be tightened upstream, after which the exemption may be removed. SKIPs when no `session`
+    content item appears outside a replay."""
     conn = await subagents_connection(request, agent_launch, agent_initialize_result, tmp_path)
     references, problems = session_content_references(
         conn.transcript, {conn.session_id}, conn.replay
@@ -172,8 +175,10 @@ async def test_session_message_participants_differ(
     request, agent_launch, agent_initialize_result, tmp_path
 ):
     """ACP-SUBAGENT-007. When both `senderSessionId` and `recipientSessionId` of a
-    `session_message` are known, they identify different sessions. SKIPs when no
-    `session_message` has both participants known."""
+    `session_message` are known, they identify different sessions. The adopted docs only imply
+    the two views (subagents.mdx:285-286); the Completed RFD is the reference for the rule
+    (docs/rfds/subagents.mdx:483-486). SKIPs when no `session_message` has both participants
+    known."""
     conn = await subagents_connection(request, agent_launch, agent_initialize_result, tmp_path)
     found = session_messages(conn.transcript, {conn.session_id})
     if not found.participants_judged:
@@ -186,7 +191,9 @@ async def test_session_message_outer_session_is_a_participant(
     request, agent_launch, agent_initialize_result, tmp_path
 ):
     """ACP-SUBAGENT-008. When both participants of a `session_message` are known and differ,
-    `params.sessionId` is one of them. SKIPs when no `session_message` has both participants
+    `params.sessionId` is one of them. The adopted docs only imply the two views
+    (subagents.mdx:285-286); the Completed RFD is the reference for the rule
+    (docs/rfds/subagents.mdx:483-487). SKIPs when no `session_message` has both participants
     known."""
     conn = await subagents_connection(request, agent_launch, agent_initialize_result, tmp_path)
     found = session_messages(conn.transcript, {conn.session_id})
@@ -200,7 +207,9 @@ async def test_session_message_views_reference_each_other(
     request, agent_launch, agent_initialize_result, tmp_path
 ):
     """ACP-SUBAGENT-009. When both views of one message carry `senderMessageId` /
-    `recipientMessageId`, each names the other's `messageId`. SKIPs when no two such views are
+    `recipientMessageId`, each names the other's `messageId`. The adopted docs only imply the
+    two views (subagents.mdx:285-286); the Completed RFD is the reference for the MUST
+    (docs/rfds/subagents.mdx:464-473, the MUST at :470). SKIPs when no two such views are
     linked."""
     conn = await subagents_connection(request, agent_launch, agent_initialize_result, tmp_path)
     found = session_messages(conn.transcript, {conn.session_id})

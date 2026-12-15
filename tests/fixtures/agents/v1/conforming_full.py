@@ -16,7 +16,8 @@ that capability (see `test_session_config.py`).
 
 For a client that advertised `clientCapabilities.plan` (only the `ACP-PLAN-*` tests do), each
 prompt turn also sends two `plan_update` messages -- an item plan and a markdown plan with an
-absolute `path` -- so ACP-PLAN-002/003/004 PASS non-vacuously. Without `plan`, no plan is sent.
+absolute `path` -- so ACP-PLAN-002/003/004 PASS non-vacuously. Without `plan` (omitted or `null`), no
+plan is sent.
 For a client that advertised `clientCapabilities.session.promptSuggestions` it sends a suggestion
 list after each prompt response and withdraws the previous one when the next prompt is accepted, so
 ACP-SUGGEST-001..004 PASS non-vacuously (`_suggests.py`); the replay on `session/load` has none.
@@ -144,7 +145,7 @@ class ConformingFullAgent(CursorsMixin, SuggestsMixin, HonorsPermissionAgent):
 
     def _handle_prompt(self, msg_id: Any, params: dict[str, Any]) -> None:
         session_id = params.get("sessionId")
-        if session_id in self._sessions and "plan" in self._client_capabilities:
+        if session_id in self._sessions and self._client_capabilities.get("plan") is not None:
             for plan in PLANS:
                 self._notify(
                     "session/update",

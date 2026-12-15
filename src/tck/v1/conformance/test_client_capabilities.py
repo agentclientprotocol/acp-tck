@@ -26,9 +26,10 @@ ACP-CLIENTCAP-004..009 cover client-gated `session/update` kinds rather than req
 compaction, plan operations, subagent updates, prompt suggestions, cursors). These may be sent
 outside a prompt turn too, and compaction, prompt suggestions and cursors also during
 `session/load` replay, so each test scans the whole connection's transcript (see
-`_received_with_no_client_capabilities`), again one id per test. ACP-CLIENTCAP-007 also scans
-tool-call content for `session` items. None of these connections ever advertises
-`subagents`; what an agent sends once it *is* advertised is judged by `test_subagents.py`.
+`_received_with_no_client_capabilities`), again one id per test. ACP-CLIENTCAP-006 also scans
+a connection with `clientCapabilities.plan: null`, which the docs treat as not advertised.
+ACP-CLIENTCAP-007 also scans tool-call content for `session` items. None of these connections
+ever advertises `subagents`; what an agent sends once it *is* advertised is judged by `test_subagents.py`.
 """
 
 from __future__ import annotations
@@ -147,13 +148,18 @@ async def test_no_unadvertised_clientcap_elicitation_call(
 
 
 async def _received_with_no_client_capabilities(
-    agent_launch, agent_initialize_result, tmp_path
+    agent_launch,
+    agent_initialize_result,
+    tmp_path,
+    client_capabilities: dict[str, Any] | None = None,
 ) -> list[TranscriptEntry]:
-    """Every line the agent sent over one connection with `clientCapabilities: {}`:
+    """Every line the agent sent over one connection with `client_capabilities` (default
+    `clientCapabilities: {}`):
     `session/new`, one prompt turn, `session/load` of that session when `loadSession` is
     advertised (to cover replay), then a quiet period for anything sent outside a turn."""
     init_result = agent_initialize_result.result
-    async with connected_agent(agent_launch, client_capabilities={}) as agent:
+    capabilities = {} if client_capabilities is None else client_capabilities
+    async with connected_agent(agent_launch, client_capabilities=capabilities) as agent:
         session_id = await new_session(agent, tmp_path, timeout=agent_launch.default_timeout)
         await run_prompt(
             agent,
@@ -182,10 +188,15 @@ async def _received_with_no_client_capabilities(
 
 
 async def _session_update_kinds_with_no_client_capabilities(
-    agent_launch, agent_initialize_result, tmp_path
+    agent_launch,
+    agent_initialize_result,
+    tmp_path,
+    client_capabilities: dict[str, Any] | None = None,
 ) -> list[str]:
     """The `sessionUpdate` kind of every `session/update` in `_received_with_no_client_capabilities`."""
-    entries = await _received_with_no_client_capabilities(agent_launch, agent_initialize_result, tmp_path)
+    entries = await _received_with_no_client_capabilities(
+        agent_launch, agent_initialize_result, tmp_path, client_capabilities
+    )
     return [kind for entry in entries if (kind := session_update_kind(entry)) is not None]
 
 
@@ -237,12 +248,18 @@ async def test_no_compaction_update_without_client_capability(
 async def test_no_plan_operation_without_client_capability(
     agent_launch, agent_initialize_result, tmp_path
 ):
-    """ACP-CLIENTCAP-006. See module docstring. The baseline `plan` update stays allowed."""
-    kinds = await _session_update_kinds_with_no_client_capabilities(
-        agent_launch, agent_initialize_result, tmp_path
-    )
-    sent = sorted({k for k in kinds if k in ("plan_update", "plan_removed")})
-    assert not sent, f"ACP-CLIENTCAP-006: {sent!r} sent without clientCapabilities.plan advertised"
+    """ACP-CLIENTCAP-006. See module docstring. The baseline `plan` update stays allowed.
+    Judged over two connections: `clientCapabilities: {}`, and `clientCapabilities.plan: null`,
+    which initialization.mdx:174-178 treats the same as omitted (support is not advertised)."""
+    for label, capabilities in (("omitted", None), ("`null`", {"plan": None})):
+        kinds = await _session_update_kinds_with_no_client_capabilities(
+            agent_launch, agent_initialize_result, tmp_path, capabilities
+        )
+        sent = sorted({k for k in kinds if k in ("plan_update", "plan_removed")})
+        assert not sent, (
+            f"ACP-CLIENTCAP-006: {sent!r} sent without clientCapabilities.plan advertised "
+            f"(`plan` {label})"
+        )
 
 
 @pytest.mark.requirement("ACP-CLIENTCAP-007")

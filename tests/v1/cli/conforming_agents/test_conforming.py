@@ -8,6 +8,7 @@ from .._expectations import (
     _CANCEL_IDS,
     _CAPABILITY_GATED_IDS,
     _INFORMATIONAL_IDS,
+    _PASSIVE_IDS,
     _SUBAGENT_CANCEL_IDS,
     _SUBAGENT_IDS,
     _SUBAGENT_PROBE_IDS,
@@ -84,11 +85,12 @@ def test_conforming_full_agent_passes_everything_with_cancel_prompt_hang():
     # The subagent rows SKIP too: `conforming_full.py` exposes no child (`exposes_subagent.py`
     # and `replays_subagent_history.py` exercise them, `cancellable_subagent.py` the cancel rows).
     # ACP-TITLE-006/007 rename during a turn: `conforming_full.py` ends every turn before the rename
-    # can be sent (only the defect fixtures hold one), so they SKIP.
+    # can be sent (only the defect fixtures hold one), so they SKIP. ACP-META-002 SKIPs: it emits no
+    # trace-context `_meta` key (only `emits_w3c_meta.py` and `emits_bad_traceparent.py` do).
     not_applicable = {"ACP-AUTH-005", "ACP-ERROR-006", "ACP-TITLE-006", "ACP-TITLE-007"} | _SUBAGENT_IDS
     not_applicable |= {"ACP-AUTH-009", "ACP-AUTH-010", "ACP-AUTH-012"}
     not_applicable |= _SUBAGENT_CANCEL_IDS
-    not_applicable |= _SUBAGENT_PROBE_IDS | _SUBAGENT_STATE_IDS
+    not_applicable |= _SUBAGENT_PROBE_IDS | _SUBAGENT_STATE_IDS | _PASSIVE_IDS
     for req_id, status in statuses.items():
         if req_id in not_applicable:
             assert status == "SKIPPED", f"{req_id} is {status}, expected SKIPPED (not applicable):\n{result.stdout}"
@@ -119,7 +121,7 @@ def test_conforming_full_agent_without_allow_logout_only_skips_auth_004():
     expected_skips = {"ACP-AUTH-004", "ACP-AUTH-005", "ACP-ERROR-006", "ACP-TITLE-006", "ACP-TITLE-007"}
     expected_skips |= {"ACP-AUTH-009", "ACP-AUTH-010", "ACP-AUTH-012"}
     expected_skips |= _SUBAGENT_IDS | _SUBAGENT_CANCEL_IDS
-    expected_skips |= _SUBAGENT_PROBE_IDS | _SUBAGENT_STATE_IDS
+    expected_skips |= _SUBAGENT_PROBE_IDS | _SUBAGENT_STATE_IDS | _PASSIVE_IDS
     for req_id, status in statuses.items():
         if req_id in expected_skips:
             assert status == "SKIPPED", f"{req_id} is {status}, expected SKIPPED:\n{result.stdout}"
