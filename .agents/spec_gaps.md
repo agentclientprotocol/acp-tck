@@ -163,16 +163,6 @@ Affects: v2.
 
 The finalize-before-removal MUST applies only "When a terminal exits or a tool call ends". No MUST covers a snapshot that drops a terminal without `exitStatus` or a tool call that is not final. What covers that case is the snapshot rule, "A concrete list replaces the previous one" (`docs/protocol/v2/draft/prompt-lifecycle.mdx:217`), and a Client permission: "Once the session is `idle`, a Client **MAY** treat a `pending`, `in_progress`, or `paused` tool call, or a terminal without `exitStatus`, that is not in the latest reported list as abandoned." (`docs/protocol/v2/draft/prompt-lifecycle.mdx:230`).
 
-## Failed lower-version repeated `initialize`: does the earlier initialization stay in effect?
-
-Affects: v2.
-
-Version-mismatch error: "If no supported version is less than or equal to the requested version, the Agent **MUST** reject `initialize` with error code `-32022`" (`docs/protocol/v2/draft/initialization.mdx:112`). "A version-mismatch error does not initialize the connection. The Agent **MUST NOT** begin version-specific operations on that connection, and the Client **SHOULD** close it and inform the user." (`docs/protocol/v2/draft/initialization.mdx:129`).
-
-Repeating initialization: "The Client **MAY** repeat `initialize` any number of times before its first other request, waiting for each response before sending the next. The Agent handles each one like the first and treats the latest successful `initialize` as authoritative. A repeat that fails leaves the previous successful initialization in effect." (`docs/protocol/v2/draft/initialization.mdx:139`).
-
-Take a repeated `initialize`, sent after a successful one, that asks for a version below every version the Agent supports. It fails with `-32022`. `docs/protocol/v2/draft/initialization.mdx:139` says the earlier initialization stays in effect. `docs/protocol/v2/draft/initialization.mdx:129` says a version-mismatch error does not initialize the connection and forbids version-specific operations on that connection. The text does not say which applies.
-
 ## New unstable surface: rewind, quota and `-32003` documentation gaps
 
 Affects: v1 and v2, as noted per item. The session-rewind and quotas-and-limits RFDs are in the Draft stage (`docs/docs.json:220-221`, under the "Draft" group at `docs/docs.json:207`).
