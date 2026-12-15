@@ -162,9 +162,11 @@ async def test_background_items_are_finalized_before_idle_removal(
 ):
     """ACP-STATE-208. A `terminal`/`tool_call` item that an `idle` snapshot drops from the
     previous `background` list had its `exitStatus` or final tool-call status reported first
-    (prompt-lifecycle.mdx:220). A removal in an active snapshot is only recorded: foreground work
-    that waits on an item takes it off the list unfinished (:222). Subagents are not judged: no
-    finalization is defined for them. SKIPs when no idle snapshot removes such an item."""
+    (prompt-lifecycle.mdx:220). At `idle` no foreground work waits on an item, so a dropped item
+    is finished work (prompt-lifecycle.mdx:217,230). A removal in an active snapshot is only
+    recorded: foreground work that waits on an item takes it off the list unfinished
+    (prompt-lifecycle.mdx:222). Subagents are not judged: no finalization is defined for them.
+    SKIPs when no idle snapshot removes such an item."""
     updates = await _session_updates(agent_launch, tmp_path)
     finalized: set[tuple[str, str]] = set()
     previous: set[tuple[str, str]] | None = None
@@ -247,9 +249,8 @@ async def test_background_list_is_resent_when_work_starts_while_idle(
     reports `running` when it starts (:166), so an item announced while idle is background work.
     A tool call and the terminal it references stand for each other in the list (:222). Only that
     next `state_update` is judged: a `running`/`requires_action`/`unknown`/custom state, an
-    `idle` without a list, or the item ending first leave it unjudged. A visible housekeeping tool
-    call (:200) cannot be told apart and FAILs. The end half is `ACP-STATE-209`. SKIPs when no
-    item starts while idle."""
+    `idle` without a list, or the item ending first leave it unjudged. The end half is
+    `ACP-STATE-209`. SKIPs when no item starts while idle."""
     updates = await _session_updates(agent_launch, tmp_path)
     tracker = PatchTracker()
     state: Any = None
@@ -295,8 +296,7 @@ async def test_background_list_is_resent_when_work_starts_while_idle(
     assert not unresent, (
         f"{sorted(unresent)!r} started while the session was idle and the next state_update did "
         "not list it as background work (or none followed); the Agent SHOULD re-send the state "
-        "with the updated list when background work starts (prompt-lifecycle.mdx:219). A visible "
-        "housekeeping tool call (:200) cannot be told apart"
+        "with the updated list when background work starts (prompt-lifecycle.mdx:219)"
     )
 
 

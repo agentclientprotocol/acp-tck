@@ -1101,13 +1101,18 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "When an `idle` `state_update` drops a `terminal`/`tool_call` item from the "
             "session's previous `background` list, a `terminal_update` with a non-null "
             "`exitStatus` or a `tool_call_update` with status `completed`/`failed`/`cancelled` "
-            "for it arrived earlier. Removals in a `running`/`requires_action`/`unknown` "
+            "for it arrived earlier. The MUST is worded for items that end, but at `idle` no "
+            "foreground work waits on an item, so the docs give no reason to drop a live one: "
+            "the list is a snapshot, and once idle a client may treat an unfinished item that "
+            "is no longer listed as abandoned. A dropped item is therefore finished work and "
+            "needs its final status first. Removals in a `running`/`requires_action`/`unknown` "
             "snapshot are not judged (foreground work that waits on an item takes it off the "
             "list unfinished), nor are subagent removals. SKIPPED when no idle snapshot "
             "removes such an item."
         ),
         citation=_cite(
-            "docs/protocol/v2/draft/prompt-lifecycle.mdx:220,222; "
+            "docs/protocol/v2/draft/prompt-lifecycle.mdx:217,220,222,230; "
+            "docs/rfds/v2/background-work.mdx:194 (Preview RFD); "
             "schema/v2/schema.unstable.json#/$defs/ToolCallStatus; "
             "schema/v2/schema.unstable.json#/$defs/TerminalUpdate/properties/exitStatus"
         ),
@@ -1144,14 +1149,29 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "Foreground work reports `running` when it starts, so an item announced while idle "
             "is background work. Only the first `state_update` after the announcement is judged, "
             "and not when it is not an `idle` with a list (foreground work may have started) "
-            "nor when the item ends before any `state_update`. A visible housekeeping tool "
-            "call, which the Agent SHOULD NOT list, cannot be told apart and fails. Judged over "
+            "nor when the item ends before any `state_update`. Judged over "
             "one prompt turn plus a quiet drain after it. SKIPPED when no item starts while "
             "idle. The test is gated on `capabilities.session`; ACP-STATE-209 judges the end "
             "of background work."
         ),
         citation=_cite(
             "docs/protocol/v2/draft/prompt-lifecycle.mdx:166,198,200,219,222"
+        ),
+    ),
+    Requirement(
+        id="ACP-STATE-211",
+        tier=Tier.ADVISORY,
+        capability=None,
+        text=(
+            "An `idle` `state_update` for the session with `stopReason: \"error\"` carries a "
+            "non-null `error` (the failure, as a JSON-RPC error object): the Agent SHOULD "
+            "include it. Passive, over one prompt turn: SKIPPED when no such idle is seen, "
+            "since the TCK cannot make an agent fail. The test is gated on "
+            "`capabilities.session`."
+        ),
+        citation=_cite(
+            "docs/protocol/v2/draft/prompt-lifecycle.mdx:1249,1270-1276; "
+            "schema/v2/schema.unstable.json#/$defs/ErrorStopReason/properties/error"
         ),
     ),
     Requirement(
@@ -1813,8 +1833,10 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         capability="capabilities.session",
         text=(
             "After `session/cancel`, if foreground work was active when cancellation took "
-            "effect, the agent sends a `session/update` whose `update` is `{\"sessionUpdate\": "
-            "\"state_update\", \"state\": \"idle\", \"stopReason\": \"cancelled\"}`. A prompt "
+            "effect, the agent sends the pending updates for that work (`ACP-CANCEL-002` judges "
+            "them), then a `session/update` "
+            "whose `update` is `{\"sessionUpdate\": \"state_update\", \"state\": \"idle\", "
+            "\"stopReason\": \"cancelled\"}`. A prompt "
             "cancelled before insertion (`-32800`) with no active state owes no idle."
         ),
         citation=_cite(
@@ -2040,12 +2062,56 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         ),
     ),
     Requirement(
+        id="ACP-CANCEL-215",
+        tier=Tier.CAPABILITY,
+        capability="capabilities.session",
+        text=(
+            "After a landed `session/cancel` followed at once by a `session/prompt` B that the "
+            "agent accepts (the `ACP-CANCEL-216` scenario), B's turn does not end before the "
+            "cancelled idle: no `idle` for the session with a stop reason other than "
+            "`cancelled` (or none) arrives between B's write and the first `idle` with "
+            "`stopReason: \"cancelled\"`. With no cancelled idle at all, B's turn ending after "
+            "the first prompt's own non-`cancelled` idle FAILs too. Messages and states between "
+            "B's insertion and the cancelled idle are not judged: B may be inserted and "
+            "acknowledged before it, and the cancelled work's pending updates may still come. "
+            "SKIPPED when the cancel did not land (as for `ACP-CANCEL-216`) or B was not "
+            "accepted."
+        ),
+        citation=_cite(
+            "docs/protocol/v2/draft/prompt-lifecycle.mdx:1451,1487; "
+            "docs/protocol/v2/draft/cancellation.mdx:53-55; "
+            "docs/protocol/v2/draft/schema.mdx:674-678"
+        ),
+    ),
+    Requirement(
+        id="ACP-CANCEL-216",
+        tier=Tier.CAPABILITY,
+        capability="capabilities.session",
+        text=(
+            "A `session/prompt` B written right after `session/cancel` (the two back to back, "
+            "while the first prompt's work is `running`/`requires_action`) is neither cancelled "
+            "by that cancel nor rejected because cancellation is in progress: B is answered "
+            "with a success (its `messageId` receipt; `ACP-PROMPT-201` judges its shape), "
+            "possibly held until after the cancelled idle. `-32800` or any other error FAILs, "
+            "as does B left unanswered for `--timeout` after the cancelled idle. B unanswered "
+            "with no cancelled idle SKIPs (it may still be held while cancellation runs). "
+            "SKIPPED when the cancel did not land, by `ACP-CANCEL-001`'s race window; a "
+            "cancelled idle after the cancel shows it landed. When the cancelled idle was read "
+            "before B was written, only the \"not cancelled by it\" half is exercised, not "
+            "\"in progress\"; the test records this."
+        ),
+        citation=_cite(
+            "docs/protocol/v2/draft/prompt-lifecycle.mdx:1451,1471,1487; "
+            "docs/rfds/v2/prompt.mdx:375 (Preview RFD)"
+        ),
+    ),
+    Requirement(
         id="ACP-INFO-CANCEL-201",
         tier=Tier.INFORMATIONAL,
         capability=None,
         text=(
             "Record (never assert) the agent's behaviour on `session/cancel` for an active "
-            "session with no foreground work (no completion update is required) and for a "
+            "session with no foreground work (no additional idle update is required) and for a "
             "session that is not active, one closed on this connection and one never created "
             "(the agent ignores it). Nothing beyond `ACP-CANCEL-205`'s no-response rule is "
             "assertable."

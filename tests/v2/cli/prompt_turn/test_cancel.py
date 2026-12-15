@@ -39,6 +39,57 @@ def test_inserts_cancelled_held_prompt_fails_only_cancel_214():
     assert statuses["ACP-PROMPT-209"] == "PASS", result.stdout
 
 
+def test_cancel_rejects_next_prompt_fails_only_cancel_216():
+    """The prompt written right after `session/cancel` is answered `-32800`: `ACP-CANCEL-216`
+    FAILs (CAPABILITY, so the run is non-conformant) and `ACP-CANCEL-215` SKIPs, since the prompt
+    was not accepted. No other cancel row moves."""
+    result = _run_cli(
+        FIXTURES_DIR_V2,
+        "cancel_rejects_next_prompt.py",
+        protocol_version=2,
+        cancel_prompt="__hang__",
+        k="cancel",
+    )
+    assert result.returncode != 0
+    statuses = _table_statuses(result.stdout)
+    assert _fails(statuses) == {"ACP-CANCEL-216"}, result.stdout
+    assert statuses["ACP-CANCEL-215"] == "SKIPPED", result.stdout
+    assert "cancelled by it" in result.stdout, result.stdout
+
+
+def test_cancel_idle_after_next_turn_fails_only_cancel_215():
+    """The prompt written right after `session/cancel` runs to its `end_turn` idle before the
+    cancelled idle: `ACP-CANCEL-215` FAILs and `ACP-CANCEL-216` PASSes (the prompt was accepted).
+    Scoped to the two tests of the scenario: without a later prompt the fixture never sends the
+    cancelled idle."""
+    result = _run_cli(
+        FIXTURES_DIR_V2,
+        "cancel_idle_after_next_turn.py",
+        protocol_version=2,
+        cancel_prompt="__hang__",
+        k="prompt_after_cancel",
+    )
+    assert result.returncode != 0
+    statuses = _table_statuses(result.stdout)
+    assert _fails(statuses) == {"ACP-CANCEL-215"}, result.stdout
+    assert statuses["ACP-CANCEL-216"] == "PASS", result.stdout
+
+
+def test_conforming_agent_passes_the_prompt_after_cancel_rows():
+    """The positive control: with `--cancel-prompt __hang__` the cancel lands, the cancelled idle
+    comes first and the prompt after it runs to its own idle, so `ACP-CANCEL-215/216` PASS."""
+    result = _run_cli(
+        FIXTURES_DIR_V2,
+        "conforming.py",
+        protocol_version=2,
+        cancel_prompt="__hang__",
+        k="prompt_after_cancel",
+    )
+    statuses = _table_statuses(result.stdout)
+    assert statuses["ACP-CANCEL-215"] == "PASS", result.stdout
+    assert statuses["ACP-CANCEL-216"] == "PASS", result.stdout
+
+
 def test_asks_permission_ignores_cancel_fails_cancel_209_only():
     """It withdraws the held request (`ACP-CANCEL-213` PASSes) but resumes `end_turn` on the
     `cancelled` answer."""
@@ -185,6 +236,7 @@ def test_cancel_no_idle_fails_every_cancel_dependent_id():
         "ACP-STATE-203",
         "ACP-STATE-204",
         "ACP-STATE-205",
+        "ACP-STATE-211",
         "ACP-PROMPT-207",
         "ACP-CANCEL-209",
         "ACP-CANCEL-204",
@@ -319,6 +371,7 @@ def test_cancel_returns_error_fails_cancel_203_and_208_only():
         "ACP-STATE-203",
         "ACP-STATE-204",
         "ACP-STATE-205",
+        "ACP-STATE-211",
         "ACP-PROMPT-207",
         "ACP-PROMPT-003",
         "ACP-PROMPT-211",
@@ -451,6 +504,7 @@ def test_cancel_wrong_stop_reason_fails_cancel_001_203_206_207_only():
         "ACP-STATE-203",
         "ACP-STATE-204",
         "ACP-STATE-205",
+        "ACP-STATE-211",
         "ACP-PROMPT-207",
         "ACP-PROMPT-003",
         "ACP-RESUME-202",

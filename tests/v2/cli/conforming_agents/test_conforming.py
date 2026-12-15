@@ -95,6 +95,7 @@ _FULL_EXPECTED_SKIPS = {
     "ACP-META-204",
     "ACP-FORK-206",  # no listed work at fork time
     "ACP-RESUME-222",  # no agent request during a resume (`requests_before_replay_complete.py` sends one)
+    "ACP-STATE-211",  # no turn ends in `error` (`error_idle_with_error.py` exercises it)
 } | _STALE_CANCEL_IDS | _BACKGROUND_SKIP_IDS | _RESUME_BACKGROUND_SKIP_IDS | _BACKGROUND_OTHER_SKIP_IDS | _CHILD_CONTROL_IDS | _CHILD_REPLAY_WITHDRAWAL_IDS
 
 

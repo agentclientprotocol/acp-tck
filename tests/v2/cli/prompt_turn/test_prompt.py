@@ -81,6 +81,7 @@ _NOT_ADVERTISED_OR_EXERCISED_SKIP_IDS = {
     "ACP-PATCH-215",
     "ACP-PATCH-216",
     "ACP-STATE-205",
+    "ACP-STATE-211",
     "ACP-CANCEL-209",
     "ACP-CANCEL-213",
     "ACP-CLOSE-205",
@@ -116,7 +117,9 @@ def test_bad_stop_reason_fails_state_203_only():
     and `"done"` is not a recognised `StopReason` the TCK's race heuristic would excuse as "the
     agent simply finished on its own" (mirrors v1's `bad_stop_reason.py` cascading into
     `ACP-CANCEL-001`). `ACP-CLOSE-002` shares `ACP-CANCEL-208`'s exact test, so it FAILs
-    alongside it too."""
+    alongside it too. `ACP-CANCEL-215` FAILs the same way: the first prompt's `"done"` idle counts
+    as a landed cancel with no cancelled idle, and the prompt sent after the cancel then ends a
+    turn of its own."""
     result = _run_cli(
         FIXTURES_DIR_V2,
         "bad_stop_reason.py",
@@ -133,6 +136,7 @@ def test_bad_stop_reason_fails_state_203_only():
         "ACP-CANCEL-206",
         "ACP-CANCEL-207",
         "ACP-CANCEL-208",
+        "ACP-CANCEL-215",
         "ACP-CLOSE-002",
     }, result.stdout
     assert "VERDICT: NOT CONFORMANT" in result.stdout, result.stdout
@@ -239,6 +243,7 @@ def test_no_idle_after_running_fails_every_run_prompt_dependent_id():
         "ACP-STATE-203",
         "ACP-STATE-204",
         "ACP-STATE-205",
+        "ACP-STATE-211",
         "ACP-PROMPT-207",
         "ACP-CANCEL-209",
         "ACP-CLIENTCAP-003",
@@ -433,6 +438,7 @@ def test_update_wrong_session_fails_every_run_prompt_dependent_id():
         "ACP-STATE-203",
         "ACP-STATE-204",
         "ACP-STATE-205",
+        "ACP-STATE-211",
         "ACP-PROMPT-207",
         "ACP-CANCEL-209",
         "ACP-CLIENTCAP-003",
@@ -518,6 +524,33 @@ def test_idle_without_stop_reason_fails_only_advisory_state_204():
     assert statuses["ACP-STATE-202"] == "PASS", result.stdout
     assert statuses["ACP-STATE-203"] == "SKIPPED", result.stdout
     assert "VERDICT: CONFORMANT" in result.stdout, result.stdout
+
+
+def test_error_idle_without_error_fails_only_advisory_state_211():
+    """Every ordinary turn ends `error` without its `error` object: only the ADVISORY
+    `ACP-STATE-211` FAILs. Scoped to its test: an `error` idle also trips the cancel rows, where
+    `error` is never excused."""
+    result = _run_cli(
+        FIXTURES_DIR_V2,
+        "error_idle_without_error.py",
+        protocol_version=2,
+        k="error_idle_carries_its_error",
+    )
+    statuses = _table_statuses(result.stdout)
+    assert _fails(statuses) == {"ACP-STATE-211"}, result.stdout
+
+
+def test_error_idle_with_error_passes_state_211():
+    """The positive control: the `error` idle carries its `error`, so `ACP-STATE-211` PASSes."""
+    result = _run_cli(
+        FIXTURES_DIR_V2,
+        "error_idle_with_error.py",
+        protocol_version=2,
+        k="error_idle_carries_its_error",
+    )
+    statuses = _table_statuses(result.stdout)
+    assert _fails(statuses) == set(), result.stdout
+    assert statuses["ACP-STATE-211"] == "PASS", result.stdout
 
 
 def test_rejects_prompt_while_busy_fails_only_prompt_209():

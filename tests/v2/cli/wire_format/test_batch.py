@@ -164,6 +164,7 @@ def test_v2_emits_batch_updates_fails_transport_001_only():
         | _CHILD_REPLAY_WITHDRAWAL_IDS
         | {
             "ACP-PROMPT-218",  # the fixture keeps no session across processes
+            "ACP-STATE-211",  # no turn ends in `error`
             "ACP-PROMPT-207",
             "ACP-PROMPTCAP-201",  # every prompt capability is advertised
             "ACP-SUGGEST-001",  # the fixture sends no suggestion

@@ -112,6 +112,8 @@ _CAPABILITY_IDS = {
     "ACP-CANCEL-213",
     "ACP-JSONRPC-007",
     "ACP-CANCEL-214",
+    "ACP-CANCEL-215",
+    "ACP-CANCEL-216",
     "ACP-SESSION-203",
     "ACP-SESSION-204",
     "ACP-SESSION-208",
@@ -244,6 +246,7 @@ _ADVISORY_IDS = {
     "ACP-STATE-204",
     "ACP-STATE-209",
     "ACP-STATE-210",
+    "ACP-STATE-211",
     "ACP-SUGGEST-004",
     "ACP-RESUME-222",
     "ACP-CURSOR-004",
@@ -339,7 +342,8 @@ _ALWAYS_SKIPPED_IDS = {"ACP-CANCEL-204"} | _V2_ONLY_SKIP_IDS | _NO_INITIAL_ACTIV
 # `ACP-CANCEL-208`'s exact test (`test_close_cancels_foreground_work`), so it races the same way;
 # `ACP-CLOSE-203` drives the same close-mid-turn scenario and SKIPs unless the turn ended
 # `cancelled`. `ACP-PROMPT-209`/`ACP-CANCEL-214`/`ACP-INFO-CONCURRENT-201` need the first turn
-# still active when the second prompt is read, so they SKIP for the same reason.
+# still active when the second prompt is read, and `ACP-CANCEL-215`/`216` when `session/cancel`
+# and the prompt after it are written, so they SKIP for the same reason.
 _CANCEL_RACE_SKIP_IDS = {
     "ACP-CANCEL-001",
     "ACP-CANCEL-002",
@@ -348,6 +352,8 @@ _CANCEL_RACE_SKIP_IDS = {
     "ACP-CANCEL-207",
     "ACP-CANCEL-208",
     "ACP-CANCEL-214",
+    "ACP-CANCEL-215",
+    "ACP-CANCEL-216",
     "ACP-ARCHIVE-201",
     "ACP-CLOSE-002",
     "ACP-CLOSE-203",
@@ -526,6 +532,7 @@ _NO_AUTH_SKIP_IDS = {
 
 _CONFORMING_EXPECTED_SKIPS = {
     "ACP-PROMPT-218",  # the fixture keeps no session across processes
+    "ACP-STATE-211",  # no turn ends in `error` (`error_idle_with_error.py` exercises it)
     "ACP-SUGGEST-001",  # the fixture sends no suggestion
     "ACP-SUGGEST-002",
     "ACP-SUGGEST-003",

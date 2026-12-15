@@ -1,7 +1,8 @@
-"""Prompt-turn conformance: ACP-PROMPT-002/003/201/203/207/209/211/220 and ACP-STATE-201..205.
+"""Prompt-turn conformance: ACP-PROMPT-002/003/201/203/207/209/211/220, ACP-STATE-201..205 and
+ACP-STATE-211.
 
-All are `capabilities.session`-gated. `ACP-STATE-204` is ADVISORY on the registry
-(`capability=None`); its test still carries the marker for the SKIP gate.
+All are `capabilities.session`-gated. `ACP-STATE-204`/`211` are ADVISORY on the registry
+(`capability=None`); their tests still carry the marker for the SKIP gate.
 
 The STATE rows judge `run_prompt`'s turn terminator (see its docstring): `terminated_by` says
 whether the turn ended with an idle after an active state, with the confirmed no-active-state
@@ -163,6 +164,29 @@ async def test_turn_ending_idle_carries_a_stop_reason(agent_launch, tmp_path, re
         pytest.skip("the prompt was rejected with no foreground work -- no turn-ending idle")
     assert turn.stop_reason is not None, (
         "the turn-ending idle state_update carries no stopReason"
+    )
+
+
+@pytest.mark.requirement("ACP-STATE-211")
+@pytest.mark.capability("capabilities.session")
+async def test_error_idle_carries_its_error(agent_launch, tmp_path, record_property):
+    """ACP-STATE-211 (ADVISORY). Every `idle` `state_update` for the session with
+    `stopReason: "error"` carries a non-null `error` field, which the Agent SHOULD include
+    (prompt-lifecycle.mdx:1249,1270-1276). Passive over one turn: the TCK cannot make an agent
+    fail, so this SKIPs when no such idle is seen."""
+    turn = await _drive_one_turn(agent_launch, tmp_path)
+    _record_turn(record_property, turn)
+    error_idles = [
+        update
+        for _, update in turn.states
+        if update.get("state") == "idle" and update.get("stopReason") == "error"
+    ]
+    if not error_idles:
+        pytest.skip("no idle state_update with stopReason 'error' was seen")
+    missing = [update for update in error_idles if update.get("error") is None]
+    assert not missing, (
+        f"an idle state_update with stopReason 'error' carries no error (omitted or null): "
+        f"{missing[0]!r}"
     )
 
 

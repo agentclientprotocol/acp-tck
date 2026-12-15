@@ -197,6 +197,11 @@ statement = "When the Agent knows finished work starts follow-up foreground work
 reason = "Unobservable: whether the agent already knows of follow-up foreground work when it removes an item is internal to the agent."
 
 [[not_requirement]]
+citation = "docs/protocol/v2/draft/prompt-lifecycle.mdx:221,1487; docs/protocol/v2/draft/cancellation.mdx:54 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
+statement = "The cancelled idle comes before new foreground work in the session, including agent-initiated work."
+reason = "Partly unobservable: whether a later prompt's work starts between `session/cancel` and the cancelled idle cannot be told, since a repeated snapshot looks like new work and `session/cancel` is a notification, and agent-initiated work has no client trigger. The observable part is ACP-CANCEL-215: the later prompt's turn does not end before the cancelled idle."
+
+[[not_requirement]]
 citation = "docs/protocol/v2/draft/prompt-lifecycle.mdx:222 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
 statement = "A terminal or tool call that foreground work is waiting on is not listed as background work, and the Agent does not also list a tool call whose only live work is a listed terminal (MUST NOT)."
 reason = "Unobservable: the client cannot tell what foreground work is waiting on, or whether a tool call has live work besides its terminal."

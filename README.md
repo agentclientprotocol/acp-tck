@@ -330,10 +330,11 @@ validated against the draft shapes when used. The schema is pinned to the spec c
 - `session/new` baseline, MCP server config (a dead MCP server does not fail `session/new`; a relative stdio
   `command` is rejected with `-32602`), `additionalDirectories`, `systemPrompt` (an unsupported mode or content block
   is rejected with `-32602`), and the state of a new session that is not idle (reported after the response)
-- Core `session/prompt` turn/`state_update` lifecycle (turn completion via `state_update`, not the prompt response),
-  prompts sent during active work, and background work lists
+- Core `session/prompt` turn/`state_update` lifecycle (turn completion via `state_update`, not the prompt response;
+  an `error` idle carries its `error`), prompts sent during active work, and background work lists
 - `session/cancel` (confirmed via a terminating `cancelled` idle `state_update`), including a turn blocked on a
-  permission request, and `$/cancel_request`
+  permission request, a prompt sent right after `session/cancel` (accepted, never rejected or cancelled by it, and
+  its turn does not end before the cancelled idle), and `$/cancel_request`
 - Prompt content capabilities (`image`/`audio`/`embeddedContext`), and rejection of unknown or unadvertised content
 - Prompt `idempotencyKey` (a retry returns the original `messageId` without a second insertion), prompt suggestions,
   and skills (`skill` commands and prompt blocks)
