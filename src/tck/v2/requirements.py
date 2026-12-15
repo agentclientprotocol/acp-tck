@@ -1331,8 +1331,10 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "An `idempotencyKey` is scoped to the session named by `sessionId`: the same key and "
             "prompt sent in another session is a new submission, answered with a success whose "
             "`messageId` is inserted in that session (a user-message update for it follows), "
-            "not as a retry of the first session's message. The ids themselves are not compared, "
-            "since they are only unique within a session."
+            "not as a retry of the first session's message. This includes a session that "
+            "`session/fork` creates from the first one (a second test, gated on "
+            "`capabilities.session.fork`; it SKIPs when the fork fails). The ids themselves are "
+            "not compared, since they are only unique within a session."
         ),
         citation=_cite("docs/protocol/v2/draft/prompt-lifecycle.mdx:480"),
     ),
@@ -1828,7 +1830,8 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         text=(
             "`session/fork` with a `cursorId` the agent did not issue for that session is "
             "rejected with `-32602`: the agent does not fork at another position and does not "
-            "treat the request as if `cursorId` had been omitted (a whole-session fork). Probed "
+            "treat the request as if `cursorId` had been omitted (a fork at a position the "
+            "agent chooses). Probed "
             "on every agent that advertises `fork`, whether or not it announced a cursor, with "
             "a fabricated `cursorId` on the session of ACP-CURSOR-001's connection. The probe "
             "breaks a client MUST (only pass an announced cursor) on purpose, because the docs "
@@ -3640,16 +3643,93 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         ),
     ),
     Requirement(
+        id="ACP-FORK-005",
+        tier=Tier.ADVISORY,
+        capability=None,
+        text=(
+            "An agent that advertises `session.fork` SHOULD announce a cursor with "
+            "`capabilities.fork` for the end of the session each time foreground work ends (the "
+            "`cursor_update` comes before the `state_update` that reports `idle`) and at the end "
+            "of a replay, anchored `after` the last entity in the session. Judged over "
+            "ACP-CURSOR-001's connection, on the session the TCK created: before the idle "
+            "`state_update` that ends each prompt turn, and at the end of each successful "
+            "full-replay `session/resume` (a cursor replayed before `replay_complete`, or before "
+            "the response when there is none). The last entity is the one a message, tool call, "
+            "`session_message` or compaction update reported last, in the order each entity was "
+            "first reported. A window whose last entity has no ID to anchor to is not judged. A "
+            "connection on which a prompt turn ended and the agent announced no `after` cursor "
+            "with `capabilities.fork` at all is an ADVISORY FAIL: the SHOULD is conditioned only "
+            "on `fork`, and v2 needs no client capability for cursors. SKIPs without `fork` and "
+            "when no window was judged. Unstable feature."
+        ),
+        citation=_cite(
+            "docs/protocol/v2/draft/session-fork.mdx:122; "
+            "docs/protocol/v2/draft/prompt-lifecycle.mdx:985-987,1001-1004"
+        ),
+    ),
+    Requirement(
+        id="ACP-FORK-006",
+        tier=Tier.CAPABILITY,
+        capability="capabilities.session.fork",
+        text=(
+            "`session/fork` does not change the source session. The probe forks a session after "
+            "one prompt turn, sends a prompt with text of its own to the new session and waits "
+            "for its turn to end, then replays the source with `session/resume` "
+            "(`replayFrom: {\"type\": \"start\"}`): the replay must not contain the fork's "
+            "prompt text. The statement has no RFC 2119 keyword, but it defines what a fork is "
+            "(\"creates a new session from the history of an existing one\") and an agent opts "
+            "into that by advertising `fork`, so a break is a defect of the feature: CAPABILITY. "
+            "Judged on the text of the replayed user messages and on every replayed line. The "
+            "agent need not retain a prompt, so the row SKIPs when the replay lacks the source's "
+            "own prompt text (nothing to compare), when the fork, the fork's prompt turn or the "
+            "resume does not succeed, and on a `-32000` reply. Unstable feature."
+        ),
+        citation=_cite(
+            "docs/protocol/v2/draft/session-fork.mdx:6,107; "
+            "docs/protocol/v2/draft/session-setup.mdx:146,214,240-243"
+        ),
+    ),
+    Requirement(
+        id="ACP-FORK-007",
+        tier=Tier.CAPABILITY,
+        capability="capabilities.session.fork",
+        text=(
+            "The fork point of a `session/fork` at a cursor is fixed: forking at the cursor "
+            "announced at the end of the first prompt turn copies the history up to that turn "
+            "and nothing after it, also once the source session has gone on. The probe runs a "
+            "second turn on the source, forks at the first turn's end cursor and replays the "
+            "fork with `session/resume` (`replayFrom: {\"type\": \"start\"}`): the replay must "
+            "not contain the second prompt's text. The statements have no RFC 2119 keyword, but "
+            "they define the fork point and the agent opts into them by advertising `fork`, so a "
+            "break is a defect of the feature: CAPABILITY. Judged on the text of the replayed "
+            "user messages. The agent need not retain a prompt, so the row SKIPs when the fork's "
+            "replay lacks the first prompt's text, without a fork-capable cursor announced at "
+            "the end of the first turn, when the fork or the resume does not succeed, and on a "
+            "`-32000` reply. Unstable feature."
+        ),
+        citation=_cite(
+            "docs/protocol/v2/draft/session-fork.mdx:119,125; "
+            "docs/protocol/v2/draft/prompt-lifecycle.mdx:1023; "
+            "docs/protocol/v2/draft/session-setup.mdx:214,240-243"
+        ),
+    ),
+    Requirement(
         id="ACP-FORK-201",
         tier=Tier.CAPABILITY,
         capability="capabilities.session.fork",
         text=(
-            "`session/fork` of an existing session (same `cwd`) succeeds with a schema-valid "
-            "result whose `sessionId` is a non-empty string distinct from the source session's."
+            "`session/fork` of an existing, idle session (same `cwd`) without a `cursorId` "
+            "succeeds. It is sent once with `cursorId` omitted and once with `cursorId: null` "
+            "(the two are equivalent). Each must answer with a schema-valid result whose "
+            "`sessionId` is a non-empty string, new (neither the source's nor the earlier "
+            "fork's). The agent MUST NOT reject a fork only because it has no `cursorId`; any "
+            "error FAILs."
         ),
         citation=_cite(
+            "docs/protocol/v2/draft/session-fork.mdx:41,63,87-97,115,129; "
             "docs/protocol/v2/draft/initialization.mdx:370-374; "
             "docs/protocol/v2/draft/session-setup.mdx:50; "
+            "schema/v2/schema.unstable.json#/$defs/ForkSessionRequest/properties/cursorId; "
             "schema/v2/schema.unstable.json#/$defs/ForkSessionResponse; "
             "schema/v2/schema.unstable.json#/$defs/ForkSessionResponse/properties/sessionId; "
             "schema/v2/schema.unstable.json#/$defs/SessionCapabilities/properties/fork"
@@ -3662,14 +3742,14 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         text=(
             "The forked session is active once `session/fork` responds: a `session/prompt` on "
             "the forked id, with no `session/resume` first, is accepted with a `messageId` and "
-            "the turn reaches a terminating idle. Definitional (the draft docs bold **active**, "
-            "with no RFC keyword), but an unknown or non-active session MUST get `-32002`, so an "
-            "active forked session must be accepted."
+            "the turn reaches a terminating idle. Definitional (the draft docs state it with no "
+            "RFC keyword), but an unknown or non-active session MUST get `-32002`, so an active "
+            "forked session must be accepted."
         ),
         citation=_cite(
+            "docs/protocol/v2/draft/session-fork.mdx:103; "
             "docs/protocol/v2/draft/session-setup.mdx:50; "
-            "docs/protocol/v2/draft/error.mdx:56; "
-            "docs/rfds/session-fork.mdx:66 (Draft RFD)"
+            "docs/protocol/v2/draft/error.mdx:56"
         ),
     ),
     Requirement(
@@ -3680,7 +3760,10 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "`session/fork` of a `sessionId` the agent never created is answered with `-32002` "
             "and `data.sessionId` set to the requested id (a MUST that names the code)."
         ),
-        citation=_cite("docs/protocol/v2/draft/error.mdx:56,70"),
+        citation=_cite(
+            "docs/protocol/v2/draft/session-fork.mdx:134; "
+            "docs/protocol/v2/draft/error.mdx:56,70"
+        ),
     ),
     Requirement(
         id="ACP-FORK-204",
@@ -3693,7 +3776,9 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "is not listed (its existence cannot be established)."
         ),
         citation=_cite(
-            "docs/protocol/v2/draft/error.mdx:70; docs/protocol/v2/draft/session-setup.mdx:54"
+            "docs/protocol/v2/draft/session-fork.mdx:134; "
+            "docs/protocol/v2/draft/error.mdx:70; "
+            "docs/protocol/v2/draft/session-setup.mdx:54"
         ),
     ),
     Requirement(

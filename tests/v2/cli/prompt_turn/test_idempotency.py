@@ -43,6 +43,7 @@ def test_conforming_agents_pass_idempotency_rows():
         ("held_retry_rejected_as_duplicate.py", {"ACP-PROMPT-215"}),
         ("echoes_idempotency_key.py", {"ACP-PROMPT-216"}),
         ("key_scoped_across_sessions.py", {"ACP-PROMPT-217"}),
+        ("key_scoped_across_fork.py", {"ACP-PROMPT-217"}),
         ("forgets_key_across_connections.py", {"ACP-PROMPT-218"}),
         ("rejected_prompt_records_key.py", {"ACP-PROMPT-219"}),
     ],

@@ -346,8 +346,8 @@ validated against the draft shapes when used. The schema is pinned to the spec c
   permission request, a prompt sent right after `session/cancel` (accepted, never rejected or cancelled by it, and
   its turn does not end before the cancelled idle), and `$/cancel_request`
 - Prompt content capabilities (`image`/`audio`/`embeddedContext`), and rejection of unknown or unadvertised content
-- Prompt `idempotencyKey` (a retry returns the original `messageId` without a second insertion), prompt suggestions,
-  and skills (`skill` commands and prompt blocks)
+- Prompt `idempotencyKey` (a retry returns the original `messageId` without a second insertion; a key is scoped to its
+  session, a fork of it included), prompt suggestions, and skills (`skill` commands and prompt blocks)
 - `session/request_permission` flow (a selected `reject_once`, an unoffered or stale `optionId`, an unknown outcome
   or an error answer is never approval; `in_progress` after a grant) and tool-call status rules, `tool_call/cancel`
   and `terminal/cancel` (including `-32002` for a session no one created)
@@ -359,7 +359,9 @@ validated against the draft shapes when used. The schema is pinned to the spec c
   arrays are rejected)
 - Session management: `session/resume` (including replay ordering and `replay_complete`), session cursors,
   `session/list` (most recent first, absolute `additionalDirectories`), `session/set_title` (unknown-session and empty-title errors, stored and listed titles, a rename during a
-  turn, a repeated rename), `session/close`/`delete`, `session/fork`, `session/archive`/`unarchive`,
+  turn, a repeated rename), `session/close`/`delete`, `session/fork` (with or without a cursor, `"cursorId": null`
+  included; the source session stays unchanged, a fork at a cursor keeps its fork point, and the agent should announce
+  a fork cursor at the end of each turn and replay), `session/archive`/`unarchive`,
   `session/set_config_option` (retries, changes during a turn, a `boolean` set with a string)/`configOptions` (unique ids,
   `_`-prefixed custom types), `session/options` (including for an inactive session) and initial `configOptions` values,
   slash commands

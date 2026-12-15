@@ -247,9 +247,9 @@ statement = "Agents SHOULD replace or withdraw the prompt-suggestion list when i
 reason = "Not observable from a client: it cannot tell whether a list still applies, and the spec sets no deadline, so a list that stays current proves nothing. ACP-SUGGEST-003 judges the one trigger it can drive, an accepted `session/prompt`."
 
 [[not_requirement]]
-citation = "docs/protocol/v2/draft/session-fork.mdx:119; docs/protocol/v2/draft/prompt-lifecycle.mdx:1023 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
+citation = "docs/protocol/v2/draft/session-fork.mdx:119,125 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
 statement = "With a cursor the Agent issued, `session/fork` does not act at a different position: the new session's history is the source session's history before the cursor."
-reason = "Deferred: judging it needs the agent to retain and replay the fork, and the fork's replay uses the new session's IDs, which can differ from the source's (`session-fork.mdx:105`), so it cannot be matched to the cursor's anchor without content comparison. ACP-CURSOR-003 judges the rejection of a cursor the agent did not issue."
+reason = "Half observable. That nothing after the cursor is copied is judged by ACP-FORK-007. That everything before the cursor is copied is not: the fork's replay can omit messages the agent did not retain (`session-setup.mdx:240-243`) and uses the new session's IDs, which can differ from the source's (`session-fork.mdx:105`), so a missing message cannot be told from one the agent legitimately dropped. ACP-CURSOR-003 judges the rejection of a cursor the agent did not issue."
 
 [[not_requirement]]
 citation = "docs/protocol/v2/draft/prompt-lifecycle.mdx:1029-1033; docs/protocol/v2/draft/session-fork.mdx:107 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"

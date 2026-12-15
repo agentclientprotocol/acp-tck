@@ -19,9 +19,11 @@ import pytest
 
 from tck.common.harness import AgentTimeout, Direction
 
+from ..protocol import RESOURCE_NOT_FOUND
 from ._helpers import (
     assert_prompt_rejected_not_inserted,
     connected_agent,
+    fork_session,
     list_sessions,
     new_session,
     prompt_during_active_work,
@@ -29,6 +31,7 @@ from ._helpers import (
     retry_problems,
     run_prompt,
     send_prompt_attempt,
+    skip_if_auth_required,
     user_message_ids,
 )
 
@@ -261,6 +264,38 @@ async def test_key_is_scoped_to_its_session(agent_launch, tmp_path):
         f"answered with messageId {other.message_id!r}, but no user-message update for it "
         "followed in that session: it was treated as a retry of the other session's message "
         "(prompt-lifecycle.mdx:480)"
+    )
+
+
+@pytest.mark.requirement("ACP-PROMPT-217")
+@pytest.mark.capability("capabilities.session.fork")
+async def test_key_is_scoped_to_a_fork_of_its_session(agent_launch, tmp_path):
+    """ACP-PROMPT-217, the fork variant. The scope of a key includes a session that `session/fork`
+    creates from the keyed one (prompt-lifecycle.mdx:480): the same key and prompt sent in the fork
+    is a new submission, answered with a success whose `messageId` is inserted there, not a retry
+    of the source's message. SKIPs when the fork does not succeed or is not active (`-32002`;
+    `ACP-FORK-201`/`202` judge that)."""
+    timeout = agent_launch.default_timeout
+    async with connected_agent(agent_launch) as agent:
+        source = await new_session(agent, tmp_path, timeout=timeout)
+        key = _new_key()
+        await _first_prompt(agent, source, key, timeout)
+        reply = await fork_session(agent, source, tmp_path, timeout=timeout)
+        skip_if_auth_required(reply.entry, "session/fork")
+        forked = reply.result.get("sessionId") if reply.result is not None else None
+        if not isinstance(forked, str) or not forked or forked == source:
+            pytest.skip(f"prerequisite not met: session/fork gave no new sessionId -- see ACP-FORK-201: {reply.entry.text!r}")
+        other = await send_prompt_attempt(agent, forked, _blocks(), idempotency_key=key, timeout=timeout)
+        if other.error is not None and other.error.get("code") == RESOURCE_NOT_FOUND:
+            pytest.skip(f"the fork is not active, so it takes no prompt -- see ACP-FORK-202: {other.response_entry.text!r}")
+    assert other.error is None and other.message_id is not None, (
+        "the same idempotencyKey in a fork of the session is a new submission and must be accepted: "
+        f"{other.response_entry.text!r}"
+    )
+    assert other.message_id in user_message_ids(other.entries, forked), (
+        f"the prompt sent in a fork with a key already used in its source session was answered with "
+        f"messageId {other.message_id!r}, but no user-message update for it followed in the fork: it was "
+        "treated as a retry of the source session's message (prompt-lifecycle.mdx:480)"
     )
 
 

@@ -1,4 +1,4 @@
-"""Session-cursor conformance: ACP-CURSOR-001..004.
+"""Session-cursor conformance: ACP-CURSOR-001..004, and ACP-FORK-005 (the end-of-session fork cursor).
 
 v2 has no client capability for cursors ("No Client capability is required in v2"), so the rows
 share one connection that advertises nothing: `session/new`, two prompt turns, a quiet period (a
@@ -8,7 +8,9 @@ and a `session/fork` probe with a fabricated `cursorId` when `fork` is advertise
 per run and every row judges the same traffic. Cursors are unstable and optional ("An Agent that
 supports cursors announces them"), so an agent that announces none SKIPs ACP-CURSOR-001, -002 and
 -004. ACP-CURSOR-003 is literal: it probes every agent that advertises `fork`. A turn that
-outlasts `--timeout` FAILs every row, like any broken setup.
+outlasts `--timeout` FAILs every row, like any broken setup. ACP-FORK-005 (ADVISORY, gated on
+`fork`) judges the same traffic: the end of each prompt turn (before its idle `state_update`) and
+the end of each replay must have announced a fork-capable cursor `after` the last entity.
 
 The state of ACP-CURSOR-001 and -002 starts afresh at each successful resume request: on a full
 replay the client discards its cursors and rebuilds them from the replayed `cursor_update`s
@@ -32,6 +34,8 @@ from tck.common.harness import AgentExited, AgentTimeout, Direction
 from tck.v2.protocol import INVALID_PARAMS
 
 from ._helpers import (
+    AnnouncedCursor,
+    announced_cursors,
     connected_agent,
     drain_quiet,
     iter_messages,
@@ -39,6 +43,7 @@ from ._helpers import (
     quiet_period,
     resume_session,
     run_prompt,
+    session_updates,
 )
 
 _FIRST_PROMPT_TEXT = "Describe the layout of this project."
@@ -85,6 +90,10 @@ class CursorsConnection:
     fork: tuple[int, dict | None] | None
     """`(request index, parsed response or None if it never came)` of the `session/fork` probe,
     `None` when it was not sent (no `fork` capability)."""
+    turn_ends: tuple[int, ...] = ()
+    """The transcript index of the idle `state_update` that ended each prompt turn, in order (a
+    turn that ended with an error and no idle has none). The prompts precede the resumes, so the
+    session's updates from the start of the transcript belong to the window of each."""
 
 
 def _request_index(transcript: list, start: int, method: str) -> int:
@@ -104,8 +113,10 @@ async def _make_connection(agent_launch, init_result, tmp_path) -> CursorsConnec
     timeout = agent_launch.default_timeout
     async with connected_agent(agent_launch) as agent:
         session_id = await new_session(agent, tmp_path, timeout=timeout)
-        await run_prompt(agent, session_id, [{"type": "text", "text": _FIRST_PROMPT_TEXT}], timeout=timeout)
-        await run_prompt(agent, session_id, [{"type": "text", "text": _SECOND_PROMPT_TEXT}], timeout=timeout)
+        turns = [
+            await run_prompt(agent, session_id, [{"type": "text", "text": text}], timeout=timeout)
+            for text in (_FIRST_PROMPT_TEXT, _SECOND_PROMPT_TEXT)
+        ]
         await drain_quiet(agent, quiet_period(timeout))
         starts: list[tuple[int, bool]] = []
         for _ in range(2):
@@ -141,7 +152,8 @@ async def _make_connection(agent_launch, init_result, tmp_path) -> CursorsConnec
         transcript = list(agent.transcript)
     ends = [index for index, _ in starts[1:]] + [fork[0] if fork is not None else len(transcript)]
     resumes = tuple((start, end, ok) for (start, ok), end in zip(starts, ends))
-    return CursorsConnection(transcript, session_id, resumes, fork)
+    turn_ends = tuple(turn.idle_index for turn in turns if turn.idle_index is not None)
+    return CursorsConnection(transcript, session_id, resumes, fork, turn_ends)
 
 
 async def cursors_connection(request, agent_launch, agent_initialize_result, tmp_path) -> CursorsConnection:
@@ -371,3 +383,104 @@ async def test_cursor_ids_are_stable_across_replays(request, agent_launch, agent
     assert not changed, "ACP-CURSOR-004: the same anchor got a different `cursorId` on the next replay: " + "; ".join(
         changed
     )
+
+
+def last_entity(transcript: list, session_id: str, window: tuple[int, int]) -> tuple[str, str] | None:
+    """`(type, ID)` of the entity `session_id`'s updates in `window` (`[start, end)` transcript
+    indices) reported last, entities ordered by their first report (`_ENTITY_OF_UPDATE`): a later
+    update of an entity already reported does not move it. `None` when the window reported no
+    entity, or the last one carries no string ID to anchor to (such a window is not judged)."""
+    seen: set[tuple[str, Any]] = set()
+    last: tuple[str, Any] | None = None
+    for _index, update in session_updates(transcript, session_id, start=window[0], end=window[1]):
+        kind = update.get("sessionUpdate")
+        if kind not in _ENTITY_OF_UPDATE:
+            continue
+        entity_type, field = _ENTITY_OF_UPDATE[kind]
+        entity_id = update.get(field)
+        entity = (entity_type, entity_id if isinstance(entity_id, str) else None)
+        if entity[1] is None or entity not in seen:
+            seen.add(entity)
+            last = entity
+    return last if last is not None and last[1] is not None else None
+
+
+def end_cursors(transcript: list, session_id: str, window: tuple[int, int]) -> list[AnnouncedCursor] | None:
+    """The cursors `session_id` announced in `window` that advertise `capabilities.fork` and sit
+    `after` the window's last entity (`last_entity`), by first announcement: the end-of-session
+    fork cursors (`session-fork.mdx:122`). `None` when the window is not judged."""
+    entity = last_entity(transcript, session_id, window)
+    if entity is None:
+        return None
+    return [
+        cursor
+        for cursor in announced_cursors(transcript[window[0] : window[1]], session_id)
+        if cursor.can_fork
+        and cursor.anchor is not None
+        and cursor.anchor.get("position") == "after"
+        and _anchored_entity(cursor.anchor) == entity
+    ]
+
+
+def end_cursor_findings(connection: CursorsConnection) -> tuple[int, list[str]]:
+    """ACP-FORK-005's `(windows judged, findings)`: the end of each prompt turn (from the session's
+    start to its idle `state_update`, so a cursor sent before the idle counts) and of each successful
+    full-replay resume (up to `_replay_end`) needs an end cursor (`end_cursors`)."""
+    windows = [(f"prompt turn {number}", (0, end)) for number, end in enumerate(connection.turn_ends, 1)]
+    windows += [
+        (f"session/resume replay {number}", (start, _replay_end(connection, start, end)))
+        for number, (start, end, ok) in enumerate((resume for resume in connection.resumes if resume[2]), 1)
+    ]
+    judged, problems = 0, []
+    for label, window in windows:
+        cursors = end_cursors(connection.transcript, connection.session_id, window)
+        if cursors is None:
+            continue
+        judged += 1
+        if not cursors:
+            entity = last_entity(connection.transcript, connection.session_id, window)
+            problems.append(
+                f"the end of {label} announced no cursor with `capabilities.fork` anchored `after` the last "
+                f"entity ({entity[0]} {entity[1]!r}) before the "
+                + ("idle `state_update`" if label.startswith("prompt") else "end of the replay")
+            )
+    return judged, problems
+
+
+def missing_fork_end_cursor(connection: CursorsConnection) -> str | None:
+    """ACP-FORK-005's outright finding: a prompt turn of the TCK's session ended, yet the agent
+    announced no cursor with `capabilities.fork` anchored `after` an entity at all, whether or not
+    the turn reported an entity ID. `None` when no turn ended, or one was announced."""
+    if not connection.turn_ends:
+        return None
+    announced = announced_cursors(connection.transcript, connection.session_id)
+    if any(
+        cursor.can_fork and cursor.anchor is not None and cursor.anchor.get("position") == "after"
+        for cursor in announced
+    ):
+        return None
+    seen = (
+        f"cursors announced: {[(c.cursor_id, c.capabilities, c.anchor) for c in announced]!r}"
+        if announced
+        else "no cursor_update at all"
+    )
+    return (
+        "the agent advertises `session.fork` and a prompt turn ended, but it announced no cursor with "
+        f"`capabilities.fork` anchored `after` an entity ({seen})"
+    )
+
+
+@pytest.mark.requirement("ACP-FORK-005")
+@pytest.mark.capability("capabilities.session.fork")
+async def test_turn_and_replay_ends_announce_a_fork_cursor(request, agent_launch, agent_initialize_result, tmp_path):
+    """ACP-FORK-005 (ADVISORY). See module docstring and `end_cursor_findings`. v2 needs no client
+    capability for cursors, so a prompt turn that ended while the agent announced no fork-capable
+    `after` cursor at all fails the SHOULD outright (`missing_fork_end_cursor`, `session-fork.mdx:122`).
+    Otherwise SKIPs when no turn or replay ended with an entity that carries an ID."""
+    connection = await cursors_connection(request, agent_launch, agent_initialize_result, tmp_path)
+    missing = missing_fork_end_cursor(connection)
+    assert missing is None, f"ACP-FORK-005: {missing}"
+    judged, problems = end_cursor_findings(connection)
+    if judged == 0:
+        pytest.skip("no prompt turn or replay ended with an entity that has an ID to anchor a cursor to")
+    assert not problems, "ACP-FORK-005: " + "; ".join(problems)
