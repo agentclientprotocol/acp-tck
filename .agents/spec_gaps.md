@@ -215,11 +215,3 @@ Affects v2. The docs define the format declaratively: "`lastModified` is the tim
 ## `planId` uniqueness has no RFC keyword, unlike sibling identifier fields
 
 Affects v1 and v2. "A unique identifier for this plan within the session." (`docs/protocol/v2/draft/agent-plan.mdx:58`, `docs/protocol/v1/draft/agent-plan.mdx:59`); schema: "Unique identifier for a plan within a session." (`schema/v2/schema.unstable.json:7972`, `#/$defs/PlanId`). Other identifier fields state uniqueness with a keyword: "Each `methodId` **MUST** be unique within the list" (`docs/protocol/v2/draft/authentication.mdx:54`), "Identifier for this configuration option. **MUST** be unique within ..." (`docs/protocol/v2/draft/session-config-options.mdx:96`), "Each `groupId` **MUST** be unique within the option." (`docs/protocol/v2/draft/session-config-options.mdx:155`). Uniqueness is also not checkable by a client: a repeated `planId` denotes an update to the same plan (`docs/protocol/v2/draft/agent-plan.mdx:10`).
-
-## `session/list` `cwd` filter: "Must be an absolute path" is not an RFC keyword
-
-Affects v1 and v2. "Filter sessions by working directory. Must be an absolute path." (`docs/protocol/v2/draft/session-list.mdx:66`, `docs/protocol/v1/draft/session-list.mdx:87`) uses a capitalized but non-uppercase "Must", which RFC 8174 does not treat as a keyword (`docs/protocol/v2/draft/overview.mdx:8`). Compare `docs/protocol/v2/draft/session-setup.mdx:660`, where the same constraint on an MCP `command` reads "It **MUST** be an absolute path."
-
-## Tool-call location `path` is described as absolute with no RFC keyword
-
-Affects v2. `ToolCallLocation.path` is documented as "The absolute file path being accessed or modified" (`docs/protocol/v2/draft/tool-calls.mdx:805`), with no RFC keyword, while other agent-sent paths state it with one, e.g. "every `git_patch` path **MUST** be absolute" (`docs/protocol/v2/draft/tool-calls.mdx:670-673`).
