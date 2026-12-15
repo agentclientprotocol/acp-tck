@@ -63,7 +63,10 @@ def test_conforming_full_agent_passes_everything_with_cancel_prompt_hang():
     default-off behaviour).
 
     `ACP-TITLE-006`/`007` SKIP too: they rename during a turn, and this fixture ends every turn
-    before the rename can be sent. `ACP-AUTH-005` (AUTH-A1) is the one ADVISORY id that legitimately
+    before the rename can be sent. `ACP-AUTH-009`/`010`/`012` SKIP as well: the fixture reports
+    `not_required`, so a login does not start from `unauthenticated` (009), changes the status once
+    (one update, nothing to compare: 010) and is never `authenticated` before one (012).
+    `ACP-AUTH-005` (AUTH-A1) is the one ADVISORY id that legitimately
     SKIPs here rather than PASSing: it only concerns an agent that advertises *no* `authMethods`, and
     `conforming_full.py` deliberately advertises one -- that is inapplicability, not a
     conformance gap, exactly like `ACP-AUTH-003` SKIPping without `--auth-method`. `ACP-ERROR-006`
@@ -83,6 +86,7 @@ def test_conforming_full_agent_passes_everything_with_cancel_prompt_hang():
     # ACP-TITLE-006/007 rename during a turn: `conforming_full.py` ends every turn before the rename
     # can be sent (only the defect fixtures hold one), so they SKIP.
     not_applicable = {"ACP-AUTH-005", "ACP-ERROR-006", "ACP-TITLE-006", "ACP-TITLE-007"} | _SUBAGENT_IDS
+    not_applicable |= {"ACP-AUTH-009", "ACP-AUTH-010", "ACP-AUTH-012"}
     not_applicable |= _SUBAGENT_CANCEL_IDS
     not_applicable |= _SUBAGENT_PROBE_IDS | _SUBAGENT_STATE_IDS
     for req_id, status in statuses.items():
@@ -113,6 +117,7 @@ def test_conforming_full_agent_without_allow_logout_only_skips_auth_004():
         f"requirement table missing/extra ids: {result.stdout}"
     )
     expected_skips = {"ACP-AUTH-004", "ACP-AUTH-005", "ACP-ERROR-006", "ACP-TITLE-006", "ACP-TITLE-007"}
+    expected_skips |= {"ACP-AUTH-009", "ACP-AUTH-010", "ACP-AUTH-012"}
     expected_skips |= _SUBAGENT_IDS | _SUBAGENT_CANCEL_IDS
     expected_skips |= _SUBAGENT_PROBE_IDS | _SUBAGENT_STATE_IDS
     for req_id, status in statuses.items():

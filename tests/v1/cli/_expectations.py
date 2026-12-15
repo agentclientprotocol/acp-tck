@@ -79,6 +79,10 @@ _ADVISORY_IDS = _SUBAGENT_ADVISORY_IDS | _SUBAGENT_STATE_IDS | {
     "ACP-TITLE-002",
     "ACP-TITLE-006",
     "ACP-TITLE-007",
+    "ACP-AUTH-009",
+    "ACP-AUTH-010",
+    "ACP-AUTH-011",
+    "ACP-AUTH-012",
     "ACP-META-001",
     "ACP-ERROR-001",
     "ACP-ERROR-002",
@@ -182,6 +186,10 @@ _CAPABILITY_GATED_IDS = _CAPABILITY_IDS | _SUBAGENT_ADVISORY_IDS | _SUBAGENT_STA
     "ACP-TITLE-006",
     "ACP-TITLE-007",
     "ACP-AUTH-008",
+    "ACP-AUTH-009",
+    "ACP-AUTH-010",
+    "ACP-AUTH-011",
+    "ACP-AUTH-012",
     "ACP-ERROR-004",
     "ACP-ERROR-007",
     "ACP-PERM-001",
@@ -196,8 +204,8 @@ _CAPABILITY_GATED_IDS = _CAPABILITY_IDS | _SUBAGENT_ADVISORY_IDS | _SUBAGENT_STA
 """Every id that SKIPs (rather than PASSes) against `conforming.py`, which advertises
 `agentCapabilities: {}` and no modes/configOptions/authMethods -- every CAPABILITY-tier id
 (including `ACP-AUTH-003`, `capability="inferred:authMethods"` and the `inferred:subagents` rows),
-plus the ADVISORY `ACP-SUBAGENT-011..014`, the INFORMATIONAL `ACP-OPTIONS-010` and the eighteen ADVISORY ids
-(`ACP-LOAD-003`, `ACP-LIST-003`, `ACP-DELETE-002`, `ACP-CLOSE-003`, `ACP-TITLE-001`, `ACP-TITLE-002`, `ACP-TITLE-006`, `ACP-TITLE-007`, `ACP-AUTH-008`, `ACP-ERROR-004`, `ACP-ERROR-007`,
+plus the ADVISORY `ACP-SUBAGENT-011..014`, the INFORMATIONAL `ACP-OPTIONS-010` and the twenty-two ADVISORY ids
+(`ACP-LOAD-003`, `ACP-LIST-003`, `ACP-DELETE-002`, `ACP-CLOSE-003`, `ACP-TITLE-001`, `ACP-TITLE-002`, `ACP-TITLE-006`, `ACP-TITLE-007`, `ACP-AUTH-008`..`012`, `ACP-ERROR-004`, `ACP-ERROR-007`,
 `ACP-PERM-001`, `ACP-PERM-002`, `ACP-SUGGEST-004`, `ACP-CURSOR-004`, `ACP-OPTIONS-007`, `ACP-OPTIONS-008`, `ACP-OPTIONS-009`) whose tests are still gated (by a `@pytest.mark.capability(...)`
 marker, for `ACP-ERROR-004`/`007` by what `session/new` returned, for `ACP-PERM-*` by the agent
 never sending `session/request_permission`) even though their `Requirement.tier` itself is

@@ -240,3 +240,106 @@ def test_auth_status_is_judged_unauthenticated_even_with_auth_method():
         statuses = _table_statuses(result.stdout)
         assert statuses.get("ACP-AUTH-007") == "PASS", result.stdout
         assert statuses.get("ACP-AUTH-008") == "PASS", result.stdout
+
+
+def test_terminal_auth_null_args_fails_auth_006_only():
+    """`terminal_auth_null_args.py` advertises a terminal method with `args` and `env` set to
+    `null`. The schema's `x-deserialize-default-on-null` marker is SDK leniency the TCK does not
+    honor, so ACP-AUTH-006 fails it."""
+    result = _run_cli("terminal_auth_null_args.py")
+    assert result.returncode != 0
+
+    statuses = _table_statuses(result.stdout)
+    assert _fail_ids(statuses) == {"ACP-AUTH-006"}, result.stdout
+    assert statuses.get("ACP-AUTH-002") == "PASS", result.stdout
+
+
+def test_auth_status_rejected_after_session_fails_auth_007_only():
+    """`auth_status_rejects_after_session.py` answers `auth/status` until a session exists, then
+    rejects it with `-32000`: only the second ACP-AUTH-007 probe catches it."""
+    result = _run_cli("auth_status_rejects_after_session.py")
+    assert result.returncode != 0
+    assert _output_fail_ids(result.stdout) == {"ACP-AUTH-007"}, result.stdout
+    assert "after session/new" in result.stdout, result.stdout
+    assert "-32000" in result.stdout, result.stdout
+
+
+def test_auth_status_after_authenticate_is_probed_with_an_auth_method():
+    """With `--auth-method tck`, `gated_by_auth_with_status.py` is probed after `authenticate`
+    and after `session/new`, and PASSes ACP-AUTH-007 both without and with it."""
+    for auth_method in (None, "tck"):
+        result = _run_cli("gated_by_auth_with_status.py", k="auth_status", auth_method=auth_method)
+        assert _table_statuses(result.stdout).get("ACP-AUTH-007") == "PASS", result.stdout
+
+
+def test_authenticate_without_status_update_warns_auth_009_only():
+    """`auth_status_no_update_after_login.py` changes its status on `authenticate` but never says
+    so: an ADVISORY failure, so the run stays CONFORMANT. Without `--auth-method` the row SKIPs."""
+    result = _run_cli("auth_status_no_update_after_login.py", auth_method="tck", cancel_prompt="__hang__")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert _output_fail_ids(result.stdout) == {"ACP-AUTH-009"}, result.stdout
+    assert "no auth/status_update carrying the new snapshot" in result.stdout, result.stdout
+
+    result = _run_cli("auth_status_no_update_after_login.py", k="authentication")
+    assert _table_statuses(result.stdout).get("ACP-AUTH-009") == "SKIPPED", result.stdout
+
+
+def test_authenticate_with_status_update_passes_auth_009():
+    """`gated_by_auth_with_status.py` reports `unauthenticated`, then sends the update after
+    `authenticate`. One update only, so ACP-AUTH-010 SKIPs. `authenticated` is never reported on a
+    fresh connection and `not_required` never, so ACP-AUTH-011/012 SKIP."""
+    result = _run_cli("gated_by_auth_with_status.py", k="authentication", auth_method="tck")
+    statuses = _table_statuses(result.stdout)
+    assert statuses.get("ACP-AUTH-009") == "PASS", result.stdout
+    assert statuses.get("ACP-AUTH-010") == "SKIPPED", result.stdout
+    assert statuses.get("ACP-AUTH-011") == "SKIPPED", result.stdout
+    assert statuses.get("ACP-AUTH-012") == "SKIPPED", result.stdout
+
+
+def test_duplicate_status_updates_warn_auth_010_only():
+    """`auth_status_duplicate_updates.py` sends the update for `authenticate` twice."""
+    result = _run_cli("auth_status_duplicate_updates.py", auth_method="tck", cancel_prompt="__hang__")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert _output_fail_ids(result.stdout) == {"ACP-AUTH-010"}, result.stdout
+    assert _table_statuses(result.stdout).get("ACP-AUTH-009") == "PASS", result.stdout
+
+
+def test_distinct_status_updates_pass_auth_010():
+    """`auth_status_updates_distinct.py` sends two different updates (after `initialize` and after
+    `authenticate`)."""
+    result = _run_cli("auth_status_updates_distinct.py", k="authentication", auth_method="tck")
+    statuses = _table_statuses(result.stdout)
+    assert statuses.get("ACP-AUTH-010") == "PASS", result.stdout
+    assert statuses.get("ACP-AUTH-009") == "PASS", result.stdout
+
+
+def test_status_updates_need_an_authenticate_to_be_compared():
+    """Without `--auth-method`, `auth_status_updates_distinct.py` shows one update only."""
+    result = _run_cli("auth_status_updates_distinct.py", k="authentication")
+    assert _table_statuses(result.stdout).get("ACP-AUTH-010") == "SKIPPED", result.stdout
+
+
+def test_not_required_but_gated_warns_auth_011_only_within_its_scope():
+    """`auth_not_required_but_gated.py` reports `not_required` but gates `session/new` with
+    `-32000`. The same `-32000` makes the session-dependent tests SKIP with `AUTH-GATED:`, so the
+    run is scoped to the authentication tests."""
+    result = _run_cli("auth_not_required_but_gated.py", k="authentication")
+    assert _output_fail_ids(result.stdout) == {"ACP-AUTH-011"}, result.stdout
+    assert "session/new failed with -32000" in result.stdout, result.stdout
+
+
+def test_not_required_status_lets_session_new_through():
+    """`conforming_full.py` reports `not_required` and creates a session."""
+    result = _run_cli("conforming_full.py", k="authentication")
+    statuses = _table_statuses(result.stdout)
+    assert statuses.get("ACP-AUTH-011") == "PASS", result.stdout
+    assert statuses.get("ACP-AUTH-012") == "SKIPPED", result.stdout
+    assert statuses.get("ACP-AUTH-009") == "SKIPPED", result.stdout
+
+
+def test_authenticated_status_without_accounts_warns_auth_012_only():
+    """`auth_authenticated_no_accounts.py` reports `authenticated` with `accounts: []`."""
+    result = _run_cli("auth_authenticated_no_accounts.py")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert _output_fail_ids(result.stdout) == {"ACP-AUTH-012"}, result.stdout
+    assert "no accounts" in result.stdout, result.stdout

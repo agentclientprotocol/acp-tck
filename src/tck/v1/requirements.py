@@ -1332,8 +1332,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         text=(
             "When the client advertises `clientCapabilities.auth.terminal: true`, the `initialize` "
             "result validates against the schema, including any `type: \"terminal\"` auth methods "
-            "it now advertises (`args` an array of strings, `env` a string map; `null` `args`/`env` "
-            "counts as omitted). `type` is the "
+            "it now advertises (`args` an array of strings, `env` a string map). `type` is the "
             "`AuthMethod` discriminator, so a `type: \"terminal\"` entry is also checked against "
             "`AuthMethodTerminal` itself (the schema's `anyOf` would otherwise accept it as an "
             "`agent` method). Passes with no terminal-specific evidence if the agent advertises "
@@ -1351,12 +1350,14 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         capability="agentCapabilities.auth.status",
         text=(
             "When `agentCapabilities.auth.status` is advertised (object marker), `auth/status` "
-            "sent with `{}` params right after `initialize`, before any `authenticate` on the "
-            "connection, returns a result that validates against `AuthStatusResponse` (an object "
-            "with a string `state`). It is never an error, and in particular never `-32000` "
-            "(authentication required): clients call it to learn whether authentication is "
-            "needed. The test skips the `--tck-auth-method` auto-authenticate so the agent is "
-            "observed unauthenticated."
+            "is accepted at any time after `initialize`: sent with `{}` params right after "
+            "`initialize`, before any `authenticate` on the connection, and again after "
+            "`session/new` (and after `authenticate` when `--tck-auth-method` is given), it returns "
+            "a result that validates against `AuthStatusResponse` (an object with a string "
+            "`state`). It is never an error, and in particular never `-32000` (authentication "
+            "required): clients call it to learn whether authentication is needed. The first probe "
+            "skips the `--tck-auth-method` auto-authenticate so the agent is observed "
+            "unauthenticated."
         ),
         citation=_cite(
             "docs/protocol/v1/draft/authentication.mdx:286,331,333; "
@@ -1381,6 +1382,76 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         citation=_cite(
             "docs/protocol/v1/draft/authentication.mdx:341-346,352; "
             "schema/v1/schema.unstable.json#/$defs/AuthState"
+        ),
+    ),
+    Requirement(
+        id="ACP-AUTH-009",
+        tier=Tier.ADVISORY,
+        capability=None,
+        text=(
+            "When `auth.status` is advertised and a successful `authenticate` changes the "
+            "`auth/status` snapshot (`unauthenticated` before, something else after), the agent "
+            "sends an `auth/status_update` carrying the new snapshot. SHOULD: the spec sets no "
+            "deadline, so a missing update means none arrived within the quiet period. The test is "
+            "gated on `agentCapabilities.auth.status`. It SKIPs (without the `AUTH-GATED:` marker, "
+            "an ADVISORY row must not block the verdict) unless `--tck-auth-method` names a "
+            "non-terminal method, the fresh connection reports `unauthenticated`, `authenticate` "
+            "answers with a result, and the snapshot then differs."
+        ),
+        citation=_cite(
+            "docs/protocol/v1/draft/authentication.mdx:434; "
+            "schema/v1/schema.unstable.json#/$defs/AuthStatusUpdateNotification"
+        ),
+    ),
+    Requirement(
+        id="ACP-AUTH-010",
+        tier=Tier.ADVISORY,
+        capability=None,
+        text=(
+            "When `auth.status` is advertised, no two consecutive `auth/status_update` "
+            "notifications on one connection carry equal snapshots (`state` and `accounts`, with "
+            "omitted `accounts` equal to `[]`; `_meta` ignored). Judged over one fresh connection "
+            "that observes a quiet period and, when `--tck-auth-method` names a non-terminal "
+            "method, authenticates. SKIPs (without the `AUTH-GATED:` marker) with fewer than two "
+            "updates. An `auth/status` response is not counted as a sent update. The test is gated "
+            "on `agentCapabilities.auth.status`."
+        ),
+        citation=_cite(
+            "docs/protocol/v1/draft/authentication.mdx:434; "
+            "schema/v1/schema.unstable.json#/$defs/AuthStatusUpdateNotification"
+        ),
+    ),
+    Requirement(
+        id="ACP-AUTH-011",
+        tier=Tier.ADVISORY,
+        capability=None,
+        text=(
+            "When `auth/status` reports `not_required`, `session/new` on the same connection does "
+            "not fail with `-32000` (authentication required). Only `-32000` is judged; any other "
+            "`session/new` failure is ACP-SESSION-001's concern, and `authenticated` is not judged "
+            "because it does not guarantee that the credentials are valid. No RFC 2119 keyword "
+            "states it, hence ADVISORY. The test is gated on `agentCapabilities.auth.status` and "
+            "SKIPs unless a fresh unauthenticated connection reports `not_required`."
+        ),
+        citation=_cite(
+            "docs/protocol/v1/draft/authentication.mdx:345,348; "
+            "schema/v1/schema.unstable.json#/$defs/AuthState"
+        ),
+    ),
+    Requirement(
+        id="ACP-AUTH-012",
+        tier=Tier.ADVISORY,
+        capability=None,
+        text=(
+            "When `auth/status` reports `authenticated`, `accounts` lists at least one entry and at "
+            "least one entry has `active: true`: `authenticated` means credentials are configured, "
+            "and agents SHOULD list the accounts they have configured and mark the ones in use "
+            "with `active: true`. The test is gated on `agentCapabilities.auth.status` and SKIPs "
+            "unless a fresh unauthenticated connection reports `authenticated` (stored credentials)."
+        ),
+        citation=_cite(
+            "docs/protocol/v1/draft/authentication.mdx:343,350,411; "
+            "schema/v1/schema.unstable.json#/$defs/AuthStatusResponse/properties/accounts"
         ),
     ),
     Requirement(

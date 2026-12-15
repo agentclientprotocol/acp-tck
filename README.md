@@ -291,7 +291,8 @@ spec commit recorded in `src/tck/v1/schema/VENDORED.md`.
 - Prompt suggestions (`prompt_suggestions_update`) and session cursors (`cursor_update` anchors, and `session/fork`
   rejecting a cursor the agent never issued)
 - Authentication surface: `authMethods` (including `terminal` methods when the client enables them), `authenticate`,
-  `logout`, `auth/status`
+  `logout`, `auth/status` (also after `session/new`) and `auth/status_update` (sent after a login that changes the
+  status, never repeated, `not_required` and `authenticated` consistent with `session/new` and `accounts`)
 - Client-capability negatives: the agent must never call `fs/*`, `terminal/*`, or `elicitation/create`, or send
   notice, compaction, plan, subagent, prompt-suggestion or cursor updates, when the client didn't advertise the
   matching capability (`ACP-CLIENTCAP-001`..`009`)

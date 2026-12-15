@@ -118,8 +118,8 @@ statement = "Agents SHOULD replace or withdraw the prompt-suggestion list when i
 reason = "Not observable from a client: it cannot tell whether a list still applies, and the spec sets no deadline, so a list that stays current proves nothing. ACP-SUGGEST-003 judges the one trigger it can drive, an accepted `session/prompt`."
 
 [[not_requirement]]
-citation = "docs/protocol/v1/draft/prompt-turn.mdx:686-690 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
-statement = "Agents SHOULD accept a cursor for as long as they retain the history at its position. The Agent can stop accepting a cursor at any time, and SHOULD then send a `cursor_update` that clears the cursor's `capabilities`, if the session is active on a connection."
+citation = "docs/protocol/v1/draft/prompt-turn.mdx:686-690; docs/protocol/v1/draft/session-fork.mdx:101 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
+statement = "Agents SHOULD accept a cursor for as long as they retain the history at its position, and the source session's cursors stay valid after a fork. The Agent can stop accepting a cursor at any time, and SHOULD then send a `cursor_update` that clears the cursor's `capabilities`, if the session is active on a connection."
 reason = "Not observable from a client: whether the agent still retains the history, and when it stops accepting a cursor, is internal and may happen at any time, so a rejected cursor proves no violation and no deadline bounds the clearing update. A positive `session/fork` at a fresh cursor is left out for the same reason."
 
 [[not_requirement]]
@@ -204,11 +204,6 @@ statement = "Calling `auth/status` MUST NOT modify any agent state."
 reason = "Not observable: a client cannot enumerate the agent's state; ACP-AUTH-007 only checks the answer."
 
 [[not_requirement]]
-citation = "docs/protocol/v1/draft/authentication.mdx:411; schema/v1/schema.unstable.json#/$defs/AuthStatusResponse/properties/accounts @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
-statement = "Agents SHOULD list the accounts and credentials they have configured in `auth/status` `accounts`, and SHOULD mark the ones in effect with `active: true`."
-reason = "Not observable: the TCK cannot know which accounts the agent has configured, so an empty or unmarked list proves nothing."
-
-[[not_requirement]]
 citation = "docs/protocol/v1/draft/authentication.mdx:413; schema/v1/schema.unstable.json#/$defs/AuthAccount; schema/v1/schema.unstable.json#/$defs/AuthAccount/properties/description @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
 statement = "Agents MUST NOT put secrets, such as API keys or tokens, in any field of an `auth/status` `accounts` entry, and in particular not credentials in an `AuthAccount` `description`."
 reason = "Not observable: the TCK cannot tell a secret or credential from display text such as a label or a credential source name."
@@ -219,9 +214,9 @@ statement = "Agents SHOULD keep `auth/status` fast, answering `unknown` and send
 reason = "Not reliably observable: timing depends on the environment and \"guessing\" is internal to the agent."
 
 [[not_requirement]]
-citation = "docs/protocol/v1/draft/authentication.mdx:434 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
-statement = "Agents SHOULD send `auth/status_update` when their status changes (including after `authenticate` or `logout`), and only when it differs from the last one sent on the connection."
-reason = "Not conclusive: a Draft-RFD SHOULD with no deadline for the notification, so its absence never proves a violation, and seeing a change needs a live credential change (`--auth-method`, or the destructive `--allow-logout`) from a state the agent may already be in. Revisit if the RFD stabilizes."
+citation = "docs/protocol/v1/draft/authentication.mdx:339-346,350,356,412 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
+statement = "`auth/status` `state` reflects whether the Agent can start a session with its default configuration without sign-in (an Agent with several accounts reports `authenticated` when the ones it uses by default are usable), and `accounts` lists only credentials the Agent itself holds, omitting missing ones or ones that need sign-in."
+reason = "No RFC 2119 keyword. Not observable: the TCK cannot see the agent's credentials or their validity, so only the consistency checks ACP-AUTH-011 (`not_required` does not gate `session/new`) and ACP-AUTH-012 (`authenticated` lists an active account) can be judged."
 
 [[not_requirement]]
 citation = "docs/protocol/v1/draft/authentication.mdx:195 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
@@ -483,14 +478,6 @@ reason = "Not observable: \"generic failure\" has no defined wire shape, so how 
 citation = "docs/protocol/v1/draft/error.mdx:73; docs/rfds/quotas-and-limits.mdx:403-406 (Draft RFD) @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
 statement = "A request that fails because a quota limit was reached gets `-32003` (Quota exceeded)."
 reason = "No RFC 2119 keyword. Not observable: a client cannot make an agent reach a quota limit, and whether a failure was caused by a quota is internal to the agent. A `-32003` that does arrive is accepted as ACP-defined by ACP-ERROR-008."
-
-
-# --- schema.unstable.json ---
-
-[[not_requirement]]
-citation = "schema/v1/schema.unstable.json#/$defs/NewSessionRequest/properties/mcpServers; schema/v1/schema.unstable.json#/$defs/McpServerStdio/properties/args @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
-statement = "Agents treat a `null` in a client-authored list field marked `x-deserialize-default-on-null` as the default."
-reason = "Out of scope: it is a receiver hint, not a stated agent MUST, and the field type is still `array`, so a TCK sending `null` would itself emit schema-invalid traffic."
 
 
 # --- subagents (docs/protocol/v1/draft/subagents.mdx; docs/rfds/subagents.mdx, Completed RFD) ---

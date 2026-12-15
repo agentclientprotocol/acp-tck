@@ -314,25 +314,31 @@ def test_conforming_fixture_initialize_response_validates_clean() -> None:
     asyncio.run(scenario())
 
 
-# --- x-deserialize-default-on-null carve-out ---
+# --- x-deserialize-* markers are not honored ---
 
 _TERMINAL = {"id": "t", "name": "Terminal", "type": "terminal"}
 
 
-def test_null_accepted_at_default_on_null_nodes() -> None:
-    """`AuthMethodTerminal`'s `args`/`env` carry the hint, so `null` counts as omitted."""
-    method = {**_TERMINAL, "args": None, "env": None}
+def test_null_rejected_at_default_on_null_nodes() -> None:
+    """`AuthMethodTerminal`'s `args`/`env` carry `x-deserialize-default-on-null`, an SDK receiver
+    leniency: `null` there is still a type violation."""
+    assert validation.validate_against_def("AuthMethodTerminal", {**_TERMINAL, "args": None})
+    assert validation.validate_against_def("AuthMethodTerminal", {**_TERMINAL, "env": None})
+
+
+def test_null_rejected_for_hinted_agent_request_field() -> None:
+    params = {"sessionId": "s", "command": "ls", "args": None, "env": None}
+    msg = {"jsonrpc": "2.0", "id": 1, "method": "terminal/create", "params": params}
+    assert validate_agent_message(msg)
+
+
+def test_omitted_and_well_typed_values_pass_at_default_on_null_nodes() -> None:
+    assert validation.validate_against_def("AuthMethodTerminal", _TERMINAL) == []
+    method = {**_TERMINAL, "args": ["--login"], "env": {"A": "B"}}
     assert validation.validate_against_def("AuthMethodTerminal", method) == []
 
 
-def test_null_accepted_for_hinted_agent_request_field() -> None:
-    params = {"sessionId": "s", "command": "ls", "args": None, "env": None}
-    msg = {"jsonrpc": "2.0", "id": 1, "method": "terminal/create", "params": params}
-    assert validate_agent_message(msg) == []
-
-
-def test_null_still_rejected_at_node_without_the_hint() -> None:
-    # Same `type: array` and `type: string` as the hinted nodes, but no hint.
+def test_null_rejected_at_node_without_the_hint() -> None:
     assert validation.validate_against_def("InitializeResponse", {"protocolVersion": 1, "authMethods": None})
     assert validation.validate_against_def("AuthMethodTerminal", {**_TERMINAL, "name": None})
     params = {"sessionId": "s", "command": None}
@@ -340,7 +346,7 @@ def test_null_still_rejected_at_node_without_the_hint() -> None:
     assert validate_agent_message(msg)
 
 
-def test_wrong_non_null_type_still_rejected_at_hinted_node() -> None:
+def test_wrong_non_null_type_rejected_at_hinted_node() -> None:
     assert validation.validate_against_def("AuthMethodTerminal", {**_TERMINAL, "args": "--flag"})
     assert validation.validate_against_def("AuthMethodTerminal", {**_TERMINAL, "env": ["A=B"]})
     assert validation.validate_against_def("AuthMethodTerminal", {**_TERMINAL, "args": [None]})
