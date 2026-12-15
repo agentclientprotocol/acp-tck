@@ -4451,6 +4451,99 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         ),
     ),
     Requirement(
+        id="ACP-AUTH-009",
+        tier=Tier.ADVISORY,
+        capability=None,
+        text=(
+            "When `auth.status` is advertised and a successful `auth/login` changes the "
+            "`auth/status` snapshot (`unauthenticated` before, something else after), the agent "
+            "sends an `auth/status_update` carrying the new snapshot, before or after the login "
+            "response. SHOULD: the spec sets no "
+            "deadline, so a missing update means none arrived within the quiet period. The test is "
+            "gated on `capabilities.auth.status`. It SKIPs (without the `AUTH-GATED:` marker, "
+            "an ADVISORY row must not block the verdict) unless `--auth-method` names a "
+            "non-terminal method, the fresh connection reports `unauthenticated`, `auth/login` "
+            "answers with a result, and the snapshot then differs."
+        ),
+        citation=_cite(
+            "docs/protocol/v2/draft/authentication.mdx:307-311,494; "
+            "schema/v2/schema.unstable.json#/$defs/AuthStatusUpdateNotification"
+        ),
+    ),
+    Requirement(
+        id="ACP-AUTH-010",
+        tier=Tier.ADVISORY,
+        capability=None,
+        text=(
+            "When `auth.status` is advertised, no two consecutive `auth/status_update` "
+            "notifications on one connection carry equal snapshots (`state` and `accounts`, with "
+            "omitted `accounts` equal to `[]`; `_meta` ignored). Judged over one fresh connection "
+            "that observes a quiet period and, when `--auth-method` names a non-terminal "
+            "method, logs in. SKIPs (without the `AUTH-GATED:` marker) with fewer than two "
+            "updates. An `auth/status` response is not counted as a sent update. The test is gated "
+            "on `capabilities.auth.status`."
+        ),
+        citation=_cite(
+            "docs/protocol/v2/draft/authentication.mdx:386,492,494; "
+            "schema/v2/schema.unstable.json#/$defs/AuthStatusUpdateNotification"
+        ),
+    ),
+    Requirement(
+        id="ACP-AUTH-011",
+        tier=Tier.ADVISORY,
+        capability=None,
+        text=(
+            "When `auth/status` reports `not_required`, `session/new` on the same connection does "
+            "not fail with `-32000` (authentication required). Only `-32000` is judged; any other "
+            "`session/new` failure is ACP-SESSION-001's concern, and `authenticated` is not judged "
+            "because it does not guarantee that the credentials are valid. No RFC 2119 keyword "
+            "states it, hence ADVISORY. The test is gated on `capabilities.auth.status` and "
+            "SKIPs unless a fresh unauthenticated connection reports `not_required` and the "
+            "agent advertises `capabilities.session`."
+        ),
+        citation=_cite(
+            "docs/protocol/v2/draft/authentication.mdx:403,406; "
+            "schema/v2/schema.unstable.json#/$defs/AuthState"
+        ),
+    ),
+    Requirement(
+        id="ACP-AUTH-012",
+        tier=Tier.ADVISORY,
+        capability=None,
+        text=(
+            "When `auth/status` reports `authenticated`, `accounts` lists at least one entry and at "
+            "least one entry has `active: true`: `authenticated` means credentials are configured, "
+            "and agents SHOULD list the accounts they have configured and mark the ones in use "
+            "with `active: true`. The test is gated on `capabilities.auth.status` and SKIPs "
+            "unless a fresh unauthenticated connection reports `authenticated` (stored credentials)."
+        ),
+        citation=_cite(
+            "docs/protocol/v2/draft/authentication.mdx:401,408,471; "
+            "schema/v2/schema.unstable.json#/$defs/AuthStatusResponse/properties/accounts"
+        ),
+    ),
+    Requirement(
+        id="ACP-AUTH-212",
+        tier=Tier.ADVISORY,
+        capability=None,
+        text=(
+            "A second `auth/login` with the same `methodId`, sent right after a successful one on "
+            "the same connection, answers with a result as well (`auth/login` is idempotent: sent "
+            "again it leads to the same authenticated state, and the Agent may show the user a "
+            "second login flow), and when `capabilities.auth.status` is advertised the "
+            "`auth/status` snapshot (`state` and `accounts`, omitted equal to `[]`; `_meta` "
+            "ignored) is the same before and after the repeat. No RFC 2119 keyword binds the "
+            "receiver (the only keyword is the sender's MAY), hence ADVISORY. Needs `--auth-method` "
+            "naming an advertised non-terminal method; SKIPs (without the `AUTH-GATED:` marker) "
+            "otherwise, when the first login does not succeed, and when the repeat never answers "
+            "or is answered `-32000` (a failed or abandoned login)."
+        ),
+        citation=_cite(
+            "docs/protocol/v2/draft/overview.mdx:273,283; "
+            "docs/protocol/v2/draft/authentication.mdx:195"
+        ),
+    ),
+    Requirement(
         id="ACP-PATCH-201",
         tier=Tier.CAPABILITY,
         capability="capabilities.session",

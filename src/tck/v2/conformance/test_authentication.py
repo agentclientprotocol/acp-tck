@@ -1,6 +1,8 @@
 """The v2 authentication surface: `authMethods` shape, the terminal-method client-capability
 gate, the `auth/login`/`auth/logout`/`session/new` flow, and the open-enum `type` rule
-(ACP-AUTH-001..006/206/208/210/211/213), plus the `auth/status` query (ACP-AUTH-007/008).
+(ACP-AUTH-001..006/206/208/210/211/213), plus the `auth/status` query (ACP-AUTH-007/008), the
+`auth/status_update` notification and the state/accounts consistency checks (ACP-AUTH-009..012) and
+the repeated `auth/login` (ACP-AUTH-212).
 
 v2 renames v1's `authenticate`/`logout` to `auth/login`/`auth/logout` and drops the separate
 `agentCapabilities.auth.logout` marker. Ids shared with v1 name the same rule; the `2xx` ids are
@@ -15,6 +17,10 @@ The `auth/login` probe for an unadvertised `methodId` (ACP-AUTH-208/210) deliber
 client rule to send only advertised ids: the spec defines the agent's answer
 (`authentication.mdx:195`). It uses a `_tck`-prefixed id that cannot collide with an agent's own
 and never targets a `terminal` id (a bold client MUST NOT, `authentication.mdx:180,221-222`).
+
+The ADVISORY `auth/status` rows (ACP-AUTH-009..012/212) never SKIP with the `AUTH-GATED:` marker: an
+ADVISORY row must not block the verdict, so a `-32000` answer or a login that fails or never
+answers SKIPs plainly (hence the local `_try_login` instead of `skip_if_login_times_out`).
 """
 
 from __future__ import annotations
@@ -23,6 +29,7 @@ import contextlib
 
 import pytest
 
+from tck.common.harness import AgentProcess, AgentTimeout
 from tck.common.plugin import (
     current_allow_logout,
     current_auth_method_id,
@@ -40,9 +47,14 @@ from ..protocol import (
 )
 from ..validation import validate_agent_response, validate_def_value
 from ._helpers import (
+    AuthStatusUpdate,
+    Reply,
     advertises_session,
+    auth_status_updates,
     connected_agent,
+    drain_quiet,
     new_session,
+    quiet_period,
     request_reply,
     skip_if_version_mismatch,
     validate_login_method_id,
@@ -496,3 +508,195 @@ async def test_second_logout_returns_the_empty_result(agent_launch):
         )
         issues = validate_def_value("LogoutAuthResponse", second["result"])
         assert not issues, f"the second auth/logout result failed LogoutAuthResponse validation: {issues!r}"
+
+
+def _unusable_login_reason(auth_methods: list | None, method_id: str | None) -> str | None:
+    """Why `auth/login` must not be sent with `--auth-method` (`method_id`) given the advertised
+    `authMethods`, or `None` if it may. The non-skipping twin of `validate_login_method_id`, whose
+    `AUTH-GATED:` SKIP the ADVISORY rows must not use: the id must be advertised and must not be a
+    `terminal` entry (client MUST NOTs, `authentication.mdx:180,221-222`)."""
+    if method_id is None:
+        return "no --auth-method given"
+    match = next(
+        (m for m in auth_methods or [] if isinstance(m, dict) and m.get("methodId") == method_id), None
+    )
+    if match is None:
+        return f"not calling auth/login: methodId={method_id!r} is not among the advertised authMethods"
+    if match.get("type") == "terminal":
+        return f"not calling auth/login: methodId={method_id!r} is a terminal auth method"
+    return None
+
+
+async def _try_login(agent: AgentProcess, method_id: str, timeout: float) -> str | None:
+    """Send `auth/login`; `None` when it answered with a result, else why it did not. Never
+    carries the `AUTH-GATED:` marker, which the callers' ADVISORY rows must not use."""
+    req_id = await agent.send_request("auth/login", {"methodId": method_id})
+    try:
+        entry = await agent.wait_for_response(req_id, timeout=timeout)
+    except AgentTimeout:
+        return f"auth/login with methodId={method_id!r} did not answer within {timeout}s"
+    if Reply(entry).result is None:
+        return f"auth/login with methodId={method_id!r} failed: {entry.text!r}"
+    return None
+
+
+async def _status_result(agent: AgentProcess, timeout: float) -> dict | None:
+    """The `result` of an `auth/status` call, `None` when it did not return one."""
+    return (await request_reply(agent, "auth/status", {}, timeout=timeout)).result
+
+
+def _advertises_auth_status(init_result: dict) -> bool:
+    capabilities = init_result.get("capabilities")
+    auth = capabilities.get("auth") if isinstance(capabilities, dict) else None
+    return isinstance(auth, dict) and auth.get("status") is not None
+
+
+def _snapshot(result: dict) -> tuple:
+    return AuthStatusUpdate(-1, result).snapshot
+
+
+@pytest.mark.requirement("ACP-AUTH-009")
+@pytest.mark.capability("capabilities.auth.status")
+async def test_login_that_changes_status_sends_update(agent_launch):
+    """ACP-AUTH-009 (ADVISORY, `authentication.mdx:307-311,494`). On a fresh connection that
+    reports `unauthenticated`, a successful `auth/login` (`--auth-method`) that changes the
+    `auth/status` snapshot is followed, before or after the login response, by an
+    `auth/status_update` carrying the new snapshot, within a quiet period. SKIPs, never with
+    `AUTH-GATED:`, when any precondition fails: no usable `--auth-method`, no `unauthenticated`
+    start (stored credentials persist), a refused or unanswered `auth/login`, or an unchanged
+    snapshot."""
+    timeout = agent_launch.default_timeout
+    async with _initialized_agent(agent_launch) as (agent, init_result):
+        method_id = current_auth_method_id()
+        why = _unusable_login_reason(init_result.get("authMethods"), method_id)
+        if why is not None:
+            pytest.skip(why)
+        before = await _status_result(agent, timeout)
+        if before is None or before.get("state") != "unauthenticated":
+            pytest.skip(f"the fresh connection does not report `unauthenticated`: {before!r}")
+        start = len(agent.transcript)
+        failure = await _try_login(agent, method_id, timeout)
+        if failure is not None:
+            pytest.skip(failure)
+        after = await _status_result(agent, timeout)
+        if after is None:
+            pytest.skip("auth/status after auth/login returned no result (ACP-AUTH-007's concern)")
+        new_snapshot = _snapshot(after)
+        if new_snapshot == _snapshot(before):
+            pytest.skip(f"auth/login did not change the auth/status snapshot: {after!r}")
+        await drain_quiet(agent, quiet_period(timeout), answer_requests=True)
+        updates = auth_status_updates(agent.transcript, start=start)
+        assert any(update.snapshot == new_snapshot for update in updates), (
+            f"auth/login changed the auth/status snapshot from {before!r} to {after!r}, but no "
+            f"auth/status_update carrying the new snapshot arrived within the quiet period; "
+            f"updates seen: {[update.params for update in updates]!r}"
+        )
+
+
+@pytest.mark.requirement("ACP-AUTH-010")
+@pytest.mark.capability("capabilities.auth.status")
+async def test_consecutive_status_updates_differ(agent_launch):
+    """ACP-AUTH-010 (ADVISORY, `authentication.mdx:386,492,494`). Over one fresh connection that
+    queries `auth/status`, logs in when `--auth-method` is usable (a refused or unanswered login
+    is not judged) and then waits a quiet period, no two consecutive `auth/status_update`
+    notifications carry equal snapshots. SKIPs with fewer than two updates. An `auth/status`
+    response is not an update."""
+    timeout = agent_launch.default_timeout
+    async with _initialized_agent(agent_launch) as (agent, init_result):
+        method_id = current_auth_method_id()
+        await _status_result(agent, timeout)
+        if _unusable_login_reason(init_result.get("authMethods"), method_id) is None:
+            await _try_login(agent, method_id, timeout)
+        await drain_quiet(agent, quiet_period(timeout), answer_requests=True)
+        updates = auth_status_updates(agent.transcript)
+    if len(updates) < 2:
+        pytest.skip(f"fewer than two auth/status_update notifications to compare: {len(updates)}")
+    repeated = [(a.params, b.params) for a, b in zip(updates, updates[1:]) if a.snapshot == b.snapshot]
+    assert not repeated, (
+        "two consecutive auth/status_update notifications carried the same snapshot, although "
+        f"agents SHOULD only send one when the status differs from the last sent: {repeated!r}"
+    )
+
+
+@pytest.mark.requirement("ACP-AUTH-011")
+@pytest.mark.capability("capabilities.auth.status")
+async def test_not_required_status_does_not_gate_session_new(agent_launch, tmp_path):
+    """ACP-AUTH-011 (ADVISORY, `authentication.mdx:403,406`). A fresh unauthenticated connection
+    that reports `not_required` can create a session: `session/new` is not rejected with `-32000`.
+    Any other `session/new` failure is ACP-SESSION-001's concern. SKIPs, without `AUTH-GATED:`,
+    unless the state is `not_required` and `capabilities.session` is advertised; `authenticated`
+    does not guarantee valid credentials, so it is not judged."""
+    timeout = agent_launch.default_timeout
+    async with _initialized_agent(agent_launch) as (agent, init_result):
+        status = await _status_result(agent, timeout)
+        if status is None or status.get("state") != "not_required":
+            pytest.skip(f"auth/status does not report `not_required`: {status!r}")
+        if not advertises_session(init_result):
+            pytest.skip("capability 'capabilities.session' not advertised by the agent under test")
+        reply = await request_reply(agent, "session/new", {"cwd": str(tmp_path)}, timeout=timeout)
+        assert reply.error_code != AUTHENTICATION_REQUIRED, (
+            "auth/status reported `not_required` but session/new failed with -32000 "
+            f"(authentication required): {reply.entry.text!r}"
+        )
+
+
+@pytest.mark.requirement("ACP-AUTH-012")
+@pytest.mark.capability("capabilities.auth.status")
+async def test_authenticated_status_lists_an_active_account(agent_launch):
+    """ACP-AUTH-012 (ADVISORY, `authentication.mdx:401,408,471`). A fresh connection that reports
+    `authenticated` (credentials are configured) lists at least one account and marks at least one
+    `active: true`. SKIPs, without `AUTH-GATED:`, unless the state is `authenticated`, which a
+    freshly started agent reports only when it holds stored credentials."""
+    msg, text = await _fresh_auth_status(agent_launch)
+    result = msg.get("result") if msg is not None else None
+    if not isinstance(result, dict) or result.get("state") != "authenticated":
+        pytest.skip(f"auth/status does not report `authenticated`: {text!r}")
+    accounts = result.get("accounts")
+    assert isinstance(accounts, list) and accounts, (
+        f"auth/status reported `authenticated` but lists no accounts: {text!r}"
+    )
+    assert any(isinstance(account, dict) and account.get("active") is True for account in accounts), (
+        f"auth/status reported `authenticated` but no account is marked `active: true`: {text!r}"
+    )
+
+
+@pytest.mark.requirement("ACP-AUTH-212")
+async def test_repeated_login_succeeds_and_leaves_status_unchanged(agent_launch):
+    """ACP-AUTH-212 (ADVISORY, v2-only, `overview.mdx:273,283`). Sent again with the same
+    `methodId` right after a successful one, `auth/login` answers with a result as well, and
+    `auth/status` (when `capabilities.auth.status` is advertised) reports the same snapshot before
+    and after the repeat. SKIPs, never with `AUTH-GATED:`, without a usable `--auth-method`, when
+    the first login fails, and when the repeat never answers or is answered `-32000` (a failed or
+    abandoned login, `authentication.mdx:195`: the agent may run a second login flow the TCK cannot
+    complete); any other error is the failure."""
+    timeout = agent_launch.default_timeout
+    async with _initialized_agent(agent_launch) as (agent, init_result):
+        method_id = current_auth_method_id()
+        why = _unusable_login_reason(init_result.get("authMethods"), method_id)
+        if why is not None:
+            pytest.skip(why)
+        failure = await _try_login(agent, method_id, timeout)
+        if failure is not None:
+            pytest.skip(failure)
+        before = await _status_result(agent, timeout) if _advertises_auth_status(init_result) else None
+        req_id = await agent.send_request("auth/login", {"methodId": method_id})
+        try:
+            entry = await agent.wait_for_response(req_id, timeout=timeout)
+        except AgentTimeout:
+            pytest.skip(f"the repeated auth/login did not answer within {timeout}s")
+        repeat = Reply(entry)
+        if repeat.error_code == AUTHENTICATION_REQUIRED:
+            pytest.skip(f"the repeated auth/login was answered -32000 (failed or abandoned): {entry.text!r}")
+        assert repeat.result is not None, (
+            f"a second auth/login with the same methodId right after a successful one did not "
+            f"return a result (auth/login is idempotent): {entry.text!r}"
+        )
+        if before is None:
+            return
+        after = await _status_result(agent, timeout)
+        if after is None:
+            pytest.skip("auth/status after the repeated auth/login returned no result (ACP-AUTH-007's concern)")
+        assert _snapshot(after) == _snapshot(before), (
+            "the repeated auth/login changed the auth/status snapshot (it leads to the same "
+            f"authenticated state): before {before!r}, after {after!r}"
+        )

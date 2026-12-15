@@ -360,7 +360,9 @@ validated against the draft shapes when used. The schema is pinned to the spec c
 - Session management: `session/resume` (including replay ordering and `replay_complete`), session cursors,
   `session/list`, `session/set_title`, `session/close`/`delete`, `session/fork`, `session/archive`/`unarchive`,
   `session/set_config_option`/`configOptions`, `session/options` and initial `configOptions` values, slash commands
-- Authentication: `authMethods`, `auth/login`/`auth/logout`, `auth/status`
+- Authentication: `authMethods`, `auth/login` (also sent again after a successful one) and `auth/logout`, `auth/status`
+  and `auth/status_update` (sent after a login that changes the status, never repeated, `not_required` and
+  `authenticated` consistent with `session/new` and `accounts`)
 - Keyed upsert/patch semantics (messages, tool calls, terminals), diff and `git_patch` paths, markdown plan paths,
   open-enum emitter rules (custom values must be `_`
   -prefixed)

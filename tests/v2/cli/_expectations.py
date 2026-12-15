@@ -281,6 +281,11 @@ _ADVISORY_IDS = {
     "ACP-AUTH-213",
     "ACP-AUTH-210",
     "ACP-AUTH-211",
+    "ACP-AUTH-009",
+    "ACP-AUTH-010",
+    "ACP-AUTH-011",
+    "ACP-AUTH-012",
+    "ACP-AUTH-212",
     "ACP-ADDDIRS-204",
     "ACP-PATCH-208",
     "ACP-PATCH-209",
@@ -515,7 +520,8 @@ _SESSION_MGMT_EXTRAS_SKIP_IDS = {
 # `--auth-method`/`--allow-logout`, legitimately SKIPs these ids: `ACP-AUTH-003`/`004`/`208`/`210`
 # all need `authMethods` non-empty (`203` additionally needs `--allow-logout`); `ACP-AUTH-006`/`213`
 # need a `type: "terminal"` entry to appear on a dedicated connection advertising
-# `capabilities.auth.terminal`; `ACP-AUTH-007`/`008` need `capabilities.auth.status`.
+# `capabilities.auth.terminal`; `ACP-AUTH-007`/`008`/`009`..`012` need `capabilities.auth.status`;
+# `ACP-AUTH-212` needs `authMethods` and `--auth-method`.
 # `ACP-AUTH-001`/`206` also SKIP here: with no `authMethods` advertised at all there is nothing
 # to check uniqueness/type-shape of, and a MANDATORY/ADVISORY row SKIPping on "nothing to check"
 # is more honest than a vacuous PASS. `ACP-AUTH-002`/`005` are NOT in this set: each is judged
@@ -532,6 +538,11 @@ _NO_AUTH_SKIP_IDS = {
     "ACP-AUTH-008",
     "ACP-AUTH-210",
     "ACP-AUTH-211",
+    "ACP-AUTH-009",
+    "ACP-AUTH-010",
+    "ACP-AUTH-011",
+    "ACP-AUTH-012",
+    "ACP-AUTH-212",
 }
 
 
@@ -649,6 +660,11 @@ _CONFORMING_EXPECTED_SKIPS = {
     "ACP-AUTH-008",
     "ACP-AUTH-210",
     "ACP-AUTH-211",
+    "ACP-AUTH-009",
+    "ACP-AUTH-010",
+    "ACP-AUTH-011",
+    "ACP-AUTH-012",
+    "ACP-AUTH-212",
     "ACP-ENUM-203",
     "ACP-ENUM-204",
     "ACP-META-203",

@@ -334,3 +334,123 @@ def test_auth_status_rejects_after_session_fails_auth_007_only():
     assert result.returncode != 0
     assert fails == {"ACP-AUTH-007"}, out
     assert "after session/new" in out, out
+
+
+def test_login_without_status_update_warns_auth_009_only():
+    """`auth_status_no_update_after_login.py` changes its status on `auth/login` but never says so:
+    an ADVISORY failure, so the full run stays CONFORMANT. Without `--auth-method` the row SKIPs."""
+    result = _run_cli(
+        FIXTURES_DIR_V2,
+        "auth_status_no_update_after_login.py",
+        protocol_version=2,
+        auth_method="tck",
+        cancel_prompt="__hang__",
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    fails = {req_id for req_id, status in _table_statuses(result.stdout).items() if status == "FAIL"}
+    assert fails == {"ACP-AUTH-009"}, result.stdout
+    assert "no auth/status_update carrying the new snapshot" in result.stdout, result.stdout
+    assert "VERDICT: CONFORMANT" in result.stdout, result.stdout
+
+    _fails, statuses, out, _ = _auth_fixture_run("auth_status_no_update_after_login.py")
+    assert statuses.get("ACP-AUTH-009") == "SKIPPED", out
+
+
+def test_login_with_status_update_passes_auth_009():
+    """`gated_by_auth_with_status.py` reports `unauthenticated`, then sends the update after
+    `auth/login`: ACP-AUTH-009 PASSes with `--auth-method tck` and SKIPs without it. One update
+    only, so ACP-AUTH-010 SKIPs. `authenticated` is never reported on a fresh connection and
+    `not_required` never, so ACP-AUTH-011/012 SKIP."""
+    fails, statuses, out, _ = _auth_fixture_run("gated_by_auth_with_status.py", auth_method="tck")
+    assert fails == set(), out
+    assert statuses.get("ACP-AUTH-009") == "PASS", out
+    for req_id in ("ACP-AUTH-010", "ACP-AUTH-011", "ACP-AUTH-012"):
+        assert statuses.get(req_id) == "SKIPPED", f"{req_id}: {out}"
+
+    _fails, statuses, out, _ = _auth_fixture_run("gated_by_auth_with_status.py")
+    assert statuses.get("ACP-AUTH-009") == "SKIPPED", out
+
+
+def test_duplicate_status_updates_warn_auth_010_only():
+    """`auth_status_duplicate_updates.py` sends the update for `auth/login` twice; the full run
+    stays CONFORMANT (ADVISORY) and ACP-AUTH-009 still PASSes."""
+    result = _run_cli(
+        FIXTURES_DIR_V2,
+        "auth_status_duplicate_updates.py",
+        protocol_version=2,
+        auth_method="tck",
+        cancel_prompt="__hang__",
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    statuses = _table_statuses(result.stdout)
+    fails = {req_id for req_id, status in statuses.items() if status == "FAIL"}
+    assert fails == {"ACP-AUTH-010"}, result.stdout
+    assert statuses.get("ACP-AUTH-009") == "PASS", result.stdout
+
+
+def test_distinct_status_updates_pass_auth_010():
+    """`auth_status_updates_distinct.py` sends two different updates (after `initialize` and after
+    `auth/login`): ACP-AUTH-010 PASSes with `--auth-method tck` and SKIPs without it (one update
+    only, nothing to compare)."""
+    fails, statuses, out, _ = _auth_fixture_run("auth_status_updates_distinct.py", auth_method="tck")
+    assert fails == set(), out
+    assert statuses.get("ACP-AUTH-010") == "PASS", out
+    assert statuses.get("ACP-AUTH-009") == "PASS", out
+
+    _fails, statuses, out, _ = _auth_fixture_run("auth_status_updates_distinct.py")
+    assert statuses.get("ACP-AUTH-010") == "SKIPPED", out
+
+
+def test_not_required_but_gated_warns_auth_011_only_within_its_scope():
+    """`auth_not_required_but_gated.py` reports `not_required` but gates `session/new` with
+    `-32000`. The same `-32000` makes the session-dependent tests SKIP with `AUTH-GATED:`, so the
+    run is scoped to the authentication tests."""
+    fails, _statuses, out, _ = _auth_fixture_run("auth_not_required_but_gated.py")
+    assert fails == {"ACP-AUTH-011"}, out
+    assert "session/new failed with -32000" in out, out
+
+
+def test_not_required_status_lets_session_new_through():
+    """`conforming_full.py` reports `not_required` and creates a session: ACP-AUTH-011 PASSes.
+    ACP-AUTH-009/012 SKIP (no `unauthenticated` start, never `authenticated` on a fresh
+    connection), as does ACP-AUTH-010 (the one login update is nothing to compare)."""
+    fails, statuses, out, _ = _auth_fixture_run("conforming_full.py", auth_method="tck")
+    assert fails == set(), out
+    assert statuses.get("ACP-AUTH-011") == "PASS", out
+    for req_id in ("ACP-AUTH-009", "ACP-AUTH-010", "ACP-AUTH-012"):
+        assert statuses.get(req_id) == "SKIPPED", f"{req_id}: {out}"
+
+
+def test_authenticated_status_without_accounts_warns_auth_012_only():
+    """`auth_status_authenticated_no_accounts.py` reports `authenticated` with no `accounts`."""
+    fails, statuses, out, _ = _auth_fixture_run("auth_status_authenticated_no_accounts.py")
+    assert fails == {"ACP-AUTH-012"}, out
+    assert "lists no accounts" in out, out
+    assert statuses.get("ACP-AUTH-011") == "SKIPPED", out
+
+
+def test_repeated_login_that_fails_warns_auth_212_only():
+    """`auth_login_repeat_fails.py` answers a second `auth/login` with an error. Only
+    ADVISORY ACP-AUTH-212 FAILs; without `--auth-method` it SKIPs."""
+    fails, statuses, out, _ = _auth_fixture_run("auth_login_repeat_fails.py", auth_method="tck")
+    assert fails == {"ACP-AUTH-212"}, out
+    assert statuses.get("ACP-AUTH-003") == "PASS", out
+    assert "did not return a result" in out, out
+
+    fails, statuses, out, _ = _auth_fixture_run("auth_login_repeat_fails.py")
+    assert fails == set(), out
+    assert statuses.get("ACP-AUTH-212") == "SKIPPED", out
+
+
+def test_repeated_login_that_changes_status_warns_auth_212_only():
+    """`auth_login_repeat_changes_status.py` answers the repeat with a result but its
+    `auth/status` snapshot differs afterwards."""
+    fails, _statuses, out, _ = _auth_fixture_run("auth_login_repeat_changes_status.py", auth_method="tck")
+    assert fails == {"ACP-AUTH-212"}, out
+    assert "changed the auth/status snapshot" in out, out
+
+
+def test_repeated_login_passes_auth_212_on_conforming_full():
+    """`conforming_full.py` is idempotent: the repeat succeeds and the snapshot stays."""
+    _fails, statuses, out, _ = _auth_fixture_run("conforming_full.py", auth_method="tck")
+    assert statuses.get("ACP-AUTH-212") == "PASS", out

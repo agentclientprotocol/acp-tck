@@ -423,7 +423,7 @@ reason = "No RFC 2119 keyword. Not observable: any string is valid plain text, s
 [[not_requirement]]
 citation = "docs/protocol/v2/draft/overview.mdx:273,285,290,299 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
 statement = "An idempotent request sent again with the same parameters has no effect beyond the first, and read-only requests (`auth/status`, `session/list`, `session/status`, `session/options`, `providers/list`, `quota/status`) have none."
-reason = "No RFC 2119 keyword binds the receiver (the only keyword is the sender's MAY). Not observable in general: a client cannot enumerate the agent's state to show that a repeat changed nothing. The observable answers to repeats are judged by rows (ACP-CLOSE-003, ACP-DELETE-002, ACP-ARCHIVE-005, ACP-AUTH-211, ACP-RESUME-216, ACP-TOOLCANCEL-210/211, ACP-TERMCANCEL-210/211). Repeating `providers/set` or `providers/disable` needs a persistent configuration change, which is unsafe on a real agent."
+reason = "No RFC 2119 keyword binds the receiver (the only keyword is the sender's MAY). Not observable in general: a client cannot enumerate the agent's state to show that a repeat changed nothing. The observable answers to repeats are judged by rows (ACP-CLOSE-003, ACP-DELETE-002, ACP-ARCHIVE-005, ACP-AUTH-211, ACP-AUTH-212, ACP-RESUME-216, ACP-TOOLCANCEL-210/211, ACP-TERMCANCEL-210/211). Repeating `providers/set` or `providers/disable` needs a persistent configuration change, which is unsafe on a real agent."
 
 [[not_requirement]]
 citation = "docs/protocol/v2/draft/overview.mdx:276,317-320 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
@@ -478,11 +478,6 @@ statement = "Calling `auth/status` MUST NOT modify any agent state."
 reason = "Not observable: a client cannot enumerate the agent's state; ACP-AUTH-007/008 only check the answer."
 
 [[not_requirement]]
-citation = "docs/rfds/get-auth-state.mdx:309 (Completed RFD) @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
-statement = "Agents SHOULD list the accounts and credentials they have configured in `auth/status` `accounts`, and SHOULD mark the ones in effect with `active: true`."
-reason = "Not observable: the TCK cannot know which accounts the agent has configured, so an empty or unmarked list proves nothing."
-
-[[not_requirement]]
 citation = "docs/protocol/v2/draft/authentication.mdx:473; schema/v2/schema.unstable.json#/$defs/AuthAccount @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
 statement = "`auth/status` `accounts` MUST NOT include secrets."
 reason = "Not observable: the TCK cannot tell a secret from a display label."
@@ -498,9 +493,9 @@ statement = "Agents SHOULD keep `auth/status` fast, answering `unknown` and send
 reason = "Not reliably observable: timing depends on the environment and \"guessing\" is internal to the agent."
 
 [[not_requirement]]
-citation = "docs/rfds/get-auth-state.mdx:313 (Completed RFD); schema/v2/schema.unstable.json#/$defs/AuthStatusUpdateNotification @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
-statement = "Agents that advertise `auth.status` SHOULD send `auth/status_update` when their status changes (including after `auth/login` or `auth/logout`), and only when it differs from the last one sent on the connection."
-reason = "Not conclusive: a Draft-RFD SHOULD with no deadline for the notification, so its absence never proves a violation, and seeing a change needs a live credential change (`--auth-method`, or the destructive `--allow-logout`) from a state the agent may already be in. Revisit if the RFD stabilizes."
+citation = "docs/protocol/v2/draft/authentication.mdx:397-404,408,414,472 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
+statement = "`auth/status` `state` reflects whether the Agent can start a session with its default configuration without sign-in (an Agent with several accounts reports `authenticated` when the ones it uses by default are usable), and `accounts` lists only credentials the Agent itself holds, omitting missing ones or ones that need sign-in."
+reason = "No RFC 2119 keyword. Not observable: the TCK cannot see the agent's credentials or their validity, so only the consistency checks ACP-AUTH-011 (`not_required` does not gate `session/new`) and ACP-AUTH-012 (`authenticated` lists an active account) can be judged."
 
 # --- elicitation.mdx (coverage deferred: needs an MCP-stub-forwarded elicitation trigger and a mock client that advertises a mode and holds `elicitation/create`) ---
 

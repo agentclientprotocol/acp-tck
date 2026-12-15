@@ -53,7 +53,8 @@ def test_v2_conforming_agent_passes_everything():
 
 
 # What `conforming_full.py` still SKIPs besides `_ALWAYS_SKIPPED_IDS`: `ACP-AUTH-005` (only
-# concerns the empty-`authMethods` case), `ACP-PROMPT-207` (it never rejects a prompt), and
+# concerns the empty-`authMethods` case), `ACP-AUTH-009`/`010`/`012` (commented below),
+# `ACP-PROMPT-207` (it never rejects a prompt), and
 # `ACP-CANCEL-209`/`213` and `ACP-CLOSE-205` (`__hang__` preempts its permission request, so none
 # is pending at cancel or close; `asks_permission.py`'s self-test exercises them instead), and
 # `ACP-META-203/204` (it emits no
@@ -85,6 +86,9 @@ _FULL_EXPECTED_SKIPS = {
     "ACP-SUBAGENT-019",
     "ACP-LIST-004",
     "ACP-AUTH-005",
+    "ACP-AUTH-009",  # it reports `not_required`, so a login does not start from `unauthenticated`
+    "ACP-AUTH-010",  # one update only (after the login), nothing to compare
+    "ACP-AUTH-012",  # never `authenticated` on a fresh connection
     "ACP-PROMPT-207",
     "ACP-PROMPTCAP-201",  # every prompt capability is advertised, so no negative case applies
     "ACP-CANCEL-209",
