@@ -293,13 +293,20 @@ spec commit recorded in `src/tck/v1/schema/VENDORED.md`.
   absolute `path`)
 - Prompt suggestions (`prompt_suggestions_update`) and session cursors (`cursor_update` anchors, a fork-capable cursor
   announced at the end of each turn and replay, and `session/fork` rejecting a cursor the agent never issued and
-  forking at the end-of-turn cursor with a fork point that stays fixed)
+  forking at the end-of-turn cursor with a fork point that stays fixed; `session/fork` also rejects a cursor that
+  only advertises `rewind`)
+- Session rewind (unstable): `session/rewind` has no agent capability, so an agent that announces a cursor
+  advertising `capabilities.rewind` to a client that advertised `session.rewind` is held to it: a cursor it never
+  issued, or one that lacks `rewind`, gets `-32602`; a successful rewind is preceded by `session_rewound` naming the
+  cursor; repeating it gets `-32602`; and no update follows for a removed entity (`ACP-REWIND-*`, which SKIP when
+  the agent announces no such cursor)
 - Authentication surface: `authMethods` (including `terminal` methods when the client enables them), `authenticate`,
   `logout`, `auth/status` (also after `session/new`) and `auth/status_update` (sent after a login that changes the
   status, never repeated, `not_required` and `authenticated` consistent with `session/new` and `accounts`)
 - Client-capability negatives: the agent must never call `fs/*`, `terminal/*`, or `elicitation/create`, or send
-  notice, compaction, plan, subagent, prompt-suggestion or cursor updates, when the client didn't advertise the
-  matching capability (`ACP-CLIENTCAP-001`..`009`; a `plan: null` client counts as not advertising `plan`)
+  notice, compaction, plan, subagent, prompt-suggestion, cursor or `session_rewound` updates (or a cursor advertising
+  `capabilities.rewind`), when the client didn't advertise the matching capability (`ACP-CLIENTCAP-001`..`011`; a
+  `plan: null` client counts as not advertising `plan`)
 - Subagents: over a connection that advertises `clientCapabilities.subagents`, an agent that exposes a
   child must announce it before any traffic for it, keep the association and `session` references consistent, report
   absolute directories and schema-valid state, reject requests that name a child, and never list one in `session/list`

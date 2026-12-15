@@ -651,6 +651,11 @@ statement = "Agents MUST NOT make up a meter value or guess a unit that the prov
 reason = "Not observable: the TCK cannot see what the agent's provider reported, and cannot tell that a pool with a different `poolId` is the same pool."
 
 [[not_requirement]]
+citation = "schema/v1/schema.unstable.json#/$defs/SessionRewindCapabilities @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
+statement = "An Agent SHOULD NOT rewind a session on its own when the Client did not advertise `session.rewind`."
+reason = "Not observable: a rewind the agent does not report is invisible to the client, and one it reports with `session_rewound` is caught by ACP-CLIENTCAP-010."
+
+[[not_requirement]]
 citation = "schema/v1/schema.unstable.json#/$defs/RewindSessionRequest @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
 statement = "If a `session/prompt` request is pending on the session, the Agent MUST cancel that prompt turn as if `session/cancel` had been called, and then rewind."
 reason = "Deferred (unstable rewind): needs a rewind-capable cursor announced before a `session/prompt` that is still pending when `session/rewind` arrives. That is race-prone against a real agent, as for `session/cancel` (see Cancel races in the mock-client doc), and it is not yet tested."
@@ -659,6 +664,11 @@ reason = "Deferred (unstable rewind): needs a rewind-capable cursor announced be
 citation = "schema/v1/schema.unstable.json#/$defs/RewindSessionRequest @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
 statement = "The Agent MUST stop background work that the removed history started."
 reason = "Deferred: needs background work started by history the rewind removes, and a way to see that work stop. No prompt can force an agent to start background work, so the case cannot be set up reliably."
+
+[[not_requirement]]
+citation = "schema/v1/schema.unstable.json#/$defs/SessionRewound @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
+statement = "The Agent MUST send `session_rewound` for every rewind, including one it starts on its own, on each connection where the session is active and the Client advertised `session.rewind`."
+reason = "Not triggerable for the agent-started case: no ACP request makes an agent rewind on its own, and an undo command is agent-specific. The requested case on the requesting connection is ACP-REWIND-002. Deferred for other connections: whether an agent lets a session be active on a second connection at once is up to the agent, and a follow-up row that SKIPs unless a second connection's `session/load` succeeds could cover it."
 
 [[not_requirement]]
 citation = "docs/protocol/v1/draft/subagents.mdx:158; schema/v1/schema.unstable.json#/$defs/MessageMcpRequest/properties/sessionId; schema/v1/schema.unstable.json#/$defs/MessageMcpRequest/properties/toolCallId @ 6cfd016aa671d049c7ae35a0354f09b68168050c"

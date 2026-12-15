@@ -1724,6 +1724,43 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         ),
     ),
     Requirement(
+        id="ACP-CLIENTCAP-010",
+        tier=Tier.MANDATORY,
+        capability=None,
+        text=(
+            "The agent MUST NOT send `session_rewound` unless the client advertised "
+            "`clientCapabilities.session.rewind` (omitting `session` or `rewind`, or setting either "
+            "to `null`, is not advertising), live or during `session/load` replay -- checked the "
+            "same way as ACP-CLIENTCAP-004, and also on the connection of ACP-CURSOR-001, which "
+            "advertises `session.cursors` without `rewind`. Unstable feature: an agent that never "
+            "rewinds passes vacuously."
+        ),
+        citation=_cite(
+            "docs/protocol/v1/draft/initialization.mdx:321-328; "
+            "schema/v1/schema.unstable.json#/$defs/SessionRewindCapabilities; "
+            "schema/v1/schema.unstable.json#/$defs/SessionRewound"
+        ),
+    ),
+    Requirement(
+        id="ACP-CLIENTCAP-011",
+        tier=Tier.MANDATORY,
+        capability=None,
+        text=(
+            "The agent MUST NOT advertise `capabilities.rewind` (present and not `null`) on a cursor "
+            "in a `cursor_update` unless the client advertised `clientCapabilities.session.rewind` "
+            "(omitting `session` or `rewind`, or setting either to `null`, is not advertising), live "
+            "or during `session/load` replay. Judged on the connection of ACP-CURSOR-001, which "
+            "advertises `session.cursors` without `rewind`, and on the `clientCapabilities: {}` "
+            "connection of ACP-CLIENTCAP-004. Unstable feature: an agent that announces no cursor "
+            "passes vacuously."
+        ),
+        citation=_cite(
+            "docs/protocol/v1/draft/initialization.mdx:325-326; "
+            "docs/protocol/v1/draft/prompt-turn.mdx:634; "
+            "schema/v1/schema.unstable.json#/$defs/CursorCapabilities/properties/rewind"
+        ),
+    ),
+    Requirement(
         id="ACP-SUBAGENT-001",
         tier=Tier.CAPABILITY,
         capability="inferred:subagents",
@@ -2405,10 +2442,14 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "on every agent that advertises `fork`, whether or not it announced a cursor, with "
             "a fabricated `cursorId` on the session of ACP-CURSOR-001's connection. The probe "
             "breaks a client MUST (only pass an announced cursor) on purpose, because the docs "
-            "define the agent's answer."
+            "define the agent's answer. A second probe, on the connection of ACP-REWIND-001 "
+            "(`session.rewind` advertised), forks at an announced cursor that advertises "
+            "`capabilities.rewind` but not `fork`, which the agent also rejects with `-32602` "
+            "(the cursor does not support the method); it is judged only when the agent "
+            "announced such a cursor."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/prompt-turn.mdx:676-680,682; "
+            "docs/protocol/v1/draft/prompt-turn.mdx:634,676-680,682; "
             "docs/protocol/v1/draft/session-fork.mdx:108,122,128; "
             "schema/v1/schema.unstable.json#/$defs/ForkSessionRequest/properties/cursorId"
         ),
@@ -2565,6 +2606,85 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "docs/protocol/v1/draft/session-setup.mdx:136; "
             "docs/protocol/v1/draft/prompt-turn.mdx:659"
         ),
+    ),
+    Requirement(
+        id="ACP-REWIND-001",
+        tier=Tier.CAPABILITY,
+        capability="inferred:cursorRewind",
+        text=(
+            "`session/rewind` with a `cursorId` the agent did not issue for that session, or at an "
+            "announced cursor that does not advertise `capabilities.rewind` when the request is "
+            "sent, is rejected with `-32602`: the agent does not rewind, and does not treat the "
+            "request as if `cursorId` had been omitted or act at another position. Probed on "
+            "a connection that advertises `clientCapabilities.session: {cursors: {}, rewind: {}}` "
+            "with a fabricated `cursorId` and, when the agent announced one, with up to two "
+            "announced cursors that lack `rewind` (an agent whose every cursor advertises it is "
+            "judged on the fabricated id alone; a cursor that a later `cursor_update` gave `rewind` "
+            "is not judged). A `-32601` FAILs, because an agent that announced a cursor with "
+            "`rewind` implements the method. The probes break a client MUST (only pass an announced "
+            "cursor that advertises the method) on purpose, because the docs define the agent's "
+            "answer. `session/rewind` has no agent capability marker (an agent that supports it "
+            "advertises `capabilities.rewind` on its cursors; `session.rewind` is the client's "
+            "capability, which the TCK advertises on this connection), so the row is gated on "
+            "behaviour (`capability=\"inferred:cursorRewind\"` is documentation-only): it SKIPs "
+            "unless the agent announced a cursor that advertises `capabilities.rewind` on that "
+            "connection. Unstable feature."
+        ),
+        citation=_cite(
+            "docs/protocol/v1/draft/prompt-turn.mdx:634,676-680; "
+            "schema/v1/schema.unstable.json#/$defs/RewindSessionRequest/properties/cursorId"
+        ),
+    ),
+    Requirement(
+        id="ACP-REWIND-002",
+        tier=Tier.CAPABILITY,
+        capability="inferred:cursorRewind",
+        text=(
+            "A `session/rewind` at an announced cursor that advertises `capabilities.rewind`, when it "
+            "succeeds, is preceded by a `session_rewound` update for that session naming the same "
+            "`cursorId`: the agent MUST send it before it responds. Judged on the connection of "
+            "ACP-REWIND-001 after two prompt turns, at the latest such cursor whose position has "
+            "an entity reported after it, else the latest one. SKIPs as ACP-REWIND-001 does, and "
+            "when the rewind gets an error (the agent can stop accepting a cursor at any time). "
+            "Unstable feature."
+        ),
+        citation=_cite(
+            "schema/v1/schema.unstable.json#/$defs/RewindSessionRequest; "
+            "schema/v1/schema.unstable.json#/$defs/SessionRewound; "
+            "docs/protocol/v1/draft/prompt-turn.mdx:634,688"
+        ),
+    ),
+    Requirement(
+        id="ACP-REWIND-003",
+        tier=Tier.CAPABILITY,
+        capability="inferred:cursorRewind",
+        text=(
+            "Repeating a successful `session/rewind` for the same cursor is rejected with `-32602`: "
+            "the rewind invalidates its cursor, and the agent rejects a cursor it no longer accepts. "
+            "Continues ACP-REWIND-002's flow on the same connection; SKIPs as ACP-REWIND-002 does, "
+            "and when the first rewind did not succeed. Unstable feature."
+        ),
+        citation=_cite(
+            "docs/protocol/v1/draft/prompt-turn.mdx:680; "
+            "schema/v1/schema.unstable.json#/$defs/SessionRewound"
+        ),
+    ),
+    Requirement(
+        id="ACP-REWIND-004",
+        tier=Tier.CAPABILITY,
+        capability="inferred:cursorRewind",
+        text=(
+            "After `session_rewound`, the agent MUST NOT send an update for a removed entity: a "
+            "message, tool call or compaction the agent first reported after the cursor's position "
+            "(for a `before` anchor, the anchored entity too). Judged on the rewind of "
+            "ACP-REWIND-002, over the updates from `session_rewound` until a quiet period after the "
+            "response; the TCK sends no new prompt, because a rewind starts no work and a later "
+            "reuse of an ID could not be told from a defect. SKIPs as ACP-REWIND-002 does, when the "
+            "agent sent no `session_rewound`, and when the rewind removed no entity the TCK can "
+            "identify (the anchor is not of a defined `type`, or names an entity the session did "
+            "not report). Unstable feature."
+        ),
+        citation=_cite("schema/v1/schema.unstable.json#/$defs/SessionRewound"),
     ),
     Requirement(
         id="ACP-PERM-001",

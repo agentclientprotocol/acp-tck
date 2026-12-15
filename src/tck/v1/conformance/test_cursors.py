@@ -8,7 +8,9 @@ quiet period, `session/load` twice when `loadSession` is advertised, and a `sess
 with a fabricated `cursorId` when `fork` is advertised. It is made once per run and every row
 judges the same traffic. Cursors are unstable and optional ("an Agent that supports cursors
 announces them"), so an agent that announces none passes ACP-CURSOR-001/002 vacuously and SKIPs
-ACP-CURSOR-004. ACP-CURSOR-003 is literal: it probes every agent that advertises `fork`. A turn
+ACP-CURSOR-004. ACP-CURSOR-003 is literal: it probes every agent that advertises `fork`, and also, on the
+rewind connection (`_rewind_connection.py`), `session/fork` at an announced cursor that advertises
+`rewind` but not `fork` when the agent announced one. A turn
 that outlasts `--timeout` FAILs every row, like any broken setup. ACP-FORK-005 (ADVISORY, gated on
 `fork`) judges the same traffic: each prompt turn's end and each replay's end must have announced a
 fork-capable cursor `after` the last entity.
@@ -26,6 +28,7 @@ from tck.common.harness import AgentExited, AgentTimeout, Direction
 from tck.common.plugin import capability_is_supported, register_active_process
 from tck.v1.protocol import INVALID_PARAMS
 
+from ._cursor_entities import ENTITY_OF_UPDATE, anchored_entity
 from ._helpers import (
     AnnouncedCursor,
     announced_cursors,
@@ -36,32 +39,10 @@ from ._helpers import (
     session_update_kind,
     skip_if_version_mismatch,
 )
+from ._rewind_connection import RewindConnection, rewind_session
 
 _FIRST_PROMPT_TEXT = "Describe the layout of this project."
 _SECOND_PROMPT_TEXT = "Now suggest where to start reading the code."
-
-_ANCHOR_ID_FIELD = {
-    "user_message": "messageId",
-    "agent_message": "messageId",
-    "agent_thought": "messageId",
-    "session_message": "messageId",
-    "tool_call": "toolCallId",
-    "compaction": "compactionId",
-}
-"""The defined anchor `type`s and the ID field naming the entity (`prompt-turn.mdx:636-645`)."""
-
-_ENTITY_OF_UPDATE = {
-    "user_message_chunk": ("user_message", "messageId"),
-    "agent_message_chunk": ("agent_message", "messageId"),
-    "agent_thought_chunk": ("agent_thought", "messageId"),
-    "session_message": ("session_message", "messageId"),
-    "session_message_chunk": ("session_message", "messageId"),
-    "tool_call": ("tool_call", "toolCallId"),
-    "tool_call_update": ("tool_call", "toolCallId"),
-    "compaction_update": ("compaction", "compactionId"),
-    "compaction_summary_chunk": ("compaction", "compactionId"),
-}
-"""The `session/update` kinds that report an entity an anchor can name, as `(anchor type, ID field)`."""
 
 _CONNECTION_KEY = pytest.StashKey[dict[str, Any]]()
 """The run's one connection, in `config.stash`: `connection` once it completed, or `error` (the
@@ -205,14 +186,6 @@ def _anchor_identity(anchor: dict) -> dict:
     return {key: value for key, value in anchor.items() if key != "_meta"}
 
 
-def _anchored_entity(anchor: Any) -> tuple[str, Any] | None:
-    """`(type, entity ID)` of an anchor of a defined `type`, else `None`."""
-    if not isinstance(anchor, dict):
-        return None
-    field = _ANCHOR_ID_FIELD.get(anchor.get("type"))
-    return (anchor["type"], anchor.get(field)) if field else None
-
-
 def anchor_problems(connection: CursorsConnection) -> list[str]:
     """ACP-CURSOR-001's findings, in wire order. The first update seen for a `cursorId` since the
     start of the session or its last successful load must carry an object `anchor`; a later
@@ -255,7 +228,7 @@ async def test_anchor_comes_first_and_never_changes(request, agent_launch, agent
 
 def unreported_anchor_problems(connection: CursorsConnection) -> list[str]:
     """ACP-CURSOR-002's findings, in wire order. An entity is reported by a `session/update` of
-    `_ENTITY_OF_UPDATE` carrying its ID; the set starts afresh at each successful `session/load`
+    `ENTITY_OF_UPDATE` carrying its ID; the set starts afresh at each successful `session/load`
     (the replay re-delivers entities before their cursors). A defined-`type` anchor without its ID
     field is a schema defect, not judged here."""
     reported: set[tuple[str, Any]] = set()
@@ -263,12 +236,12 @@ def unreported_anchor_problems(connection: CursorsConnection) -> list[str]:
     for kind, update in _walk(connection):
         if kind == "reset":
             reported = set()
-        elif kind in _ENTITY_OF_UPDATE:
-            entity_type, field = _ENTITY_OF_UPDATE[kind]
+        elif kind in ENTITY_OF_UPDATE:
+            entity_type, field = ENTITY_OF_UPDATE[kind]
             if isinstance(update.get(field), str):
                 reported.add((entity_type, update[field]))
         elif kind == "cursor_update":
-            entity = _anchored_entity(update.get("anchor"))
+            entity = anchored_entity(update.get("anchor"))
             if entity is not None and isinstance(entity[1], str) and entity not in reported:
                 problems.append(
                     f"cursor {update.get('cursorId')!r} is anchored to {entity[0]} {entity[1]!r}, "
@@ -285,12 +258,31 @@ async def test_anchor_names_an_entity_already_reported(request, agent_launch, ag
     assert not problems, "ACP-CURSOR-002: " + "; ".join(problems)
 
 
+def rewind_only_fork_finding(connection: RewindConnection) -> str | None:
+    """ACP-CURSOR-003's extra finding, `None` when the probe was not sent or got the `-32602` the
+    docs require: `session/fork` at an announced cursor that advertises `rewind` but not `fork`
+    ("when the cursor does not support that method", `docs/protocol/v1/draft/prompt-turn.mdx:680`)."""
+    if connection.fork_probe is None:
+        return "session/fork at a rewind-only cursor got no response" if connection.unanswered == "fork" else None
+    cursor, reply = connection.fork_probe
+    label = f"session/fork at cursor {cursor.cursor_id!r}, which advertises `rewind` but not `fork`"
+    if reply.error_code == INVALID_PARAMS:
+        return None
+    if reply.error is None:
+        return f"{label}, succeeded (the agent forked anyway) instead of failing with -32602: {reply.entry.parsed!r}"
+    return (
+        f"{label}, failed with code {reply.error_code!r}, expected {INVALID_PARAMS} (Invalid params): "
+        f"{reply.error!r}"
+    )
+
+
 @pytest.mark.requirement("ACP-CURSOR-003")
 @pytest.mark.capability("agentCapabilities.sessionCapabilities.fork")
 async def test_fork_with_unissued_cursor_id_is_rejected(request, agent_launch, agent_initialize_result, tmp_path):
     """ACP-CURSOR-003. See module docstring: a fabricated `cursorId` (decision: literal, so even
     an agent that sent no cursor is probed). Only `-32602` passes. A success means the agent forked
-    anyway; any other error code, or no response, is not the specified rejection."""
+    anyway; any other error code, or no response, is not the specified rejection. Then, on the rewind
+    connection, a cursor that does not support forking gets the same answer (`rewind_only_fork_finding`)."""
     connection = await cursors_connection(request, agent_launch, agent_initialize_result, tmp_path)
     assert connection.fork is not None, "the fork probe was not sent although `fork` is advertised"
     _, response = connection.fork
@@ -304,6 +296,8 @@ async def test_fork_with_unissued_cursor_id_is_rejected(request, agent_launch, a
         f"ACP-CURSOR-003: session/fork with an unissued `cursorId` failed with code {error.get('code')!r}, "
         f"expected {INVALID_PARAMS} (Invalid params): {error!r}"
     )
+    finding = rewind_only_fork_finding(await rewind_session(request, agent_launch, agent_initialize_result, tmp_path))
+    assert finding is None, f"ACP-CURSOR-003: {finding}"
 
 
 def _replayed_cursor_ids(connection: CursorsConnection, window: tuple[int, int]) -> dict[tuple, tuple[str, ...]]:
@@ -317,13 +311,13 @@ def _replayed_cursor_ids(connection: CursorsConnection, window: tuple[int, int])
     for index, kind, update in _session_events(connection):
         if not start <= index < end:
             continue
-        if kind in _ENTITY_OF_UPDATE:
-            entity_type, field = _ENTITY_OF_UPDATE[kind]
+        if kind in ENTITY_OF_UPDATE:
+            entity_type, field = ENTITY_OF_UPDATE[kind]
             if isinstance(update.get(field), str):
                 known = ordinals.setdefault(entity_type, {})
                 known.setdefault(update[field], len(known))
         elif kind == "cursor_update" and isinstance(update.get("cursorId"), str):
-            entity = _anchored_entity(update.get("anchor"))
+            entity = anchored_entity(update.get("anchor"))
             ordinal = ordinals.get(entity[0], {}).get(entity[1]) if entity is not None else None
             if ordinal is not None:
                 key = (entity[0], update["anchor"].get("position"), ordinal)
@@ -369,7 +363,7 @@ def last_entity(
     transcript: list, session_id: str, window: tuple[int, int]
 ) -> tuple[str, str] | None:
     """`(type, ID)` of the entity `session_id`'s updates in `window` (`[start, end)` transcript
-    indices) reported last, entities ordered by their first report (`_ENTITY_OF_UPDATE`): a later
+    indices) reported last, entities ordered by their first report (`ENTITY_OF_UPDATE`): a later
     update of an entity already reported does not move it. `None` when the window reported no
     entity, or the last one carries no string ID to anchor to (such a window is not judged)."""
     seen: set[tuple[str, Any]] = set()
@@ -378,9 +372,9 @@ def last_entity(
         if entry.direction is not Direction.RECEIVED:
             continue
         kind = session_update_kind(entry, session_id)
-        if kind not in _ENTITY_OF_UPDATE:
+        if kind not in ENTITY_OF_UPDATE:
             continue
-        entity_type, field = _ENTITY_OF_UPDATE[kind]
+        entity_type, field = ENTITY_OF_UPDATE[kind]
         entity_id = entry.parsed["params"]["update"].get(field)
         entity = (entity_type, entity_id if isinstance(entity_id, str) else None)
         if entity[1] is None or entity not in seen:
@@ -402,7 +396,7 @@ def end_cursors(transcript: list, session_id: str, window: tuple[int, int]) -> l
         if cursor.can_fork
         and cursor.anchor is not None
         and cursor.anchor.get("position") == "after"
-        and _anchored_entity(cursor.anchor) == entity
+        and anchored_entity(cursor.anchor) == entity
     ]
 
 

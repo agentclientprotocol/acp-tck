@@ -38,6 +38,8 @@ _MANDATORY_IDS = {
     "ACP-CLIENTCAP-007",
     "ACP-CLIENTCAP-008",
     "ACP-CLIENTCAP-009",
+    "ACP-CLIENTCAP-010",
+    "ACP-CLIENTCAP-011",
     "ACP-PLAN-003",
     "ACP-PLAN-004",
     "ACP-SUGGEST-001",
@@ -165,6 +167,12 @@ _CAPABILITY_IDS = _SUBAGENT_CAPABILITY_IDS | _SUBAGENT_CANCEL_IDS | {
     # unless the agent sent a non-empty suggestion list before the second prompt.
     "ACP-SUGGEST-003",
     "ACP-CURSOR-003",
+    # ACP-REWIND-*: CAPABILITY with capability="inferred:cursorRewind" -- each SKIPs itself unless the
+    # agent announced a cursor that advertises `capabilities.rewind` on the rewind connection.
+    "ACP-REWIND-001",
+    "ACP-REWIND-002",
+    "ACP-REWIND-003",
+    "ACP-REWIND-004",
     "ACP-FORK-001",
     "ACP-FORK-002",
     "ACP-FORK-006",

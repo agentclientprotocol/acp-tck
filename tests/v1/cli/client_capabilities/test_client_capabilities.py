@@ -59,6 +59,8 @@ def test_client_gated_update_fixtures_fail_only_their_own_clientcap_id():
         ("session_content_without_subagents.py", "ACP-CLIENTCAP-007"),
         ("emits_prompt_suggestions_unadvertised.py", "ACP-CLIENTCAP-008"),
         ("emits_cursor_unadvertised.py", "ACP-CLIENTCAP-009"),
+        ("emits_session_rewound_unadvertised.py", "ACP-CLIENTCAP-010"),
+        ("cursor_rewind_unadvertised.py", "ACP-CLIENTCAP-011"),
     ):
         result = _run_cli(fixture)
         assert result.returncode != 0, f"{fixture}:\n{result.stdout}"

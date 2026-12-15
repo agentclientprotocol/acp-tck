@@ -13,13 +13,17 @@ def test_cursor_defect_fixtures_fail_only_their_own_row():
     fixtures whose cursors are not anchored right (the anchor moves, is missing or names an unreported
     entity) also FAIL the ADVISORY `ACP-FORK-005` as a cascade: no cursor is anchored `after` the last entity
     where it was announced. `fork_ignores_cursor_id.py` forks the cursors it did issue correctly, so it
-    keeps `ACP-FORK-005` PASS. The run is scoped with `-k`, so its verdict is not asserted."""
+    keeps `ACP-FORK-005` PASS. `fork_accepts_rewind_only_cursor.py` rejects an unissued `cursorId` but forks
+    at the rewind-only cursors it announces to a client that advertised `session.rewind` (the probe on the
+    rewind connection), so it also keeps ACP-FORK-005 PASS. The run is scoped with `-k`, so its verdict is
+    not asserted."""
     ids = [f"ACP-CURSOR-00{n}" for n in (1, 2, 3, 4)] + ["ACP-FORK-005"]
     for fixture, expected in (
         ("cursor_anchor_moves.py", {"ACP-CURSOR-001", "ACP-FORK-005"}),
         ("cursor_first_update_no_anchor.py", {"ACP-CURSOR-001", "ACP-FORK-005"}),
         ("cursor_anchor_unknown_entity.py", {"ACP-CURSOR-002", "ACP-FORK-005"}),
         ("fork_ignores_cursor_id.py", {"ACP-CURSOR-003"}),
+        ("fork_accepts_rewind_only_cursor.py", {"ACP-CURSOR-003"}),
         ("unstable_cursor_ids.py", {"ACP-CURSOR-004"}),
     ):
         result = _run_cli(fixture, k="test_cursors or test_client_capabilities")
