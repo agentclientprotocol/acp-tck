@@ -503,6 +503,25 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         ),
     ),
     Requirement(
+        id="ACP-LIST-005",
+        tier=Tier.CAPABILITY,
+        capability="agentCapabilities.sessionCapabilities.additionalDirectories",
+        text=(
+            "Every entry of `additionalDirectories` in the `SessionInfo` objects `session/list` "
+            "returns is an absolute path: the field reports the session's additional workspace "
+            "roots, and each path MUST be absolute. Checked with a new session created with an "
+            "absolute additional directory, then `session/list` filtered by its `cwd`, following "
+            "`nextCursor` for at most ten pages. Needs `sessionCapabilities.list` as well; SKIPs "
+            "without it, when the session cannot be created or listed (`ACP-ADDDIRS-001`, "
+            "`ACP-LIST-001`), or when no listed session reports the field (an agent MAY omit it). "
+            "Shared id with v2."
+        ),
+        citation=_cite(
+            "schema/v1/schema.unstable.json#/$defs/SessionInfo/properties/additionalDirectories; "
+            "docs/protocol/v1/draft/session-list.mdx:141-147"
+        ),
+    ),
+    Requirement(
         id="ACP-DELETE-001",
         tier=Tier.CAPABILITY,
         capability="agentCapabilities.sessionCapabilities.delete",
@@ -873,6 +892,26 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         ),
     ),
     Requirement(
+        id="ACP-SYSPROMPT-004",
+        tier=Tier.ADVISORY,
+        capability=None,
+        text=(
+            "The error for a `systemPrompt` the agent cannot apply is `-32602` (Invalid "
+            "params), which the docs RECOMMEND for malformed or unsupported values. Judged on "
+            "the refusals `ACP-SYSPROMPT-002` (an unsupported mode) and `-003` (a non-text "
+            "content block) look for: `session/new`, and `session/load`/`session/resume` of an "
+            "existing session when advertised, with the same controls as those rows. A refusal "
+            "with another code is an ADVISORY FAIL. A probe the agent does not refuse is "
+            "`ACP-SYSPROMPT-002`/`-003`'s finding and is not judged here; `-32000` SKIPs "
+            "without blocking the verdict. Only callable when "
+            "`sessionCapabilities.systemPrompt` is advertised; the test is gated on it. "
+            "`ACP-SYSPROMPT-002` itself asserts no code."
+        ),
+        citation=_cite(
+            "docs/protocol/v1/draft/session-setup.mdx:431; docs/protocol/v1/draft/error.mdx:49"
+        ),
+    ),
+    Requirement(
         id="ACP-MODES-001",
         tier=Tier.CAPABILITY,
         capability="inferred:modes",
@@ -1016,8 +1055,12 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         capability="agentCapabilities.sessionCapabilities.options",
         text=(
             "`session/options` with a `sessionId` the agent never issued fails with an error "
-            "rather than a result. The docs give the code (`-32002`) without an RFC keyword and "
-            "`error.mdx` lists it only as a SHOULD, so the code is not asserted. The probe "
+            "rather than a result. The code is not asserted here (`ACP-OPTIONS-013` judges it): "
+            "the docs state `-32002` without an RFC keyword (`session-config-options.mdx:508`, "
+            "`error.mdx:71`) and `error.mdx:53` has only a SHOULD for session-scoped requests "
+            "in general, while the Preview RFD says the agent MUST return it "
+            "(`docs/rfds/session-options.mdx:87`). The docs take precedence, so the row stays "
+            "on the error alone. The probe "
             "breaks a client MUST (send `sessionId` only when the agent supports `loadSession`, "
             "`sessionCapabilities.resume` or `sessionCapabilities.fork`) only on an agent that "
             "advertises one of them; "
@@ -1025,7 +1068,59 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         ),
         citation=_cite(
             "docs/protocol/v1/draft/session-config-options.mdx:508; "
+            "docs/protocol/v1/draft/error.mdx:53,71; "
+            "docs/rfds/session-options.mdx:87 (Preview RFD); "
             "schema/v1/schema.unstable.json#/$defs/SessionOptionsRequest/properties/sessionId"
+        ),
+    ),
+    Requirement(
+        id="ACP-OPTIONS-012",
+        tier=Tier.CAPABILITY,
+        capability="agentCapabilities.sessionCapabilities.options",
+        text=(
+            "`session/options` with the `sessionId` of a session that exists but is not active "
+            "on the connection (created, then closed, and still returned by `session/list`) "
+            "succeeds, and its result validates as `SessionOptionsResponse`: the session only "
+            "has to exist, not to be active. The sentences have no RFC 2119 keyword "
+            "(`error.mdx:71`, `session-config-options.mdx:508`); the row is CAPABILITY because "
+            "the docs say the session only has to exist and need not be active, so an error "
+            "for a session that `session/list` still returns breaks the contract of an agent "
+            "that advertises `options`. The Preview RFD says the agent MUST return `-32002` "
+            "when the session does not exist (`docs/rfds/session-options.mdx:87`). Needs "
+            "`sessionCapabilities.close` and `list`, and one of `loadSession`, "
+            "`sessionCapabilities.resume` or `sessionCapabilities.fork` (the client may send a "
+            "`sessionId` only then); SKIPs without them, when a plain `session/options {cwd}` "
+            "does not succeed (`ACP-OPTIONS-001`), when the close fails, or when the closed "
+            "session is not listed. Unstable feature."
+        ),
+        citation=_cite(
+            "docs/protocol/v1/draft/error.mdx:71; "
+            "docs/protocol/v1/draft/session-config-options.mdx:508; "
+            "docs/rfds/session-options.mdx:87 (Preview RFD); "
+            "schema/v1/schema.unstable.json#/$defs/SessionOptionsResponse"
+        ),
+    ),
+    Requirement(
+        id="ACP-OPTIONS-013",
+        tier=Tier.ADVISORY,
+        capability=None,
+        text=(
+            "The error answering `session/options` with a `sessionId` the agent never issued "
+            "carries `-32002` (Resource not found). The docs state the code without an RFC "
+            "keyword (`session-config-options.mdx:508`, `error.mdx:71`) and `error.mdx:53` has a "
+            "SHOULD for session-scoped requests in general, while the Preview RFD says MUST "
+            "(`docs/rfds/session-options.mdx:87`); the docs take precedence, so the row is "
+            "ADVISORY. Same probe and gate as `ACP-OPTIONS-003`: SKIPs without "
+            "`sessionCapabilities.options`, without any of `loadSession`, "
+            "`sessionCapabilities.resume` and `sessionCapabilities.fork`, when a plain "
+            "`session/options {cwd}` does not succeed (`ACP-OPTIONS-001`), and when the call "
+            "succeeds (`ACP-OPTIONS-003`'s finding). A `-32000` reply SKIPs without blocking the "
+            "verdict. Unstable feature."
+        ),
+        citation=_cite(
+            "docs/protocol/v1/draft/session-config-options.mdx:508; "
+            "docs/protocol/v1/draft/error.mdx:53,71; "
+            "docs/rfds/session-options.mdx:87 (Preview RFD)"
         ),
     ),
     Requirement(
@@ -1056,10 +1151,14 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         text=(
             "An initial `configOptions` entry that does not match the schema fails the setup "
             "request with `-32602`. Checked on `session/new` with `[{\"value\": \"x\"}]` (no "
-            "`configId`) and `[{\"configId\": \"x\", \"value\": 42}]` (a value that is "
-            "neither a string nor, with `type: \"boolean\"`, a boolean). The probes break a "
+            "`configId`), `[{\"configId\": \"x\", \"value\": 42}]` (a value that is "
+            "neither a string nor, with `type: \"boolean\"`, a boolean) and "
+            "`[{\"configId\": \"x\", \"type\": \"boolean\", \"value\": \"x\"}]` (a "
+            "`boolean` entry with a string value), on a connection that advertises "
+            "`clientCapabilities.session.configOptions.boolean` (a client may send `type: "
+            "\"boolean\"` entries only then). The probes break a "
             "client rule (send schema-valid entries) on purpose, because the docs define the "
-            "agent's answer. Both probes are repeated on `session/fork` of a fresh session when "
+            "agent's answer. All probes are repeated on `session/fork` of a fresh session when "
             "`sessionCapabilities.fork` is advertised and a plain fork of it succeeds; the docs "
             "also list `session/load` and `session/resume`, which are not probed. Unstable "
             "feature. A `-32000` reply SKIPs."

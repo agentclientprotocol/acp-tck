@@ -283,9 +283,11 @@ spec commit recorded in `src/tck/v1/schema/VENDORED.md`.
 - Session lifecycle: `session/new` (including stdio MCP servers: accepted and connected to), `session/load`,
   `session/resume`, `session/list`, `session/delete`, `session/close`, `session/archive`/`unarchive`,
   `session/fork` without a cursor (it succeeds, the new session is active, an unknown source gets `-32002`, `fork` comes
-  with `loadSession`, the source session stays unchanged), `session/set_title` (including a rename during a turn), `additionalDirectories`, `systemPrompt`
+  with `loadSession`, the source session stays unchanged), `session/set_title` (including a rename during a turn), `additionalDirectories` (absolute in `session/list`),
+  `systemPrompt` (a refusal is `-32602`)
 - `session/prompt` turns and `session/cancel`, including the cancellation race handling described above
-- Session `modes` and `configOptions`, `session/options`, and initial `configOptions` values on session setup
+- Session `modes` and `configOptions`, `session/options` (including for an inactive session and an unknown one), and
+  initial `configOptions` values on session setup (including a `boolean` entry with a string value)
 - Prompt content capabilities (`image`/`audio`/`embeddedContext`)
 - Permission requests (a rejected or unrecognised answer is not approval) and plan updates (markdown plans with an
   absolute `path`)

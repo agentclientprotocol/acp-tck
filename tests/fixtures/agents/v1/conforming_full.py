@@ -30,8 +30,9 @@ It advertises `sessionCapabilities.title` and `.status` and `quota`, which `_bas
 (`session/set_title`, `session/status`, `quota/status`; it never generates a title), and closed
 sessions stay listed there.
 It advertises `sessionCapabilities.options`, and `_base.py` answers `session/options` (with or without a
-persisted `sessionId`) without creating a session or touching MCP servers, so ACP-OPTIONS-001/002/003/009
-PASS non-vacuously.
+persisted `sessionId`, active or closed and still listed) without creating a session or touching MCP
+servers, so ACP-OPTIONS-001/002/003/009/012/013 PASS non-vacuously. Its `session/list` reports an absolute
+`additionalDirectories` (ACP-LIST-005) and every refused `systemPrompt` is `-32602` (ACP-SYSPROMPT-004).
 It also inherits `HonorsPermissionAgent`'s permission probe, so ACP-PERM-001/002 PASS
 non-vacuously; ordinary prompts never request permission.
 """

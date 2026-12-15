@@ -178,11 +178,13 @@ async def _expect_invalid_params(agent, cwd: Path, probes, targets, *, timeout: 
 @pytest.mark.capability(_OPTIONS_PATH)
 async def test_malformed_initial_entries_fail_with_invalid_params(agent_launch, agent_initialize_result, tmp_path):
     """ACP-OPTIONS-004. `session/new` (and `session/fork` when advertised) with an entry without
-    `configId`, and with a `value` that is neither a string nor (with `type: "boolean"`) a boolean,
-    must each fail with `-32602`: the probes break the client rule to send schema-valid entries
-    because the docs define the answer."""
+    `configId`, with a `value` that is neither a string nor (with `type: "boolean"`) a boolean, and
+    with a `boolean` entry whose `value` is a string must each fail with `-32602`: the probes
+    break the client rule to send schema-valid entries because the docs define the answer. The
+    connection advertises `session.configOptions.boolean`, so the `boolean` entry is one a client
+    may send."""
     timeout = agent_launch.default_timeout
-    async with connected_agent(agent_launch) as agent:
+    async with connected_agent(agent_launch, client_capabilities=_BOOLEAN_CLIENT) as agent:
         targets = await _setup_targets(agent, tmp_path, agent_initialize_result.result, timeout=timeout)
         failures = await _expect_invalid_params(
             agent,
@@ -190,6 +192,7 @@ async def test_malformed_initial_entries_fail_with_invalid_params(agent_launch, 
             (
                 ("no configId", [{"value": "x"}]),
                 ("a value matching no entry shape", [{"configId": "x", "value": 42}]),
+                ("a string value for a boolean entry", [{"configId": "x", "type": "boolean", "value": "x"}]),
             ),
             targets,
             timeout=timeout,
