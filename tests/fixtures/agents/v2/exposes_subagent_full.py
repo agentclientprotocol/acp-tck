@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Conforming fixture: `exposes_subagent.py`, except that it also advertises
+"""Conforming fixture within the `-k test_subagents` scope (a run that includes `test_cursors.py` also WARNs the
+ADVISORY `ACP-FORK-005`: it announces no cursor, session-fork.mdx:122): `exposes_subagent.py`, except that it also advertises
 `capabilities.session.delete` and `capabilities.session.fork`, so the child-session probes of the
 subagents connection have two more methods to ask: `session/resume`, `session/fork`,
 `session/delete` and `session/close` naming an announced child get `-32602`, `session/list` never returns a child and a later `session/new` never reuses a

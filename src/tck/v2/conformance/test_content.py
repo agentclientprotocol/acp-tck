@@ -24,7 +24,7 @@ from tck.v2 import SPEC
 from tck.v2.protocol import (
     AUTHENTICATION_REQUIRED,
     agent_content_blocks,
-    is_iso8601_timestamp,
+    is_iso8601_date_or_datetime,
     is_valid_icon_size,
 )
 
@@ -127,7 +127,7 @@ async def test_last_modified_is_iso_8601(agent_launch, tmp_path):
         if not isinstance(last_modified, str):
             continue
         judged += 1
-        if not is_iso8601_timestamp(last_modified):
+        if not is_iso8601_date_or_datetime(last_modified):
             problems.append(f"{where}: lastModified {last_modified!r}")
     if not judged:
         pytest.skip("the agent sent no annotations.lastModified during this turn")

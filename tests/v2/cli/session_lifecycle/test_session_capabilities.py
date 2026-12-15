@@ -171,6 +171,15 @@ def test_fork_mutating_its_source_fails_fork_006_only():
         assert statuses.get(req_id) == "PASS", f"{req_id}: {out}"
 
 
+def test_late_update_for_the_fork_is_not_a_leak_into_the_source():
+    """`fork_title_update_lands_late.py` sends a `session_info_update` addressed to the fork, carrying
+    the fork's prompt text, while the source is being resumed: `ACP-FORK-006` scans only updates for
+    the source session, so it PASSes (a false FAIL before). Only the ADVISORY `ACP-FORK-005` WARNs."""
+    fails, statuses, out = _fails_for("fork_title_update_lands_late.py", "fork")
+    assert fails == {_NO_CURSORS_WARN}, out
+    assert statuses.get("ACP-FORK-006") == "PASS", out
+
+
 def test_fork_point_moving_fails_fork_007_only():
     """`fork_point_moves.py` forks at a cursor up to the end of the source as it is when the fork is
     made -- FAILs exactly `ACP-FORK-007` within its `-k` scope; an unissued cursor is still rejected

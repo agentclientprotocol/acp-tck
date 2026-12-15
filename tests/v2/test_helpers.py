@@ -42,6 +42,7 @@ from tck.v2.conformance._helpers import (
     _StaleProbe,
     git_patch_paths,
     git_patch_section_operations,
+    git_patch_split_rename_targets,
     git_unquote,
     is_absolute_path,
     is_agent_initiated,
@@ -640,6 +641,27 @@ def test_git_patch_section_operations_leaves_ambiguous_sections_out():
         "diff --git /r/m /r/m\nold mode 100644\nnew mode 100755\n"
     )
     assert git_patch_section_operations(text) == []
+
+
+def test_git_patch_section_operations_leaves_out_a_path_named_by_several_sections():
+    """A type change (file to symlink) is a delete and an add of one path: not judged, other sections are."""
+    text = (
+        "diff --git /r/t /r/t\ndeleted file mode 100644\n--- /r/t\n+++ /dev/null\n@@ -1 +0,0 @@\n-x\n"
+        "diff --git /r/t /r/t\nnew file mode 120000\n--- /dev/null\n+++ /r/t\n@@ -0,0 +1 @@\n+y\n"
+        "diff --git /r/a /r/a\n--- /r/a\n+++ /r/a\n@@ -1 +1 @@\n-1\n+2\n"
+    )
+    assert git_patch_section_operations(text) == [("/r/a", "modify")]
+
+
+def test_git_patch_split_rename_targets_names_the_new_path_of_a_rename_split_into_delete_and_add():
+    text = (
+        "diff --git /r/old /r/old\ndeleted file mode 100644\n--- /r/old\n+++ /dev/null\n@@ -1 +0,0 @@\n-x\n"
+        "diff --git /r/new /r/new\nnew file mode 100644\n--- /dev/null\n+++ /r/new\n@@ -0,0 +1 @@\n+x\n"
+    )
+    operations = git_patch_section_operations(text)
+    changes = [{"path": "/r/new", "oldPath": "/r/old", "operation": "move"}, {"path": "/r/z", "operation": "add"}]
+    assert git_patch_split_rename_targets(operations, changes) == {"/r/new"}
+    assert git_patch_split_rename_targets(operations, [{"path": "/r/new", "operation": "add"}]) == set()
 
 
 def test_git_patch_section_operations_ignores_header_lookalikes_in_hunks_and_before_a_section():

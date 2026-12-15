@@ -3,7 +3,8 @@
 background list, so the fork's snapshots list work it never started. A fork starts with no
 background work (session-setup.mdx:50).
 
-FAILs exactly `ACP-FORK-206`. The inherited item was announced for the source session only, but
+FAILs exactly `ACP-FORK-206`, apart from the ADVISORY `ACP-FORK-005` WARN (it announces no cursor,
+session-fork.mdx:122) in a run that includes `test_cursors.py`. The inherited item was announced for the source session only, but
 the background rows judge a fresh, unforked session, so `ACP-STATE-207` does not cascade.
 """
 

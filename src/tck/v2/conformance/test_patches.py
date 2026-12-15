@@ -36,6 +36,7 @@ from ._helpers import (
     connected_agent,
     git_patch_paths,
     git_patch_section_operations,
+    git_patch_split_rename_targets,
     is_absolute_path,
     new_session,
     permission_subject_keys,
@@ -485,10 +486,12 @@ async def test_git_patch_paths_are_absolute_and_match_changes(agent_launch, tmp_
     an added or deleted file in `---`/`+++`) with no `a/`/`b/` prefix, and is the same string as
     a `path` or `oldPath` of a `changes` entry (`tool-calls.mdx:631-633,669-677`;
     `schema/v2/schema.unstable.json#/$defs/DiffPatch`). The `diff --git` line is not read: it is
-    ambiguous when a path has spaces (:688-690). The patch must also be "consistent with `changes`"
-    on the operation (:632-633): a section's `new file mode`, `deleted file mode`, `rename` or `copy`
+    ambiguous when a path has spaces (`tool-calls.mdx:688-690`). The patch must also be "consistent with `changes`"
+    on the operation (`tool-calls.mdx:632-633`): a section's `new file mode`, `deleted file mode`, `rename` or `copy`
     headers (none: `modify`) name the operation of the `changes` entry for the section's path
-    (`git_patch_section_operations`, unambiguous sections only; a custom operation is not judged)."""
+    (`git_patch_section_operations`, unambiguous sections only: a path that more than one section names, as
+    in a type change, or the new path of a rename Git split into a delete and an add, is not judged; a
+    custom operation is not judged)."""
     turn = await _drive_one_turn(agent_launch, tmp_path)
     patches = _git_patches(turn)
     if not patches:
@@ -512,8 +515,10 @@ async def test_git_patch_paths_are_absolute_and_match_changes(agent_launch, tmp_
         for change in _change_entries(diff):
             if isinstance(change.get("path"), str) and change.get("operation") in DIFF_OPERATION:
                 operations.setdefault(change["path"], set()).add(change["operation"])
-        for path, operation in git_patch_section_operations(text):
-            if path in operations and operation not in operations[path]:
+        section_operations = git_patch_section_operations(text)
+        split_renames = git_patch_split_rename_targets(section_operations, _change_entries(diff))
+        for path, operation in section_operations:
+            if path in operations and path not in split_renames and operation not in operations[path]:
                 problems.append(
                     f"the patch's headers for {path!r} describe a {operation!r}, but its changes "
                     f"entry says {sorted(operations[path])!r}"

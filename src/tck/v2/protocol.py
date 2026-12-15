@@ -13,9 +13,10 @@ as v2 evolves.
 
 from __future__ import annotations
 
+import calendar
 import json
 import re
-from datetime import datetime
+from datetime import date
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -173,26 +174,81 @@ def is_valid_icon_size(value: Any) -> bool:
     return isinstance(value, str) and (value == "any" or _ICON_SIZE.fullmatch(value) is not None)
 
 
-# ISO 8601 calendar date, optionally with a time and a UTC offset, in the extended
-# (`2025-01-12T15:00:58Z`) or the basic (`20250112T150058Z`) form.
-_ISO_8601 = re.compile(
-    r"(?:[0-9]{4}-[0-9]{2}-[0-9]{2}(?:T[0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:[.,][0-9]+)?)?"
-    r"(?:Z|[+-][0-9]{2}(?::?[0-9]{2})?)?)?"
-    r"|[0-9]{8}(?:T[0-9]{2}(?:[0-9]{2}(?:[0-9]{2}(?:[.,][0-9]+)?)?)?"
-    r"(?:Z|[+-][0-9]{2}(?:[0-9]{2})?)?)?)"
+# An ISO 8601 date -- calendar (`2025`, `2025-01`, `2025-01-12`, basic `20250112`), ordinal (`2025-012`)
+# or week (`2025-W02`, `2025-W02-7`) -- and, after a date that names a day, an optional time of day
+# (`T15`, `T15:00`, `T15:00:58`, the lowest component with a decimal fraction) and UTC offset (`Z`,
+# `+02`, `+02:00`, `+0200`). The extended and basic forms are not mixed, bar the offset.
+_ISO_DATE_EXTENDED = (
+    r"(?P<y>[0-9]{4})(?:-(?P<m>[0-9]{2})(?:-(?P<d>[0-9]{2}))?|-(?P<o>[0-9]{3})"
+    r"|-W(?P<w>[0-9]{2})(?:-(?P<wd>[0-9]))?)?"
+)
+_ISO_DATE_BASIC = (
+    r"(?P<y>[0-9]{4})(?:(?P<m>[0-9]{2})(?P<d>[0-9]{2})|(?P<o>[0-9]{3})|W(?P<w>[0-9]{2})(?P<wd>[0-9])?)?"
+)
+_ISO_8601_EXTENDED = re.compile(
+    _ISO_DATE_EXTENDED
+    + r"(?:T(?P<H>[0-9]{2})(?::(?P<M>[0-9]{2})(?::(?P<S>[0-9]{2}))?)?(?:[.,](?P<f>[0-9]+))?"
+    r"(?P<z>Z|[+-][0-9]{2}(?::?[0-9]{2})?)?)?"
+)
+_ISO_8601_BASIC = re.compile(
+    _ISO_DATE_BASIC
+    + r"(?:T(?P<H>[0-9]{2})(?:(?P<M>[0-9]{2})(?P<S>[0-9]{2})?)?(?:[.,](?P<f>[0-9]+))?"
+    r"(?P<z>Z|[+-][0-9]{2}(?:[0-9]{2})?)?)?"
 )
 
 
-def is_iso8601_timestamp(value: Any) -> bool:
-    """A string that is an ISO 8601 date or date-time (`content.mdx:42`: `lastModified` is an ISO 8601
-    string such as `2025-01-12T15:00:58Z`): the shape of `_ISO_8601` and a real calendar date and time."""
-    if not isinstance(value, str) or _ISO_8601.fullmatch(value) is None:
-        return False
-    try:
-        datetime.fromisoformat(value.replace(",", "."))
-    except ValueError:
-        return False
+def _valid_iso_date(parts: dict[str, str | None]) -> bool:
+    year = int(parts["y"] or 0)
+    if parts["m"] is not None:
+        month = int(parts["m"])
+        if not 1 <= month <= 12:
+            return False
+        return parts["d"] is None or 1 <= int(parts["d"]) <= calendar.monthrange(year, month)[1]
+    if parts["o"] is not None:
+        return 1 <= int(parts["o"]) <= (366 if calendar.isleap(year) else 365)
+    if parts["w"] is not None:
+        try:
+            date.fromisocalendar(year, int(parts["w"]), int(parts["wd"] or 1))
+        except ValueError:
+            return False
     return True
+
+
+def _valid_iso_time(parts: dict[str, str | None]) -> bool:
+    hour = int(parts["H"] or 0)
+    minute, second = int(parts["M"] or 0), int(parts["S"] or 0)
+    if hour > 24 or minute > 59 or second > 60:  # 60: a leap second
+        return False
+    if hour == 24 and (minute or second or (parts["f"] or "").strip("0")):  # 24:00 ends the day
+        return False
+    zone = parts["z"]
+    if zone is not None and zone != "Z":
+        digits = zone[1:].replace(":", "")
+        if int(digits[:2]) > 23 or (len(digits) > 2 and int(digits[2:]) > 59):
+            return False
+    return True
+
+
+def is_iso8601_date_or_datetime(value: Any) -> bool:
+    """A string that is an ISO 8601 date or date-time (`content.mdx:42`: `lastModified` is an ISO 8601
+    string such as `2025-01-12T15:00:58Z`), at any precision: a year, a year and month or a full
+    calendar, ordinal or week date, with or without a time of day, fraction and UTC offset. The
+    date and the time must be real; a time needs a date that names a day."""
+    if not isinstance(value, str):
+        return False
+    for pattern in (_ISO_8601_EXTENDED, _ISO_8601_BASIC):
+        match = pattern.fullmatch(value)
+        if match is None:
+            continue
+        parts = match.groupdict()
+        if not _valid_iso_date(parts):
+            continue
+        if parts["H"] is None:
+            return True
+        names_a_day = parts["d"] is not None or parts["o"] is not None or (parts["w"] is not None and parts["wd"])
+        if names_a_day and _valid_iso_time(parts):
+            return True
+    return False
 
 
 def agent_content_blocks(method: Any, params: Any) -> list[tuple[str, Any]]:

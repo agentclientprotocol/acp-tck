@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Conforming fixture: advertises `capabilities.session.fork` and reports background work that
+"""Conforming fixture, apart from the ADVISORY `ACP-FORK-005` WARN (it announces no cursor,
+session-fork.mdx:122): advertises `capabilities.session.fork` and reports background work that
 stays listed for the rest of the session (`background_outlives_turn="keep"`): one background
 tool call per session, still listed on the idle, through a `__hang__` turn's `session/cancel`
 (not covered by it, prompt-lifecycle.mdx:1471) and absent from a fork's snapshots

@@ -3,7 +3,8 @@
 fresh, valid `sessionId`, but the forked session is never made active -- `session/prompt` on it
 is rejected as an unknown session until it is resumed.
 
-FAILs exactly `ACP-FORK-202`. `ACP-FORK-201` (the fork response itself) PASSes.
+FAILs `ACP-FORK-202` only, apart from the ADVISORY `ACP-FORK-005` WARN (it announces no cursor,
+session-fork.mdx:122). `ACP-FORK-201` (the fork response itself) PASSes.
 """
 
 import sys

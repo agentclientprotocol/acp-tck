@@ -31,6 +31,7 @@ import json
 import re
 import sys
 import uuid
+from collections import Counter
 from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, AsyncIterator, Awaitable, Callable, Iterator, Literal
@@ -950,7 +951,9 @@ def git_patch_section_operations(text: str) -> list[tuple[str, str]]:
     `add` (path of `+++`), `deleted file mode` `delete` (path of `---`), `rename from/to` `move` and
     `copy from/to` `copy` (path of `rename to`/`copy to`); a section with none of these is `modify`
     (path of `+++`) only when both `---` and `+++` name a real file. A section with conflicting
-    headers or no path to read is left out, and so is the `diff --git` line itself."""
+    headers or no path to read is left out, and so is the `diff --git` line itself. So is a path that
+    more than one section names: Git writes a type change (file to symlink) as a delete and an add of
+    the same path, which `changes` reports as one `modify` (tool-calls.mdx:636-637)."""
     sections: list[tuple[set[str], dict[str, str]]] = []
     for line in _git_header_lines(text):
         if line.startswith("diff --git "):
@@ -981,7 +984,20 @@ def git_patch_section_operations(text: str) -> list[tuple[str, str]]:
             }[operation]
         if path is not None and path != "/dev/null":
             result.append((path, operation))
-    return result
+    counts = Counter(path for path, _ in result)
+    return [(path, operation) for path, operation in result if counts[path] == 1]
+
+
+def git_patch_split_rename_targets(operations: list[tuple[str, str]], changes: list[dict[str, Any]]) -> set[str]:
+    """The `path` of each `changes` entry whose `oldPath` the patch deletes (`operations` from
+    `git_patch_section_operations`): Git writes a rename it did not detect as a delete of the old path
+    and an add of the new one, while `changes` reports one `move` (tool-calls.mdx:636-637)."""
+    deleted = {path for path, operation in operations if operation == "delete"}
+    return {
+        change["path"]
+        for change in changes
+        if isinstance(change.get("path"), str) and change.get("oldPath") in deleted
+    }
 
 
 @dataclass

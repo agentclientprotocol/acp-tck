@@ -2901,7 +2901,12 @@ async def test_fork_leaves_the_source_session_unchanged(agent_launch, tmp_path):
                 "the source's replay does not contain its own prompt (the agent need not retain a prompt): "
                 f"nothing to compare, replayed user messages {replayed!r}"
             )
-        leaked = any(fork_text in text for text in replayed) or any(fork_text in entry.text for _, entry in updates)
+        leaked = any(fork_text in text for text in replayed) or any(
+            fork_text in json.dumps(msg)
+            for _, entry in updates
+            for msg in iter_messages(entry)
+            if isinstance(msg.get("params"), dict) and msg["params"].get("sessionId") == source
+        )
         assert not leaked, (
             f"the prompt {fork_text!r} was sent to the fork {forked!r} only, but the replay of the source "
             f"session {source!r} contains it: session/fork changed the source session "

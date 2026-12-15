@@ -2,7 +2,8 @@
 """Non-conforming fixture: a session that `session/fork` creates shares the source session's
 `idempotencyKey` records, so the same key in the fork is answered as a retry of the source's message
 instead of being a new submission (prompt-lifecycle.mdx:480). Keys of unrelated sessions stay
-separate. FAILs `ACP-PROMPT-217` only (its fork variant).
+separate. FAILs `ACP-PROMPT-217` only (its fork variant) within the idempotency scope; a run that includes
+`test_cursors.py` also WARNs the ADVISORY `ACP-FORK-005` (it announces no cursor, session-fork.mdx:122).
 """
 
 import sys
