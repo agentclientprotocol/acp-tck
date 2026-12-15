@@ -688,6 +688,131 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         ),
     ),
     Requirement(
+        id="ACP-TITLE-001",
+        tier=Tier.ADVISORY,
+        capability=None,
+        text=(
+            "`session/set_title` for a `sessionId` the agent never issued gets error `-32002` "
+            "with `data.sessionId` set to the requested id, not a silent create-and-succeed. The "
+            "request carries a valid title, so title validation cannot answer first. "
+            "`data.sessionId` is asserted on the SHOULD that covers every unknown session "
+            "(`error.mdx:53`); the titles page names only the code. The sentence has no RFC "
+            "2119 keyword, so the row is ADVISORY. Only callable when `sessionCapabilities.title` "
+            "is advertised; the test is gated on it. A `-32000` reply SKIPs."
+        ),
+        citation=_cite(
+            "docs/protocol/v1/draft/session-titles.mdx:103; "
+            "docs/protocol/v1/draft/error.mdx:53,57; "
+            "schema/v1/schema.unstable.json#/$defs/SetSessionTitleRequest"
+        ),
+    ),
+    Requirement(
+        id="ACP-TITLE-002",
+        tier=Tier.ADVISORY,
+        capability=None,
+        text=(
+            "On a session the agent has just renamed successfully on this connection, "
+            "`session/set_title` with `title: \"\"` is rejected with error `-32602`: a success, "
+            "or any other code, is an ADVISORY FAIL. SKIPs when the preliminary rename with a "
+            "valid title fails, because the agent MAY refuse to rename a session it cannot "
+            "safely update, with an unspecified code. The sentence has no RFC 2119 keyword, so "
+            "the row is ADVISORY. Only callable when `sessionCapabilities.title` is advertised; "
+            "the test is gated on it. A `-32000` reply SKIPs."
+        ),
+        citation=_cite(
+            "docs/protocol/v1/draft/session-titles.mdx:99,104,105; "
+            "docs/protocol/v1/draft/error.mdx:47; "
+            "schema/v1/schema.unstable.json#/$defs/SetSessionTitleRequest"
+        ),
+    ),
+    Requirement(
+        id="ACP-TITLE-003",
+        tier=Tier.CAPABILITY,
+        capability="agentCapabilities.sessionCapabilities.title",
+        text=(
+            "`session/set_title` on a session that exists but is not active on the connection "
+            "(created, then closed, and still returned by `session/list`) is not answered with "
+            "`-32002`. Success or any other error is accepted, because the agent MAY refuse a "
+            "session it cannot safely update. The sentence has no RFC 2119 keyword; it is "
+            "CAPABILITY because the page defines the method as working on a session found "
+            "through `session/list` that is not active, so `-32002` for one breaks the contract "
+            "of an agent that advertises `title`. Needs `sessionCapabilities.close` and `list` "
+            "as well; SKIPs without them, or when the closed session is not listed."
+        ),
+        citation=_cite(
+            "docs/protocol/v1/draft/session-titles.mdx:69-72; "
+            "docs/protocol/v1/draft/error.mdx:57"
+        ),
+    ),
+    Requirement(
+        id="ACP-TITLE-004",
+        tier=Tier.CAPABILITY,
+        capability="agentCapabilities.sessionCapabilities.title",
+        text=(
+            "`session/set_title` with a valid title on a session created on this connection "
+            "either fails with an error (the agent MAY refuse; the test SKIPs) or succeeds with "
+            "a result that validates as `SetSessionTitleResponse`: a string `title` that is not "
+            "empty. The stored title may differ from the requested one (normalization is a MAY), "
+            "so equality is not asserted. The sentences have no RFC 2119 keyword; the row is "
+            "CAPABILITY like the other success-path contracts gated on a capability (ACP-CLOSE-001)."
+        ),
+        citation=_cite(
+            "docs/protocol/v1/draft/session-titles.mdx:6,79,91-95,99,104; "
+            "schema/v1/schema.unstable.json#/$defs/SetSessionTitleRequest; "
+            "schema/v1/schema.unstable.json#/$defs/SetSessionTitleResponse"
+        ),
+    ),
+    Requirement(
+        id="ACP-TITLE-005",
+        tier=Tier.CAPABILITY,
+        capability="agentCapabilities.sessionCapabilities.title",
+        text=(
+            "After two successful `session/set_title` calls with different titles, the "
+            "session's entry in a subsequent `session/list` (all pages, filtered by its `cwd`) "
+            "carries `title` equal to the stored title from the last successful response. A "
+            "second rename that errors leaves the first stored title as the expected one. The "
+            "sentences have no RFC 2119 keyword; the row is CAPABILITY like the other "
+            "success-path contracts gated on a capability (ACP-DELETE-003). Also needs "
+            "`sessionCapabilities.list`; SKIPs without it, when the first rename fails or "
+            "reports no stored title, or when the session is not listed."
+        ),
+        citation=_cite(
+            "docs/protocol/v1/draft/session-titles.mdx:111,117; "
+            "docs/protocol/v1/draft/session-list.mdx:150-152"
+        ),
+    ),
+    Requirement(
+        id="ACP-TITLE-006",
+        tier=Tier.ADVISORY,
+        capability=None,
+        text=(
+            "After `session/set_title` succeeds, the agent SHOULD NOT replace the title with one "
+            "it generates, and SHOULD discard one it was generating. The test sends a "
+            "`session/prompt` and, mid-turn, `session/set_title`. After both responses and a "
+            "quiet drain, it FAILs if a `session_info_update` that follows the rename response "
+            "carries a non-null `title` different from the stored one, or if `session/list` "
+            "(when advertised) reports a different title. A clean run only shows that no "
+            "replacement was seen. SKIPs when the turn ended before the rename could be sent, "
+            "or when the rename fails (a `-32000` reply included). Only callable when "
+            "`sessionCapabilities.title` is advertised; the test is gated on it."
+        ),
+        citation=_cite("docs/protocol/v1/draft/session-titles.mdx:8,109-112,116"),
+    ),
+    Requirement(
+        id="ACP-TITLE-007",
+        tier=Tier.ADVISORY,
+        capability=None,
+        text=(
+            "A `session/set_title` that lands mid-turn does not affect the turn: the prompt "
+            "still completes with a result whose `stopReason` is not `cancelled`. The sentence "
+            "has no RFC 2119 keyword, so the row is ADVISORY. SKIPs when the turn ended before "
+            "the rename response arrived, or when the rename fails (a `-32000` reply included). "
+            "Only callable when `sessionCapabilities.title` is advertised; the test is gated "
+            "on it."
+        ),
+        citation=_cite("docs/protocol/v1/draft/session-titles.mdx:112"),
+    ),
+    Requirement(
         id="ACP-ADDDIRS-001",
         tier=Tier.CAPABILITY,
         capability="agentCapabilities.sessionCapabilities.additionalDirectories",

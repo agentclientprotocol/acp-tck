@@ -282,7 +282,7 @@ spec commit recorded in `src/tck/v1/schema/VENDORED.md`.
 - `initialize` handshake and version negotiation, including the unsupported-version probe (`ACP-INIT-003`)
 - Session lifecycle: `session/new` (including stdio MCP servers: accepted and connected to), `session/load`,
   `session/resume`, `session/list`, `session/delete`, `session/close`, `session/archive`/`unarchive`,
-  `additionalDirectories`, `systemPrompt`
+  `session/set_title` (including a rename during a turn), `additionalDirectories`, `systemPrompt`
 - `session/prompt` turns and `session/cancel`, including the cancellation race handling described above
 - Session `modes` and `configOptions`, `session/options`, and initial `configOptions` values on session setup
 - Prompt content capabilities (`image`/`audio`/`embeddedContext`)
@@ -299,8 +299,8 @@ spec commit recorded in `src/tck/v1/schema/VENDORED.md`.
   child must announce it before any traffic for it, keep the association and `session` references consistent, report
   absolute directories and schema-valid state, reject requests that name a child, and never list one in `session/list`
   (`ACP-SUBAGENT-*`, `ACP-LIST-004`; they SKIP when the agent exposes no child)
-- Error codes: unknown sessions, requests before `initialize`, unadvertised methods, unknown modes and config values,
-  reserved-range codes
+- Error codes: unknown sessions (`session/set_title` included, and an empty title), requests before `initialize`,
+  unadvertised methods, unknown modes and config values, reserved-range codes
 - Extensibility and hygiene: `_`-prefixed custom methods must get a response (`ACP-EXT-001`), custom notifications
   are ignored, `_meta` passthrough, unknown top-level keys (including on error objects), error message shape and
   `-32602` for invalid params
