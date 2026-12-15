@@ -122,6 +122,16 @@ citation = "docs/protocol/v1/draft/prompt-turn.mdx:686-690 @ 6cfd016aa671d049c7a
 statement = "Agents SHOULD accept a cursor for as long as they retain the history at its position. The Agent can stop accepting a cursor at any time, and SHOULD then send a `cursor_update` that clears the cursor's `capabilities`, if the session is active on a connection."
 reason = "Not observable from a client: whether the agent still retains the history, and when it stops accepting a cursor, is internal and may happen at any time, so a rejected cursor proves no violation and no deadline bounds the clearing update. A positive `session/fork` at a fresh cursor is left out for the same reason."
 
+[[not_requirement]]
+citation = "docs/protocol/v1/draft/prompt-turn.mdx:342-346 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
+statement = "Agents behave as though a notice may not have been received, displayed, or seen (MUST), and a notice does not carry information required for protocol correctness, authorization, user action, task completion, or fatal-error reporting (MUST NOT)."
+reason = "Not observable: whether the agent relies on a notice being seen is internal (there is no acknowledgement to withhold), and whether a notice's text is information \"required\" for correctness, authorization, user action, task completion or fatal-error reporting is a semantic judgement no client can make mechanically. The capability gate is judged by ACP-CLIENTCAP-004."
+
+[[not_requirement]]
+citation = "docs/protocol/v1/draft/prompt-turn.mdx:558-563 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
+statement = "A compaction summary faithfully represents the retained, user-displayable summary without internal prompt framing or hidden instructions (SHOULD), and Agents omit it when no unencrypted summary is available or when disclosure would reveal context that was not otherwise user-visible (SHOULD)."
+reason = "Not observable: fidelity to the retained context, hidden framing, encryption and prior visibility are all internal to the agent; a client sees only the summary text and cannot compare it with what was retained."
+
 # --- session-setup.mdx ---
 
 [[not_requirement]]
@@ -149,6 +159,23 @@ citation = "docs/protocol/v1/draft/session-setup.mdx:674 @ 6cfd016aa671d049c7ae3
 statement = "Agents SHOULD send `headers` only to the configured origin."
 reason = "Deferred: the TCK does not yet ship an HTTP MCP stub server (its MCP stub is stdio-only). The check needs one that answers with a cross-origin redirect and records whether the configured `headers` reach the second origin, and it applies only when the agent advertises `mcpCapabilities.http`. An agent whose HTTP client never follows the redirect would pass vacuously."
 
+[[not_requirement]]
+citation = "docs/protocol/v1/draft/session-setup.mdx:144-145; docs/protocol/v1/draft/prompt-turn.mdx:355-357 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
+statement = "Live-only notices are not conversation history and SHOULD NOT be replayed during `session/load`."
+reason = "Not observable from a client: notices carry no ID and may be sent at any time a session exists (`prompt-turn.mdx:310,355`), so a notice during the load window cannot be told from a live one, and the TCK cannot make an agent raise one."
+
+# --- session-fork.mdx ---
+
+[[not_requirement]]
+citation = "docs/protocol/v1/draft/session-fork.mdx:102 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
+statement = "A forked session does not inherit the source session's cursors; the Client learns the new session's cursors from `cursor_update` notifications on it."
+reason = "No RFC 2119 keyword. Not reliably observable: a probe would send `session/fork` for the new session with a `cursorId` announced only on the source, but a `cursorId` is unique only within its session (`prompt-turn.mdx:617`), so an agent that derives IDs from positions can legitimately accept the same string on the fork, and an accepted request does not prove inheritance. ACP-CURSOR-003 judges a `cursorId` no session was given."
+
+[[not_requirement]]
+citation = "docs/protocol/v1/draft/session-fork.mdx:122 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
+statement = "Without a `cursorId`, the Agent SHOULD fork at the latest position it can."
+reason = "Not observable as a violation: the rule is hedged (\"the latest position it can\"), the response does not report the position (`session-fork.mdx:122`), and the replay that would show it carries IDs that can differ from the source's (`session-fork.mdx:99`), so an earlier fork point cannot be told from a legitimate hedge."
+
 # --- session-list.mdx ---
 
 [[not_requirement]]
@@ -159,7 +186,7 @@ reason = "Not observable as a pass/fail: \"reasonable\" has no threshold, and a 
 [[not_requirement]]
 citation = "docs/protocol/v1/draft/session-list.mdx:224 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
 statement = "`session/list` only discovers sessions: it does not restore or modify them."
-reason = "Absence of side effects is not observable from a client; only negative evidence such as an unchanged listing is available, and the agent's store may change for unrelated reasons."
+reason = "No RFC 2119 keyword. Absence of side effects is not observable from a client; only negative evidence such as an unchanged listing is available, and the agent's store may change for unrelated reasons."
 
 [[not_requirement]]
 citation = "docs/protocol/v1/draft/session-list.mdx:255 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
@@ -177,24 +204,14 @@ statement = "Calling `auth/status` MUST NOT modify any agent state."
 reason = "Not observable: a client cannot enumerate the agent's state; ACP-AUTH-007 only checks the answer."
 
 [[not_requirement]]
-citation = "docs/rfds/get-auth-state.mdx:297 (Completed RFD) @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
-statement = "An agent that supports `auth/status` SHOULD advertise `auth.status` in `agentCapabilities`."
-reason = "Not observable: an agent that supports the method without advertising it looks the same as one that does not support it, and probing an unadvertised `auth/status` would break the client MUST on the same line (\"Clients MUST check for this capability before calling the method\")."
-
-[[not_requirement]]
 citation = "docs/protocol/v1/draft/authentication.mdx:411; schema/v1/schema.unstable.json#/$defs/AuthStatusResponse/properties/accounts @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
 statement = "Agents SHOULD list the accounts and credentials they have configured in `auth/status` `accounts`, and SHOULD mark the ones in effect with `active: true`."
 reason = "Not observable: the TCK cannot know which accounts the agent has configured, so an empty or unmarked list proves nothing."
 
 [[not_requirement]]
-citation = "docs/protocol/v1/draft/authentication.mdx:413; schema/v1/schema.unstable.json#/$defs/AuthAccount @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
-statement = "`auth/status` `accounts` MUST NOT include secrets."
-reason = "Not observable: the TCK cannot tell a secret from a display label."
-
-[[not_requirement]]
-citation = "schema/v1/schema.unstable.json#/$defs/AuthAccount/properties/description; docs/protocol/v1/draft/authentication.mdx:413 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
-statement = "An `AuthAccount` `description` MUST NOT contain credentials."
-reason = "Not observable: the TCK cannot tell a credential from display text such as a credential source name."
+citation = "docs/protocol/v1/draft/authentication.mdx:413; schema/v1/schema.unstable.json#/$defs/AuthAccount; schema/v1/schema.unstable.json#/$defs/AuthAccount/properties/description @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
+statement = "Agents MUST NOT put secrets, such as API keys or tokens, in any field of an `auth/status` `accounts` entry, and in particular not credentials in an `AuthAccount` `description`."
+reason = "Not observable: the TCK cannot tell a secret or credential from display text such as a label or a credential source name."
 
 [[not_requirement]]
 citation = "docs/protocol/v1/draft/authentication.mdx:335,350 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
@@ -225,7 +242,7 @@ reason = "Not observable: how an agent binds an elicitation and its state is int
 
 [[not_requirement]]
 citation = "docs/protocol/v1/draft/elicitation.mdx:105-111 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
-statement = "Form mode MUST NOT be used to request secrets or credentials that grant access or authorize transactions, sensitive interactions MUST use URL mode, and an Agent whose Client does not support URL mode MUST NOT fall back to form mode."
+statement = "Form mode MUST NOT be used to request secrets or credentials that grant access or authorize transactions, sensitive interactions MUST use URL mode, and an Agent whose Client does not support URL mode MUST NOT fall back to form mode and MUST use another safe flow or fail the operation."
 reason = "Not observable: whether a form field asks for a secret is a semantic judgement of its free-form text, and which interaction is sensitive is the agent's call. The no-fallback half is deferred: it needs a live elicitation, so a test needs an elicitation triggered through an MCP stub the agent forwards for, and a mock client that advertises a mode and holds `elicitation/create` (neither is built)."
 
 [[not_requirement]]
@@ -400,8 +417,8 @@ reason = "Not observable beyond ACP-SUBAGENT-002: a reference to an unknown sess
 # --- agent-plan.mdx ---
 
 [[not_requirement]]
-citation = "docs/protocol/v1/draft/agent-plan.mdx:53 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
-statement = "If the Client omits `plan`, the Agent falls back to the existing `plan` update (MUST)."
+citation = "docs/protocol/v1/draft/agent-plan.mdx:53; docs/protocol/v1/draft/initialization.mdx:176-177 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
+statement = "If the Client omits `plan` or sends `null`, the Agent uses the `plan` update for structured checklists (MUST)."
 reason = "Not observable: the TCK cannot know that the agent had a plan it chose to send another way, so a missing fallback looks the same as an agent with no plan to report. The first sentence of the line, no `plan_update` or `plan_removed` without the capability, is ACP-CLIENTCAP-006."
 
 [[not_requirement]]
@@ -414,6 +431,34 @@ citation = "docs/protocol/v1/draft/agent-plan.mdx:131 @ 6cfd016aa671d049c7ae35a0
 statement = "Agents SHOULD send `plan_removed` when a plan is cancelled, for example when the user rejects it or the agent abandons it."
 reason = "Not observable: no protocol event marks a plan as rejected or abandoned, and `session/cancel` cancels a turn, not a plan."
 
+[[not_requirement]]
+citation = "docs/protocol/v1/draft/agent-plan.mdx:14 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
+statement = "When the language model creates an execution plan, the Agent SHOULD report it to the Client."
+reason = "Not observable: whether the model created a plan is internal to the agent, so a turn without a plan update cannot be told from a turn in which no plan was made."
+
+[[not_requirement]]
+citation = "docs/protocol/v1/draft/agent-plan.mdx:161 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
+statement = "As the Agent progresses through the plan, it SHOULD report updates by sending more `session/update` notifications with the same structure."
+reason = "Not observable: the agent's progress is internal, so a missing update cannot be told from no progress."
+
+[[not_requirement]]
+citation = "docs/protocol/v1/draft/agent-plan.mdx:104-106; schema/v1/schema.unstable.json#/$defs/PlanMarkdown/properties/content @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
+statement = "A markdown plan's `content` is the complete plan as Markdown, not just the text that changed."
+reason = "No RFC 2119 keyword. Not observable: the TCK cannot know the agent's full plan, so a partial `content` cannot be told from a plan the agent legitimately shortened."
+
+[[not_requirement]]
+citation = "docs/protocol/v1/draft/agent-plan.mdx:55; schema/v1/schema.unstable.json#/$defs/PlanId @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
+statement = "A `planId` is unique within the session."
+reason = "No RFC 2119 keyword. Not observable: a repeated `planId` is by definition an update to the same plan, so reuse for a different plan cannot be told from a legitimate update."
+
+
+# --- cancellation.mdx ---
+
+[[not_requirement]]
+citation = "docs/protocol/v1/draft/cancellation.mdx:35-38 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
+statement = "On internal cancellation (the Agent reaches an LLM context limit, an internal timeout fires, or resources run out), the executing party SHOULD send the same `-32800` response it would send for `$/cancel_request` and behave consistently regardless of the cancellation source."
+reason = "Not elicitable: the trigger is internal to the agent (context limit, timeout, resource exhaustion), and a client-driven TCK has no protocol-level way to cause it."
+
 
 # --- error.mdx ---
 
@@ -421,6 +466,11 @@ reason = "Not observable: no protocol event marks a plan as rejected or abandone
 citation = "docs/protocol/v1/draft/error.mdx:37 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
 statement = "Receivers MUST treat an unrecognized error code as a generic failure."
 reason = "Not observable: \"generic failure\" has no defined wire shape, so how an agent treats an unknown code in a client's error reply has no defined wire effect."
+
+[[not_requirement]]
+citation = "docs/protocol/v1/draft/error.mdx:73; docs/rfds/quotas-and-limits.mdx:403-406 (Draft RFD) @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
+statement = "A request that fails because a quota limit was reached gets `-32003` (Quota exceeded)."
+reason = "Not observable: a client cannot make an agent reach a quota limit, and whether a failure was caused by a quota is internal to the agent. A `-32003` that does arrive is accepted as ACP-defined by ACP-ERROR-008."
 
 
 # --- schema.unstable.json ---
@@ -480,7 +530,7 @@ reason = "Not observable as a violation: the rule requires no wire signal, so a 
 
 [[not_requirement]]
 citation = "docs/protocol/v1/draft/subagents.mdx:478; docs/rfds/subagents.mdx:1199-1201 (Completed RFD) @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
-statement = "A late response still resolves its original request, but the Agent does not use it to restart cancelled or otherwise abandoned work, or to authorize a new assignment to the same child (MUST NOT)."
+statement = "A late response still resolves its original request, but the Agent does not use it to restart cancelled or otherwise abandoned work (SHOULD NOT), and does not use it to permit a new task for the same child (MUST NOT)."
 reason = "Not observable: using a late response cannot be told from ignoring it without visible effect, and work that follows cannot be attributed to the late answer rather than to the agent's own work or a new prompt. Provoking it also needs a non-`cancelled` answer to a request of cancelled work, which breaks the client MUST at `subagents.mdx:474`."
 
 [[not_requirement]]
@@ -588,6 +638,28 @@ citation = "docs/rfds/subagents.mdx:992-993 (Completed RFD) @ 6cfd016aa671d049c7
 statement = "Agents retain or reconstruct child identity, associations and ACP-visible conversation data where practical (SHOULD)."
 reason = "Unobservable: what the agent retained, and what was practical, is internal to the agent; child replay is best-effort, so missing child history after `session/load` is not a violation a client can prove."
 
+
+# --- unstable quotas, session rewind and MCP over ACP ---
+
+[[not_requirement]]
+citation = "schema/v1/schema.unstable.json#/$defs/QuotaMeter; schema/v1/schema.unstable.json#/$defs/QuotaPool/properties/poolId @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
+statement = "Agents MUST NOT make up a meter value or guess a unit that the provider did not report, SHOULD send `window` whenever the provider reports it, and SHOULD keep a pool's `poolId` the same across snapshots and connections."
+reason = "Not observable: the TCK cannot see what the agent's provider reported, and cannot tell that a pool with a different `poolId` is the same pool."
+
+[[not_requirement]]
+citation = "schema/v1/schema.unstable.json#/$defs/RewindSessionRequest @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
+statement = "If a `session/prompt` request is pending on the session, the Agent MUST cancel that prompt turn as if `session/cancel` had been called, and then rewind."
+reason = "Deferred (unstable rewind): needs a rewind-capable cursor announced before a `session/prompt` that is still pending when `session/rewind` arrives. That is race-prone against a real agent, as for `session/cancel` (see Cancel races in the mock-client doc), and it is not yet tested."
+
+[[not_requirement]]
+citation = "schema/v1/schema.unstable.json#/$defs/RewindSessionRequest @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
+statement = "The Agent MUST stop background work that the removed history started."
+reason = "Deferred: needs background work started by history the rewind removes, and a way to see that work stop. No prompt can force an agent to start background work, so the case cannot be set up reliably."
+
+[[not_requirement]]
+citation = "docs/protocol/v1/draft/subagents.mdx:158; schema/v1/schema.unstable.json#/$defs/MessageMcpRequest/properties/sessionId; schema/v1/schema.unstable.json#/$defs/MessageMcpRequest/properties/toolCallId @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
+statement = "In an `mcp/message` request the Agent SHOULD send the `sessionId` of the session whose work caused it (the child's for a child's work), MUST NOT send another session's ID in its place, and MUST NOT send `toolCallId` without `sessionId`."
+reason = "Deferred: the agent sends `mcp/message` requests only to a provider that declared an `acp` MCP server in a setup request (`agentCapabilities.mcpCapabilities.acp`). The TCK declares none and ships no MCP-over-ACP provider. Beyond discovery, the requests also depend on the model choosing to call a tool. A request with `toolCallId` and no `sessionId` would also fail schema validation (`MessageMcpRequest` `if`/`then`)."
 
 # --- deferred unstable methods and rules ---
 
