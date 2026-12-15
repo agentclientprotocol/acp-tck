@@ -379,6 +379,11 @@ reason = "Out of scope: ACP has no user identity on the wire, so a client cannot
 # --- tool-calls.mdx ---
 
 [[not_requirement]]
+citation = "docs/protocol/v1/draft/tool-calls.mdx:357-359 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
+statement = "A tool call's session reference does not report a message a parent sends a child; the Agent reports that message as a session-directed message."
+reason = "No RFC 2119 keyword. Not observable: whether the agent reports a parent-to-child message through a session reference or as a session-directed message is its own choice of wire shape for something it has already sent, and the message itself, whatever the choice, is judged elsewhere."
+
+[[not_requirement]]
 citation = "docs/protocol/v1/draft/tool-calls.mdx:246 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
 statement = "Agents SHOULD NOT give a permission option a `name` that contradicts its `kind`."
 reason = "Not mechanically decidable: it needs a natural-language judgement of `name`. ACP-PERM-001/002 cover the other half of the line (acting on a selected option)."
@@ -460,6 +465,13 @@ statement = "On internal cancellation (the Agent reaches an LLM context limit, a
 reason = "Not elicitable: the trigger is internal to the agent (context limit, timeout, resource exhaustion), and a client-driven TCK has no protocol-level way to cause it."
 
 
+# --- plain-text fields (no RFC 2119 keyword) ---
+
+[[not_requirement]]
+citation = "docs/protocol/v1/draft/prompt-turn.mdx:335-336; schema/v1/schema.unstable.json#/$defs/Notice; schema/v1/schema.unstable.json#/$defs/QuotaPool/properties/label; schema/v1/schema.unstable.json#/$defs/QuotaPool/properties/description; schema/v1/schema.unstable.json#/$defs/QuotaMeter/properties/label @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
+statement = "A notice's `title` and `description`, and a quota pool's `label` and `description` and a quota meter's `label`, are plain text."
+reason = "No RFC 2119 keyword. Not observable: any string is valid plain text, so a client cannot tell intended markup from literal characters."
+
 # --- error.mdx ---
 
 [[not_requirement]]
@@ -470,7 +482,7 @@ reason = "Not observable: \"generic failure\" has no defined wire shape, so how 
 [[not_requirement]]
 citation = "docs/protocol/v1/draft/error.mdx:73; docs/rfds/quotas-and-limits.mdx:403-406 (Draft RFD) @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
 statement = "A request that fails because a quota limit was reached gets `-32003` (Quota exceeded)."
-reason = "Not observable: a client cannot make an agent reach a quota limit, and whether a failure was caused by a quota is internal to the agent. A `-32003` that does arrive is accepted as ACP-defined by ACP-ERROR-008."
+reason = "No RFC 2119 keyword. Not observable: a client cannot make an agent reach a quota limit, and whether a failure was caused by a quota is internal to the agent. A `-32003` that does arrive is accepted as ACP-defined by ACP-ERROR-008."
 
 
 # --- schema.unstable.json ---
@@ -504,7 +516,7 @@ statement = "An Agent that keeps an operation unexposed does not later move an a
 reason = "Unobservable: which session an interaction belongs to is known only to the agent, so a request sent under the root cannot be told from one that really belongs to the root."
 
 [[not_requirement]]
-citation = "docs/protocol/v1/draft/subagents.mdx:162; docs/rfds/subagents.mdx:221-224 (Completed RFD) @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
+citation = "docs/protocol/v1/draft/subagents.mdx:162,409; docs/rfds/subagents.mdx:221-224 (Completed RFD) @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
 statement = "After announcing a child the Agent sends its events automatically, without waiting for another Client request, and with no `session/attach`, `session/subscribe` or per-child opt-in."
 reason = "Unobservable: a quiet child cannot be told from one whose events the agent is withholding, so the absence of events proves nothing. Events the agent does send are judged by the announcement rows from ACP-SUBAGENT-001."
 
@@ -582,6 +594,11 @@ reason = "Unobservable: whether the parent's conversation records the message is
 citation = "docs/protocol/v1/draft/subagents.mdx:288; docs/protocol/v1/draft/prompt-turn.mdx:115-118 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
 statement = "When the Agent has no evidence of who sent a message a child received, it omits `senderSessionId` and does not assume the parent (MUST NOT), and it links two views only when it can establish that they are the same message."
 reason = "Unobservable: the agent's evidence is internal, so a `senderSessionId` naming the parent, or a link between views, looks the same whether it was established or assumed. An omitted sender still counts as reporting the message in ACP-SUBAGENT-012."
+
+[[not_requirement]]
+citation = "docs/protocol/v1/draft/subagents.mdx:411,413-414 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
+statement = "After the parent's prompt response, a child that reports back lets the parent work while no `session/prompt` is pending, no response reports that this work stopped, and `session/cancel` with the parent's `sessionId` cancels it with no response confirming."
+reason = "No RFC 2119 keyword. Not observable as a violation: whether a child has reported back, and whether the parent's work has stopped, are internal to the agent, and the Agent can cancel work it delegated at any time (`subagents.mdx:455`) and a child may stop on its own, so parent work that stops, or a child's request that goes on, after a parent `session/cancel` cannot be attributed to the cancel. That no response reports the stop or confirms the cancellation is an absence, which proves nothing."
 
 [[not_requirement]]
 citation = "docs/protocol/v1/draft/subagents.mdx:436 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"

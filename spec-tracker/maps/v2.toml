@@ -1066,7 +1066,7 @@ reason = "Unobservable: what the agent retained, and what was practical, is inte
 [[not_requirement]]
 citation = "docs/protocol/v2/draft/error.mdx:75; schema/v2/schema.unstable.json#/$defs/QuotaExceededErrorData @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
 statement = "A request or prompt that fails because a quota limit was reached gets `-32003` (Quota exceeded), as the response error or, once the user message was inserted, as the `error` on the idle `state_update` with `stopReason: \"error\"`; agents that do not advertise `quota` SHOULD omit `poolId` and `meterId` from its `data`."
-reason = "Not observable: a client cannot make an agent reach a quota limit, and whether a failure was caused by a quota is internal to the agent. A `-32003` that does arrive is accepted as ACP-defined by ACP-ERROR-008."
+reason = "The `-32003` rule (`error.mdx:75`) has no RFC 2119 keyword; the SHOULD to omit `poolId` and `meterId` is in the `QuotaExceededErrorData` schema description. Neither part is observable: a client cannot make an agent reach a quota limit, and whether a failure was caused by a quota is internal to the agent, and for the same reason a client cannot get the error data of an agent that does not advertise `quota`. A `-32003` that does arrive is accepted as ACP-defined by ACP-ERROR-008."
 
 [[not_requirement]]
 citation = "schema/v2/schema.unstable.json#/$defs/QuotaMeter; schema/v2/schema.unstable.json#/$defs/QuotaPool/properties/poolId @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
