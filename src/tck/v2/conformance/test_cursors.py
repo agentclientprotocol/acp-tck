@@ -10,8 +10,10 @@ supports cursors announces them"), so an agent that announces none SKIPs ACP-CUR
 -004. ACP-CURSOR-003 is literal: it probes every agent that advertises `fork`. A turn that
 outlasts `--timeout` FAILs every row, like any broken setup.
 
-The state of ACP-CURSOR-001 and -002 starts afresh at each successful resume request, since the
-replay re-delivers entities before the cursors anchored to them. ACP-CURSOR-001 demands a replayed
+The state of ACP-CURSOR-001 and -002 starts afresh at each successful resume request: on a full
+replay the client discards its cursors and rebuilds them from the replayed `cursor_update`s
+(session-setup.mdx:340), and the replay re-delivers entities before the cursors anchored to them
+(:338). ACP-CURSOR-001 demands a replayed
 anchor only inside the replay, up to `replay_complete` (or the response); ACP-CURSOR-004 compares
 each resume's traffic up to the next request.
 

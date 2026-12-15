@@ -1691,9 +1691,10 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "`anchor`, and no later update for that `cursorId` carries a different anchor (a "
             "cursor never moves; omitting the anchor or repeating it is fine). The state is per "
             "session and `cursorId`, and starts afresh at each successful `session/resume` with "
-            "`replayFrom: {\"type\": \"start\"}`, whose full replay rebuilds the session's "
-            "cursors: the first update for a cursor inside the replay (up to `replay_complete`, "
-            "or the response without one) carries its anchor too. After the replay, an update "
+            "`replayFrom: {\"type\": \"start\"}`, after which the client discards its cursors "
+            "and rebuilds them from the replayed `cursor_update`s: the first update for a cursor "
+            "inside the replay (up to `replay_complete`, or the response without one) carries "
+            "its anchor too. After the replay, an update "
             "without an anchor for a cursor anchored before the resume is not judged (the agent "
             "may clear the `capabilities` of a cursor it stopped accepting and did not replay). "
             "Checked over a connection of `session/new`, two prompt turns, two such resumes and a "
@@ -2374,14 +2375,15 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         tier=Tier.CAPABILITY,
         capability="capabilities.session",
         text=(
-            "With `replayFrom` omitted (or `null`), no conversation-history `session/update` for "
-            "the resumed session arrives before the response. Vacuous -- and recorded, never "
-            "FAILed on that account -- for an agent that retains no history to replay. Live "
-            "traffic for other (child) sessions is not judged (with no replay every child update "
-            "is current, `subagents.mdx:466`)."
+            "With `replayFrom` omitted, and again with an explicit `null`, no "
+            "conversation-history `session/update` for the resumed session arrives before the "
+            "response. Vacuous -- and recorded, never FAILed on that account -- for an agent "
+            "that retains no history to replay. Live traffic for other (child) sessions is not "
+            "judged (with no replay every child update is current, `subagents.mdx:466`)."
         ),
         citation=_cite(
             "docs/protocol/v2/draft/session-setup.mdx:181-186 (the current-state snapshot is live sync, not history); "
+            "schema/v2/schema.unstable.json#/$defs/ResumeSessionRequest/properties/replayFrom; "
             "docs/protocol/v2/draft/subagents.mdx:466; "
             "docs/rfds/subagents.mdx:1044-1049 (Completed RFD)"
         ),
@@ -2604,9 +2606,12 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "`replay_complete` update on the resumed session before its response, after the last "
             "replayed update: none, or a second one, FAILs, as does a replayed message update "
             "(`user_message`/`agent_message`/`agent_thought` or their `_chunk` forms) after it. "
-            "Checked on a session that has not been prompted yet (empty history, where it is "
-            "required too) and again after a turn that reached idle, so no foreground work is "
-            "left that a replay could split at a cut point. A child session's own "
+            "Checked on a session that has not been prompted yet (an empty replay, where it is "
+            "required too and is the first `session/update` the agent sends for the session "
+            "after the request: any other update before it FAILs) and again after a turn that "
+            "reached idle, so no foreground work is left that a replay could split at a cut "
+            "point. Each request follows a quiet period, so traffic still in flight from the "
+            "session's creation or turn is not counted. A child session's own "
             "`replay_complete` is not judged here."
         ),
         citation=_cite(
@@ -2636,17 +2641,21 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         text=(
             "Every update for the resumed session between a replay resume's request and its "
             "`replay_complete` is replayed history, so none of `state_update` (the current-state "
-            "synchronization, never replayed), `notice` or `prompt_suggestions_update` (live-only) "
-            "arrives before it: the agent holds them until after it. Checked after a turn that "
-            "reached idle. SKIPs when no `replay_complete` was observed (`ACP-RESUME-218` judges "
-            "that). The other kinds that are not replay contents -- `session_info_update`, "
-            "`usage_update`, `config_option_update` and `available_commands_update` -- are "
-            "recorded when they precede `replay_complete`, never judged: the docs say both that "
-            "an agent need not replay them and that it holds every update that is not history "
-            "until after `replay_complete`."
+            "synchronization, never replayed), `notice`, `prompt_suggestions_update`, "
+            "`session_info_update`, `usage_update`, `config_option_update` or "
+            "`available_commands_update` arrives before it: the agent holds them until after it. "
+            "Checked after a turn that reached idle and a quiet period, so traffic in flight "
+            "from the turn is not counted. SKIPs when no `replay_complete` was observed "
+            "(`ACP-RESUME-218` judges that). The docs state two rules for the last four kinds "
+            "that a client cannot tell apart: `session-setup.mdx:235` says their historical "
+            "updates SHOULD NOT be replayed, and `session-setup.mdx:383` says every update "
+            "before `replay_complete` MUST be replayed history and names "
+            "`available_commands_update` and `config_option_update` among those held back. The "
+            "row judges the MUST, since an update of those kinds before `replay_complete` is "
+            "either a replayed one (the SHOULD NOT) or a current one, and both break it."
         ),
         citation=_cite(
-            "docs/protocol/v2/draft/session-setup.mdx:232-237,344,383"
+            "docs/protocol/v2/draft/session-setup.mdx:232-238,343-345,383,385"
         ),
     ),
     Requirement(
@@ -2674,12 +2683,15 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         text=(
             "Agent requests (`session/request_permission`, `elicitation/create`, ...) for the "
             "resumed session are not history, so they SHOULD wait until after `replay_complete`: "
-            "none arrives between a replay resume's request and its `replay_complete`. Passive, in "
-            "the exchange of `ACP-RESUME-220`; SKIPs when the agent sent no such request or no "
-            "`replay_complete` was observed. The test is gated on `capabilities.session`."
+            "none arrives between a replay resume's request and its `replay_complete`. The same "
+            "holds for a request naming a child session the exchange announced (by a "
+            "`subagent_update`): it SHOULD wait for that child's own `replay_complete`. Passive, "
+            "in the exchange of `ACP-RESUME-220`, after a turn of the `--subagent-prompt` text "
+            "when given; SKIPs when the agent sent no such request, or no `replay_complete` was "
+            "observed for its session. The test is gated on `capabilities.session`."
         ),
         citation=_cite(
-            "docs/protocol/v2/draft/session-setup.mdx:389; "
+            "docs/protocol/v2/draft/session-setup.mdx:389,416; "
             "docs/protocol/v2/draft/subagents.mdx:492"
         ),
     ),
@@ -2692,10 +2704,12 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "announced between the request and the response (by a `subagent_update` on the resumed "
             "session or on a child announced earlier in the exchange) gets exactly one "
             "`replay_complete` update on its own `sessionId` before the response, after that "
-            "announcement, and no `state_update` for the child precedes it: each session has its "
-            "own `replay_complete`, a child with no replayed history gets one too, and a child's "
-            "`state_update` is never replayed, so it follows the child's `replay_complete`. None "
-            "or a second one FAILs. A child's `replay_complete` before its announcement is not "
+            "announcement, and no update of a kind that is not replayed history precedes it "
+            "(`state_update`, `notice`, `prompt_suggestions_update`, `session_info_update`, "
+            "`usage_update`, `config_option_update`, `available_commands_update`): each session "
+            "has its own `replay_complete`, a child with no replayed history gets one too, and "
+            "the agent holds a child's live updates until after the child's `replay_complete` "
+            "(a child's `state_update` is never replayed). None or a second one FAILs. A child's `replay_complete` before its announcement is not "
             "counted (an update for a child not yet announced in the exchange is "
             "`ACP-RESUME-209`'s), and the resumed session's own is `ACP-RESUME-218`'s. Checked "
             "after a turn on the session (the `--subagent-prompt` text when given), from the "

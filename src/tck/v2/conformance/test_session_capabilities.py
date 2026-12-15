@@ -31,6 +31,7 @@ import contextlib
 import json
 import os
 import uuid
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -212,30 +213,42 @@ async def test_resume_with_replay_from_start_replays_before_responding(
 @pytest.mark.requirement("ACP-RESUME-002")
 @pytest.mark.capability("capabilities.session")
 async def test_resume_without_replay_from_replays_no_history(agent_launch, tmp_path, record_property):
-    """ACP-RESUME-002. Vacuous -- and recorded, never FAILed on that account -- for an agent
-    that retains no history to replay. The mandatory current-state snapshot is not history.
-    Filtered to the resumed session: live child-session traffic may legally arrive before a
-    no-replay resume response (`subagents.mdx:466`)."""
-    async with obtain_resumable_session(
-        agent_launch, tmp_path, timeout=agent_launch.default_timeout
-    ) as (agent, session_id, _entry, resume_cwd):
-        await _add_history(agent, session_id, timeout=agent_launch.default_timeout)
-        response_entry, updates = await resume_session(
-            agent, session_id, resume_cwd, timeout=agent_launch.default_timeout
-        )
-        _assert_resume_succeeded(response_entry, "session/resume with replayFrom omitted")
-        history_updates = [
-            update
-            for _, entry in updates
-            for msg in iter_messages(entry)
-            if msg.get("method") == "session/update"
-            and (update := _update_for(msg, session_id)) is not None
-            and update.get("sessionUpdate") in _REPLAYED_HISTORY_KINDS
-        ]
-        record_property("acp_tck_resume_no_replay_history_update_count", len(history_updates))
-        assert not history_updates, (
-            "session/resume with replayFrom omitted MUST NOT replay conversation history "
-            f"before responding, but observed: {history_updates!r}"
+    """ACP-RESUME-002. Resumes twice after a turn, once with `replayFrom` omitted and once with
+    an explicit `null` (session-setup.mdx:181-182: the two are equivalent). Vacuous -- and
+    recorded, never FAILed on that account -- for an agent that retains no history to replay. The
+    mandatory current-state snapshot is not history. Filtered to the resumed session: live
+    child-session traffic may legally arrive before a no-replay resume response
+    (`subagents.mdx:466`)."""
+    timeout = agent_launch.default_timeout
+    async with obtain_resumable_session(agent_launch, tmp_path, timeout=timeout) as (
+        agent,
+        session_id,
+        _entry,
+        resume_cwd,
+    ):
+        await _add_history(agent, session_id, timeout=timeout)
+        problems = []
+        observed = 0
+        for label, replay_from in (("omitted", None), ("null", JSON_NULL)):
+            response_entry, updates = await resume_session(
+                agent, session_id, resume_cwd, replay_from=replay_from, timeout=timeout
+            )
+            _assert_resume_succeeded(response_entry, f"session/resume with replayFrom {label}")
+            history_updates = [
+                update
+                for _, entry in updates
+                for msg in iter_messages(entry)
+                if msg.get("method") == "session/update"
+                and (update := _update_for(msg, session_id)) is not None
+                and update.get("sessionUpdate") in _REPLAYED_HISTORY_KINDS
+            ]
+            observed += len(history_updates)
+            if history_updates:
+                problems.append(f"replayFrom {label}: {history_updates!r}")
+        record_property("acp_tck_resume_no_replay_history_update_count", observed)
+        assert not problems, (
+            "session/resume with replayFrom omitted or null MUST NOT replay conversation history "
+            "before responding, but observed: " + "; ".join(problems)
         )
 
 
@@ -766,10 +779,12 @@ async def _resume_replay_after_turn(agent, session_id, resume_cwd, *, timeout, t
 async def test_replay_resume_sends_exactly_one_replay_complete_before_the_response(
     agent_launch, tmp_path
 ):
-    """ACP-RESUME-218. The first resume runs before any prompt (an empty history, where
-    `replay_complete` is required too), the second after a turn that reached idle. A replayed
-    message update after `replay_complete` is judged on the second only: its turn is over, so no
-    foreground work is left to split at a cut point."""
+    """ACP-RESUME-218. The first resume runs before any prompt, after a quiet drain of what the
+    session's creation and the earlier resume left in flight: an empty replay, where
+    `replay_complete` is required too and is the first update for the session after the request
+    (session-setup.mdx:379), so any other update before it FAILs. The second runs after a turn
+    that reached idle. A replayed message update after `replay_complete` is judged on the second
+    only: its turn is over, so no foreground work is left to split at a cut point."""
     timeout = agent_launch.default_timeout
     async with obtain_resumable_session(agent_launch, tmp_path, timeout=timeout) as (
         agent,
@@ -777,15 +792,22 @@ async def test_replay_resume_sends_exactly_one_replay_complete_before_the_respon
         _entry,
         resume_cwd,
     ):
+        await drain_quiet(agent, quiet_period(timeout))
         response_entry, updates = await resume_session(
             agent, session_id, resume_cwd, replay_from={"type": "start"}, timeout=timeout
         )
         _assert_resume_succeeded(response_entry, "session/resume with replayFrom: start")
         ordered = _resume_updates_for(updates, session_id)
-        assert len(_replay_complete_orders(ordered)) == 1, (
+        positions = _replay_complete_orders(ordered)
+        assert len(positions) == 1, (
             "session/resume with replayFrom: start of a session with no history must send "
             "exactly one replay_complete for the session before its response, got: "
             f"{[update for _, update in ordered]!r}"
+        )
+        before_marker = [update for _, update in ordered[: positions[0]]]
+        assert not before_marker, (
+            "the replay of a session with no history is empty, so replay_complete must be the "
+            f"first session/update for the session, but it was preceded by: {before_marker!r}"
         )
 
         response_entry, ordered = await _resume_replay_after_turn(
@@ -862,17 +884,21 @@ _STATE_SYNC_KINDS = (
     "config_option_update",
     "available_commands_update",
 )
+# Every kind that is not replayed history: none precedes `replay_complete` (session-setup.mdx:383).
+_NOT_HISTORY_KINDS = ("state_update", "notice", "prompt_suggestions_update", *_STATE_SYNC_KINDS)
 
 
 @pytest.mark.requirement("ACP-RESUME-220")
 @pytest.mark.capability("capabilities.session")
-async def test_only_replayed_history_precedes_replay_complete(
-    agent_launch, tmp_path, record_property
-):
-    """ACP-RESUME-220. Judges `state_update`, `notice` and `prompt_suggestions_update` before
-    `replay_complete`. `session_info_update`, `usage_update`, `config_option_update` and
-    `available_commands_update` before it are only recorded: session-setup.mdx:235 says they SHOULD
-    NOT be replayed, :383 that every update before `replay_complete` is replayed history."""
+async def test_only_replayed_history_precedes_replay_complete(agent_launch, tmp_path):
+    """ACP-RESUME-220. Judges every `_NOT_HISTORY_KINDS` update before `replay_complete`, after a
+    turn and a quiet period (`_resume_replay_after_turn`). For `session_info_update`,
+    `usage_update`, `config_option_update` and `available_commands_update` the docs hold two
+    rules a client cannot tell apart: session-setup.mdx:235 says their historical updates SHOULD
+    NOT be replayed, :383 that every update before `replay_complete` MUST be replayed history and
+    that the agent holds `available_commands_update`, `config_option_update` and the
+    current-state synchronization until after it. One of those before the marker is a replayed
+    update (breaking :235) or a current one (breaking :383), so the MUST is what is judged."""
     timeout = agent_launch.default_timeout
     async with obtain_resumable_session(agent_launch, tmp_path, timeout=timeout) as (
         agent,
@@ -886,15 +912,10 @@ async def test_only_replayed_history_precedes_replay_complete(
         positions = _replay_complete_orders(ordered)
         if not positions:
             pytest.skip("no replay_complete observed (ACP-RESUME-218 judges that)")
-        before = [update for _, update in ordered[: positions[0]]]
-        record_property(
-            "acp_tck_resume_state_sync_kinds_before_replay_complete",
-            sorted({u["sessionUpdate"] for u in before if u.get("sessionUpdate") in _STATE_SYNC_KINDS}),
-        )
         misplaced = [
             update
-            for update in before
-            if update.get("sessionUpdate") in ("state_update", "notice", "prompt_suggestions_update")
+            for _, update in ordered[: positions[0]]
+            if update.get("sessionUpdate") in _NOT_HISTORY_KINDS
         ]
         assert not misplaced, (
             "updates that are not replayed history arrived before replay_complete instead of "
@@ -950,11 +971,66 @@ async def test_rejected_replay_cursor_sends_no_replay_complete(agent_launch, tmp
         )
 
 
+@dataclass(frozen=True)
+class _ChildMarkerTraffic:
+    """What a replay resume exchange held for the children it announced: `children` in
+    announcement order, the live `updates` of the judged kinds sent for a child before that
+    child's `replay_complete`, and the agent `requests` naming a child whose marker arrived, as
+    `(sent before the marker, request)`."""
+
+    children: list[str]
+    updates: list[dict[str, Any]]
+    requests: list[tuple[bool, dict[str, Any]]]
+
+
+def _child_marker_traffic(
+    messages: list[dict[str, Any]], session_id: str, kinds: tuple[str, ...]
+) -> _ChildMarkerTraffic:
+    """Walk one replay resume exchange (request to response, wire order). A child is announced by
+    a `subagent_update` on `session_id` or on a child already announced; the agent holds each
+    announced child's live updates and requests until that child's own `replay_complete`
+    (session-setup.mdx:416). Traffic for a child before its announcement is not judged
+    (`ACP-RESUME-209`)."""
+    known = {session_id}
+    children: list[str] = []
+    completed: set[str] = set()
+    updates: list[dict[str, Any]] = []
+    requests: list[tuple[str, bool, dict[str, Any]]] = []
+    for msg in messages:
+        method = msg.get("method")
+        params = msg.get("params") if isinstance(msg.get("params"), dict) else {}
+        target = params.get("sessionId")
+        update = params.get("update") if isinstance(params.get("update"), dict) else {}
+        if target in children:
+            if method == "session/update":
+                if update.get("sessionUpdate") == "replay_complete":
+                    completed.add(target)
+                elif target not in completed and update.get("sessionUpdate") in kinds:
+                    updates.append(msg)
+            elif isinstance(method, str) and "id" in msg:
+                requests.append((target, target not in completed, msg))
+        if method == "session/update" and update.get("sessionUpdate") == "subagent_update":
+            child = update.get("sessionId")
+            if target in known and isinstance(child, str) and child != target and child not in known:
+                known.add(child)
+                children.append(child)
+    return _ChildMarkerTraffic(
+        children,
+        updates,
+        [(early, msg) for target, early, msg in requests if target in completed],
+    )
+
+
 @pytest.mark.requirement("ACP-RESUME-222")
 @pytest.mark.capability("capabilities.session")
-async def test_agent_requests_wait_for_replay_complete(agent_launch, tmp_path):
-    """ACP-RESUME-222. Passive: reads the agent requests for the resumed session in the replay
-    resume exchange. The TCK leaves them unanswered, as `resume_session` does."""
+async def test_agent_requests_wait_for_replay_complete(
+    agent_launch, tmp_path, subagent_prompt_text, record_property
+):
+    """ACP-RESUME-222. Passive: reads the agent requests in the replay resume exchange, after a
+    turn of the `--subagent-prompt` text (else an ordinary one). A request for the resumed
+    session is judged against that session's `replay_complete`, one for a child the exchange
+    announced against the child's own (session-setup.mdx:389,416; subagents.mdx:492). The TCK
+    leaves them unanswered, as `resume_session` does."""
     timeout = agent_launch.default_timeout
     async with obtain_resumable_session(agent_launch, tmp_path, timeout=timeout) as (
         agent,
@@ -963,33 +1039,41 @@ async def test_agent_requests_wait_for_replay_complete(agent_launch, tmp_path):
         resume_cwd,
     ):
         response_entry, _ordered = await _resume_replay_after_turn(
-            agent, session_id, resume_cwd, timeout=timeout
+            agent, session_id, resume_cwd, timeout=timeout, text=subagent_prompt_text
         )
         messages = exchange_received(agent, response_entry)
-        complete_at = next(
-            (
-                i
-                for i, msg in enumerate(messages)
-                if (update := _update_for(msg, session_id)) is not None
-                and msg.get("method") == "session/update"
-                and update.get("sessionUpdate") == "replay_complete"
-            ),
-            None,
+    complete_at = next(
+        (
+            i
+            for i, msg in enumerate(messages)
+            if (update := _update_for(msg, session_id)) is not None
+            and msg.get("method") == "session/update"
+            and update.get("sessionUpdate") == "replay_complete"
+        ),
+        None,
+    )
+    requests = [
+        index
+        for index, msg in enumerate(messages)
+        if "id" in msg
+        and isinstance(msg.get("method"), str)
+        and isinstance(msg.get("params"), dict)
+        and msg["params"].get("sessionId") == session_id
+    ]
+    early = (
+        [messages[index] for index in requests if index < complete_at] if complete_at is not None else []
+    )
+    judged = len(requests) if complete_at is not None else 0
+    child = _child_marker_traffic(messages[resume_reaction_start(messages, session_id) :], session_id, ())
+    judged += len(child.requests)
+    early += [msg for before_marker, msg in child.requests if before_marker]
+    record_property("acp_tck_resume_judged_requests", judged)
+    if not judged:
+        pytest.skip(
+            "the agent sent no request for the session or an announced child that had a "
+            "replay_complete during the resume (ACP-RESUME-218/223 judge a missing one)"
         )
-        if complete_at is None:
-            pytest.skip("no replay_complete observed (ACP-RESUME-218 judges that)")
-        requests = [
-            index
-            for index, msg in enumerate(messages)
-            if "id" in msg
-            and isinstance(msg.get("method"), str)
-            and isinstance(msg.get("params"), dict)
-            and msg["params"].get("sessionId") == session_id
-        ]
-        if not requests:
-            pytest.skip("the agent sent no request for the session during the resume")
-        early = [messages[index] for index in requests if index < complete_at]
-        assert not early, f"agent request(s) arrived before replay_complete: {early!r}"
+    assert not early, f"agent request(s) arrived before the replay_complete of their session: {early!r}"
 
 
 # --- child sessions on resume (ACP-RESUME-223..226) ---
@@ -1003,7 +1087,8 @@ async def test_each_child_announced_in_a_replay_gets_its_own_replay_complete(
     """ACP-RESUME-223. After a turn of the `--subagent-prompt` text (else an ordinary one), a
     `replayFrom: start` resume: every child announced in the exchange gets one `replay_complete`
     of its own before the response, after its announcement, with no `state_update` of its own
-    before it (`child_replay_complete_problems`). Judged from the agent's first message for the
+    before it (`child_replay_complete_problems`) and no other update that is not replayed history
+    (`_NOT_HISTORY_KINDS`; `_child_marker_traffic`; session-setup.mdx:413,416). Judged from the agent's first message for the
     resumed session (`resume_reaction_start`): earlier child traffic of the turn may have been in
     flight when the TCK sent the request."""
     timeout = agent_launch.default_timeout
@@ -1020,12 +1105,22 @@ async def test_each_child_announced_in_a_replay_gets_its_own_replay_complete(
         )
         _assert_resume_succeeded(response_entry, "session/resume with replayFrom: start")
         exchange = exchange_received(agent, response_entry)
-        children, problems = child_replay_complete_problems(
-            exchange[resume_reaction_start(exchange, session_id) :], session_id
-        )
+        judged_exchange = exchange[resume_reaction_start(exchange, session_id) :]
+        children, problems = child_replay_complete_problems(judged_exchange, session_id)
+        # `child_replay_complete_problems` judges the child's `state_update`; the other kinds
+        # that are not history are judged here.
+        early = _child_marker_traffic(
+            judged_exchange, session_id, tuple(k for k in _NOT_HISTORY_KINDS if k != "state_update")
+        ).updates
     record_property("acp_tck_replayed_children", children)
     if not children:
         pytest.skip("no child session was announced during the replay resume")
+    problems += [
+        f"child {msg['params']['sessionId']!r} sent a {msg['params']['update']['sessionUpdate']} "
+        f"before its replay_complete (the agent holds a child's live updates until after it): "
+        f"{msg['params']['update']!r}"
+        for msg in early
+    ]
     assert not problems, f"child replay_complete rule broken: {problems}"
 
 

@@ -248,20 +248,50 @@ def test_resume_205_judges_every_chunk_kind(monkeypatch):
         ("replay_complete_without_replay.py", {"ACP-RESUME-219"}),
         ("resume_snapshot_before_replay_complete.py", {"ACP-RESUME-220"}),
         ("resume_notice_before_replay_complete.py", {"ACP-RESUME-220"}),
+        ("resume_commands_before_replay_complete.py", {"ACP-RESUME-220"}),
+        ("empty_replay_update_before_marker.py", {"ACP-RESUME-218"}),
         ("rejected_cursor_sends_replay_complete.py", {"ACP-RESUME-221"}),
         ("rejected_cursor_replays_history.py", {"ACP-RESUME-221"}),
         ("requests_before_replay_complete.py", {"ACP-RESUME-222"}),
+        ("child_request_before_child_marker.py", {"ACP-RESUME-222"}),
+        ("child_notice_before_child_marker.py", {"ACP-RESUME-223"}),
     ],
 )
 def test_replay_complete_defect_fixtures_fail_only_their_rows(fixture, failing):
     """Each fixture has one defect and FAILs exactly the row it names. Without a
-    `replay_complete` (`resume_omits_replay_complete.py`) the rows that need one SKIP."""
+    `replay_complete` (`resume_omits_replay_complete.py`) the rows that need one SKIP.
+    `resume_commands_before_replay_complete.py` sends an `available_commands_update` before the
+    marker (`ACP-RESUME-220` judges all seven non-history kinds); `empty_replay_update_before_marker.py`
+    sends a `notice` before the marker of an empty replay only (`ACP-RESUME-218`);
+    `requests_before_replay_complete.py` and `child_request_before_child_marker.py` send a request
+    for the session and for a replayed child before its marker (`ACP-RESUME-222`, ADVISORY, the
+    latter judged against the child's own marker), and `child_notice_before_child_marker.py` a
+    live child `notice` before it (`ACP-RESUME-223`)."""
     statuses, stdout = _resume_statuses(fixture)
     assert _fails(statuses) == failing, stdout
     for req_id in _REPLAY_COMPLETE_IDS - failing:
         assert statuses[req_id] in {"PASS", "SKIPPED"}, f"{req_id}:\n{stdout}"
     if fixture == "resume_omits_replay_complete.py":
         assert statuses["ACP-RESUME-220"] == "SKIPPED", stdout
+
+
+def test_resume_null_replay_from_replays_fails_resume_002_only():
+    """`resume_null_replay_from_replays.py` replays on an explicit `replayFrom: null` (and sends no
+    `replay_complete`) but not on an omitted one: `ACP-RESUME-002` FAILs on the `null` probe alone,
+    and `ACP-RESUME-219` (no `replay_complete` without a cursor) still PASSes."""
+    statuses, stdout = _resume_statuses("resume_null_replay_from_replays.py")
+    assert _fails(statuses) == {"ACP-RESUME-002"}, stdout
+    assert "replayFrom: null" not in stdout and "replayFrom null" in stdout, stdout
+    assert statuses["ACP-RESUME-219"] == "PASS", stdout
+
+
+def test_child_request_after_child_marker_passes_resume_222():
+    """The positive control for `ACP-RESUME-222`'s child half: `child_request_after_child_marker.py`
+    sends a replayed child's request after the child's own `replay_complete`, so the row PASSes
+    non-vacuously and nothing FAILs."""
+    statuses, stdout = _resume_statuses("child_request_after_child_marker.py")
+    assert _fails(statuses) == set(), stdout
+    assert statuses["ACP-RESUME-222"] == "PASS", stdout
 
 
 def test_resume_no_session_info_fails_resume_214_only():
