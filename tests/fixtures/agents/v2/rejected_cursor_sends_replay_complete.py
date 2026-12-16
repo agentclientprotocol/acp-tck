@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: rejects an unsupported or malformed `replayFrom` with `-32602` but sends
-`replay_complete` first (session-setup.mdx:406: a rejected cursor replays nothing and sends no
+`replay_complete` first (session-setup.mdx:407: a rejected cursor replays nothing and sends no
 `replay_complete`). Violates `ACP-RESUME-221` only; `ACP-RESUME-207`/`208` still PASS.
 """
 

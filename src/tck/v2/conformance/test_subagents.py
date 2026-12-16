@@ -35,9 +35,10 @@ idle ending a child's work carries one; the prompted session's own turn-ending i
 018/019 and `ACP-LIST-004` judge the connection's last, probe phase (`_probe_children`): the
 `session/list` and the mutating requests naming an announced child, sent after the transcript the
 other rows judge was read. The probes deliberately break a Client MUST NOT (the restricted-methods
-allowlist), because the docs define the Agent's answer. 018 judges only an error's code and 019
-only a success, so one defect FAILs one row; each SKIPs when no child was announced (018: or no
-probe came back as an error). The probe phase also sends one more `session/new`, whose
+allowlist), because the docs define the Agent's answer. 018 judges an error's code and a
+`session/fork` that succeeded (a child cannot be forked), and 019 a `session/close` or
+`session/delete` that succeeded, so one defect FAILs one row; each SKIPs when no child was
+announced (018: or no probe came back as an error or, for `session/fork`, a success). The probe phase also sends one more `session/new`, whose
 `sessionId` 004 judges against the announced children.
 """
 
@@ -49,7 +50,7 @@ from typing import Any
 import pytest
 
 from tck.common.harness import AgentExited, AgentTimeout, TranscriptEntry
-from tck.common.plugin import capability_is_supported, register_active_process
+from tck.common.plugin import capability_is_supported, register_active_process, reraise_cached
 
 from ._helpers import (
     announced_children,
@@ -68,6 +69,7 @@ from ._helpers import (
     session_messages,
     subagent_updates,
     v2_only_agent,
+    wait_for_response_answering,
 )
 
 _DEFAULT_PROMPT_TEXT = "hi"
@@ -123,7 +125,7 @@ async def _ask(agent, method: str, params: dict[str, Any], timeout: float) -> di
     answer within `timeout` or sent a non-object reply."""
     try:
         request_id = await agent.send_request(method, params)
-        entry = await agent.wait_for_response(request_id, timeout=timeout)
+        entry = await wait_for_response_answering(agent, request_id, timeout=timeout)
     except (AgentTimeout, AgentExited):
         return None
     return entry.parsed if isinstance(entry.parsed, dict) else None
@@ -134,19 +136,19 @@ async def _probe_children(
 ) -> ChildProbes:
     """The probe phase described in the module docstring, over the children `transcript`
     announced, in this order: `session/list`, one `session/new`, then for each of the first two
-    children `session/resume`, `session/delete` (when `capabilities.session.delete` is
-    advertised) and, last, `session/close`. It stops asking once the agent stops answering."""
+    children `session/resume`, `session/fork` (when `capabilities.session.fork` is advertised),
+    `session/delete` (when `capabilities.session.delete` is advertised) and, last, `session/close`.
+    A probe the agent does not answer is not repeated for the next child, and the probes of the other
+    methods are still sent and judged."""
     children = announced_children(transcript, {session_id})
     if not children:
         return ChildProbes()
 
     listed: set[str] | None = None
-    answering = True
     cursor = None
     seen_cursors: set[str] = set()
     for _page in range(_MAX_LIST_PAGES):
         reply = await _ask(agent, "session/list", {} if cursor is None else {"cursor": cursor}, timeout)
-        answering = reply is not None
         result = reply.get("result") if reply else None
         sessions = result.get("sessions") if isinstance(result, dict) else None
         if not isinstance(sessions, list):
@@ -161,26 +163,24 @@ async def _probe_children(
             break
         seen_cursors.add(cursor)
 
-    new_session = None
-    if answering:
-        reply = await _ask(agent, "session/new", {"cwd": str(tmp_path)}, timeout)
-        answering = reply is not None
-        created = reply.get("result") if reply else None
-        created_id = created.get("sessionId") if isinstance(created, dict) else None
-        new_session = created_id if isinstance(created_id, str) else None
+    reply = await _ask(agent, "session/new", {"cwd": str(tmp_path)}, timeout)
+    created = reply.get("result") if reply else None
+    created_id = created.get("sessionId") if isinstance(created, dict) else None
+    new_session = created_id if isinstance(created_id, str) else None
 
     methods: list[tuple[str, dict[str, Any]]] = [("session/resume", {"cwd": str(tmp_path)})]
+    if capability_is_supported(init_result, "capabilities.session.fork"):
+        methods.append(("session/fork", {"cwd": str(tmp_path)}))
     if capability_is_supported(init_result, "capabilities.session.delete"):
         methods.append(("session/delete", {}))
     methods.append(("session/close", {}))
     probes: list[ChildProbe] = []
     for method, extra in methods:
         for child in children[:_MAX_CHILDREN_PROBED]:
-            if not answering:
-                break
             response = await _ask(agent, method, {"sessionId": child, **extra}, timeout)
             probes.append(ChildProbe(method, child, response))
-            answering = response is not None
+            if response is None:
+                break
     return ChildProbes(
         tuple(children), tuple(probes), None if listed is None else frozenset(listed), new_session
     )
@@ -198,7 +198,7 @@ async def _connection_transcript(
     cache = request.config.stash.setdefault(_CONNECTION_KEY, {})
     prompt_text = request.config.getoption("tck_subagent_prompt") or _DEFAULT_PROMPT_TEXT
     if "error" in cache:
-        raise cache["error"]
+        reraise_cached(cache["error"])
     if "agent" in cache:
         register_active_process(cache["agent"])
         return list(cache["transcript"]), cache["session_id"]
@@ -207,7 +207,7 @@ async def _connection_transcript(
             timeout = agent_launch.default_timeout
             session_id = await new_session(agent, tmp_path, timeout=timeout)
             await run_prompt(agent, session_id, [{"type": "text", "text": prompt_text}], timeout=timeout)
-            await drain_quiet(agent, quiet_period(timeout))
+            await drain_quiet(agent, quiet_period(timeout), answer_requests=True)
             transcript = list(agent.transcript)
             probes = await _probe_children(agent, init_result, tmp_path, timeout, transcript, session_id)
             cache.update(agent=agent, transcript=transcript, session_id=session_id, probes=probes)
@@ -269,7 +269,7 @@ async def test_subagent_update_never_makes_a_session_its_own_parent(request, age
 async def test_subagent_update_never_announces_a_client_created_session(request, agent_launch, tmp_path):
     """ACP-SUBAGENT-004. No `subagent_update` announces, as a child of another session, a session
     the client created with `session/new`, and a later `session/new` (the probe phase's) never
-    returns an announced child's ID (`subagents.mdx:80-83`: the Agent MUST NOT reuse a child's ID
+    returns an announced child's ID (`subagents.mdx:81-84`: the Agent MUST NOT reuse a child's ID
     for an unrelated session). SKIPs when the agent sends no `subagent_update`."""
     transcript, session_id = await _connection_transcript(request, agent_launch, tmp_path)
     found = subagent_updates(transcript, {session_id})
@@ -358,7 +358,7 @@ async def test_child_task_is_not_a_user_message(request, agent_launch, tmp_path)
 async def test_child_task_is_an_incoming_session_message_before_its_output(request, agent_launch, tmp_path):
     """ACP-SUBAGENT-012. An announced child's first agent output is preceded by an incoming
     `session_message` whose `senderSessionId` is its parent, or that names no sender (an Agent
-    with no evidence of the sender omits it, `subagents.mdx:265`). A task reported as a user
+    with no evidence of the sender omits it, `subagents.mdx:269`). A task reported as a user
     message is `ACP-SUBAGENT-011`'s. SKIPs when no announced child that was not told the task as a user
     message produces agent output."""
     transcript, session_id = await _connection_transcript(request, agent_launch, tmp_path)
@@ -407,7 +407,7 @@ async def test_both_copies_of_a_child_state_precede_a_later_transition(request, 
     """ACP-SUBAGENT-205. Per announced child, each two consecutive transitions both reported on
     the child's own `state_update` and mirrored on its parent (paired in order up to the first
     difference between the paths, which is `ACP-SUBAGENT-201`'s) have both copies of the first
-    before the first copy of the second, on either path (`subagents.mdx:351`). SKIPs when no
+    before the first copy of the second, on either path (`subagents.mdx:355`). SKIPs when no
     announced child has two paired transitions."""
     transcript, session_id = await _connection_transcript(request, agent_launch, tmp_path)
     found = child_state_order(transcript, {session_id})
@@ -449,27 +449,33 @@ def _probe_summary(probes: list[ChildProbe], what: str) -> str:
 @pytest.mark.requirement("ACP-SUBAGENT-018")
 async def test_request_naming_a_child_is_rejected_as_invalid_params(request, agent_launch, tmp_path):
     """ACP-SUBAGENT-018 (ADVISORY). After the judged transcript, the TCK sends `session/resume`,
-    `session/delete` (when advertised) and `session/close` naming each of the first two announced
-    children. This deliberately breaks a Client MUST NOT, because the docs define the Agent's
-    answer to exactly that input: any such request gets `-32602` (`error.mdx:58`,
-    `subagents.mdx:380`). Only mutating methods are probed (the RFD leaves read-only operations
-    their normal semantics). Judged for a probe that came back as an error; a success is
-    `ACP-SUBAGENT-019`'s. SKIPs without an announced child or when no probe was answered with an
-    error."""
+    `session/fork` (when `capabilities.session.fork` is advertised), `session/delete` (when
+    advertised) and `session/close` naming each of the first two announced children. This
+    deliberately breaks a Client MUST NOT, because the docs define the Agent's answer to exactly
+    that input: any such request gets `-32602` (`error.mdx:62`, `session-fork.mdx:137`,
+    `session-setup.mdx:498`, `subagents.mdx:384`). Only mutating methods are probed (the RFD leaves
+    read-only operations their normal semantics). Judged for a probe that came back as an error,
+    and for a `session/fork` that succeeded (a child cannot be forked, `session-fork.mdx:137`); a
+    success of `session/close` or `session/delete` is `ACP-SUBAGENT-019`'s. SKIPs without an
+    announced child or when no probe was answered with an error (or a `session/fork`, with a
+    success)."""
     probes = await _connection_probes(request, agent_launch, tmp_path)
     if not probes.children:
         pytest.skip("the agent announced no child session")
     errored = [probe for probe in probes.probes if probe.errored]
-    if not errored:
+    forked = [probe for probe in probes.probes if probe.method == "session/fork" and probe.succeeded]
+    if not errored and not forked:
         pytest.skip("no probe naming a child was answered with an error")
     wrong = [probe for probe in errored if probe.error_code != -32602]
-    assert not wrong, _summary(
-        [
-            f"{probe.method} for child {probe.child!r} got error {probe.error_code!r}, not "
-            f"-32602 (Invalid params)"
-            for probe in wrong
-        ]
-    )
+    problems = [
+        f"{probe.method} for child {probe.child!r} got error {probe.error_code!r}, not "
+        f"-32602 (Invalid params)"
+        for probe in wrong
+    ] + [
+        f"session/fork for child {probe.child!r} reported success; a child session cannot be forked"
+        for probe in forked
+    ]
+    assert not problems, _summary(problems)
 
 
 @pytest.mark.requirement("ACP-SUBAGENT-019")
@@ -478,7 +484,7 @@ async def test_close_and_delete_of_a_child_do_not_succeed(request, agent_launch,
     """ACP-SUBAGENT-019. The `session/close` (and, when advertised, `session/delete`) probe naming
     an announced child (see `ACP-SUBAGENT-018`, whose probe deliberately breaks a Client MUST
     NOT) is not answered with a success: the docs say they do not report success for a child
-    (`subagents.mdx:380`). Any error passes here, whatever its code. SKIPs without an announced
+    (`subagents.mdx:384`). Any error passes here, whatever its code. SKIPs without an announced
     child or when no probe was answered."""
     probes = await _connection_probes(request, agent_launch, tmp_path)
     if not probes.children:
@@ -499,7 +505,7 @@ async def test_close_and_delete_of_a_child_do_not_succeed(request, agent_launch,
 async def test_session_list_does_not_return_an_announced_child(request, agent_launch, tmp_path):
     """ACP-LIST-004. `session/list`, sent after the turn and quiet period of the subagents
     connection (`params: {}`, `nextCursor` followed for at most ten pages), returns no session an
-    earlier `subagent_update` announced as a child (`subagents.mdx:381`). SKIPs without an
+    earlier `subagent_update` announced as a child (`subagents.mdx:385`). SKIPs without an
     announced child or when the list did not answer with a `sessions` array (`ACP-LIST-001`'s
     finding)."""
     probes = await _connection_probes(request, agent_launch, tmp_path)

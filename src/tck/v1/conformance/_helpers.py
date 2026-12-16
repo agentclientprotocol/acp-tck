@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -13,6 +14,7 @@ import pytest
 
 from tck.common.harness import AgentExited, AgentLaunch, AgentProcess, AgentTimeout, Direction, TranscriptEntry
 from tck.common.plugin import (
+    auth_skip,
     current_auth_method_id,
     current_initialize_auth_methods,
     record_test_property,
@@ -87,7 +89,7 @@ async def connected_agent(
                 auth_methods = init_result.get("authMethods") if isinstance(init_result, dict) else None
                 reason = unusable_auth_method_reason(auth_methods, method_id)
                 if reason is not None:
-                    pytest.skip(f"AUTH-GATED: {reason} -- check --tck-auth-method")
+                    auth_skip(f"{reason} -- check --tck-auth-method")
                 auth_id = await agent.send_request("authenticate", {"methodId": method_id})
                 with skip_if_login_times_out("authenticate", method_id, launch.startup_timeout):
                     auth_entry = await agent.wait_for_response(auth_id, timeout=launch.startup_timeout)
@@ -100,8 +102,8 @@ async def connected_agent(
                     detail = (
                         auth_msg.get("error") if isinstance(auth_msg, dict) else None
                     ) or auth_entry.text
-                    pytest.skip(
-                        f"AUTH-GATED: authenticate with methodId={method_id!r} failed: {detail!r} "
+                    auth_skip(
+                        f"authenticate with methodId={method_id!r} failed: {detail!r} "
                         "-- check --tck-auth-method"
                     )
         yield agent
@@ -128,7 +130,7 @@ def unusable_auth_method_reason(auth_methods: Any, method_id: str) -> str | None
     """Why `authenticate` must not be called with `method_id` given the agent's advertised
     `authMethods`, or `None` if it may. The id must be one the agent advertised, and clients
     MUST NOT pass a `terminal` method to `authenticate`
-    (`docs/protocol/v1/draft/authentication.mdx:153,187-188`)."""
+    (`docs/protocol/v1/draft/authentication.mdx:154,188-189`)."""
     entries = auth_methods if isinstance(auth_methods, list) else []
     match = next(
         (m for m in entries if isinstance(m, dict) and m.get("id") == method_id), None
@@ -143,23 +145,28 @@ def unusable_auth_method_reason(auth_methods: Any, method_id: str) -> str | None
     return None
 
 
-def skip_if_auth_gated(entry: TranscriptEntry) -> None:
+def skip_if_auth_gated(entry: TranscriptEntry, method: str = "session/new") -> None:
     """Skip the current test, with a message pointing at `--auth-method`, if `entry` (a
-    `session/new` response) is the `AUTHENTICATION_REQUIRED` (`-32000`) error.
+    `session/new` response, or the answer to `method`) is the `AUTHENTICATION_REQUIRED` (`-32000`) error.
 
     v1 never requires an agent to gate `session/new` behind authentication (it's a MAY, not a
     MUST), so this is not itself a conformance failure; but it does mean the TCK cannot exercise
     session/prompt-dependent requirements against this agent unless the harness operator
     supplies a valid `--auth-method <id>`. The message is prefixed with the literal marker
     string `AUTH-GATED:` so `tck.common.plugin` can detect this specific reason (as opposed to
-    an ordinary capability-not-advertised skip) and set `Verdict.blocked_by_auth`.
+    an ordinary capability-not-advertised skip) and set `Verdict.blocked_by_auth`. A test that
+    binds only ADVISORY rows gets the same reason without the marker (`auth_gate_prefix`).
 
     Only excuses the `-32000` when the cached `initialize` result actually advertised at least
     one `authMethods` entry -- an agent that advertises none and still returns
     `-32000` has no defined remedy; left as an ordinary, un-excused failure (see
     `ACP-AUTH-005`), not something the TCK can route around.
     """
-    msg = entry.parsed
+    skip_if_auth_gated_msg(entry.parsed, method)
+
+
+def skip_if_auth_gated_msg(msg: Any, method: str = "session/new") -> None:
+    """`skip_if_auth_gated` for a response already parsed out of its `TranscriptEntry`."""
     if not (
         isinstance(msg, dict)
         and isinstance(msg.get("error"), dict)
@@ -169,21 +176,26 @@ def skip_if_auth_gated(entry: TranscriptEntry) -> None:
         return
     if not current_initialize_auth_methods():
         return  # no advertised authMethods -- not excusable, let the caller's own assert fail
-    pytest.skip(
-        "AUTH-GATED: session/new returned -32000 (authentication required) and no "
+    auth_skip(
+        f"{method} returned -32000 (authentication required) and no "
         "--auth-method was given; pass --auth-method <id> (one of the ids advertised in "
         "initialize's authMethods) to test session-dependent requirements against this agent"
     )
 
 
-def skip_if_auth_required(entry: TranscriptEntry, method: str) -> None:
-    """SKIP when `entry` (the answer to `method`) is the `-32000` (authentication required) error:
-    nothing was judged. Marks the SKIP `AUTH-GATED:` when `skip_if_auth_gated` does."""
-    msg = entry.parsed
+def skip_if_auth_required_msg(msg: Any, method: str) -> None:
+    """`skip_if_auth_required` for a response already parsed out of its `TranscriptEntry`."""
     error = msg.get("error") if isinstance(msg, dict) else None
     if isinstance(error, dict) and error.get("code") == AUTHENTICATION_REQUIRED:
-        skip_if_auth_gated(entry)
+        skip_if_auth_gated_msg(msg, method)
         pytest.skip(f"{method} returned -32000 (authentication required)")
+
+
+def skip_if_auth_required(entry: TranscriptEntry, method: str) -> None:
+    """SKIP when `entry` (the answer to `method`) is the `-32000` (authentication required) error:
+    nothing was judged. Marks the SKIP `AUTH-GATED:` when `skip_if_auth_gated` does (see
+    `auth_gate_prefix`)."""
+    skip_if_auth_required_msg(entry.parsed, method)
 
 
 async def new_session(agent: AgentProcess, cwd: Path, *, timeout: float | None = None) -> str:
@@ -426,6 +438,25 @@ def client_cancelled(agent: AgentProcess, session_id: str, since: int) -> bool:
     return False
 
 
+def request_answered(agent: AgentProcess, entry: TranscriptEntry) -> bool:
+    """Whether `entry` is an agent -> client request the TCK already answered (a response with the
+    same `id` sits later in the transcript, e.g. from `read_answering`). Such a line stays in
+    `agent.pending()`, and `run_prompt` must neither answer it again nor count it as the new
+    turn's request."""
+    message = entry.parsed
+    if entry.direction is not Direction.RECEIVED or not isinstance(message, dict):
+        return False
+    if "method" not in message or "id" not in message:
+        return False
+    return any(
+        later.direction is Direction.SENT
+        and isinstance(later.parsed, dict)
+        and "method" not in later.parsed
+        and later.parsed.get("id") == message["id"]
+        for later in agent.transcript[agent.transcript.index(entry) + 1 :]
+    )
+
+
 async def run_prompt(
     agent: AgentProcess,
     session_id: str,
@@ -433,6 +464,7 @@ async def run_prompt(
     *,
     on_cancel: bool = False,
     on_action: Callable[[], Awaitable[Any]] | None = None,
+    action_cancels: bool = True,
     cancel_wait: float = 0.5,
     permission: PermissionPolicy = "allow",
     extra_params: dict[str, Any] | None = None,
@@ -445,7 +477,7 @@ async def run_prompt(
     - `session/request_permission` is answered per `permission` (see `PermissionPolicy`;
       options are picked by `kind`, never by position), or `{"outcome": {"outcome":
       "cancelled"}}` once `session/cancel` has been sent for this turn
-      (`docs/protocol/v1/draft/prompt-turn.mdx:851`).
+      (`docs/protocol/v1/draft/prompt-turn.mdx:832`).
     - any other agent -> client request (`fs/*`, `terminal/*`, `elicitation/create`, ...) gets
       `-32601`, since the mock client advertised `clientCapabilities: {}`; the request is also
       recorded on `PromptTurn.client_requests_seen`.
@@ -464,7 +496,11 @@ async def run_prompt(
     response, and any agent -> client request the action's send provokes (e.g. resolving an
     in-flight `session/request_permission` as cancelled) -- is still handled by this same
     dispatcher: nothing sent during an in-flight prompt turn is ever silently dropped. The
-    action's response comes back as `PromptTurn.action_response`.
+    action's response comes back as `PromptTurn.action_response`. `on_action` is assumed to
+    cancel the work (`session/close`): once it fired, permission requests of the prompted
+    session are answered `cancelled`. With `action_cancels=False` (an action that leaves the
+    turn running, such as `session/set_title`) they are answered per `permission` until a
+    `session/cancel` is sent.
 
     A subtlety: an agent that emits an update and then *immediately* replies may already have
     written its response before we decide to cancel -- we just haven't read it yet. To keep
@@ -519,6 +555,7 @@ async def run_prompt(
         if not isinstance(msg, dict):
             return None
         if entry.matches_id(prompt_id):
+            skip_if_auth_required(entry, "session/prompt")
             if action_id is not None and action_response is None:
                 # The prompt's own response arrived before the `on_action` request's response --
                 # a valid ordering (no claim is made about relative order). Give the action's
@@ -542,6 +579,10 @@ async def run_prompt(
             )
         if action_id is not None and entry.matches_id(action_id):
             action_response = entry
+            sent = agent.transcript[action_sent_at_index].parsed if action_sent_at_index is not None else None
+            action_method = sent.get("method") if isinstance(sent, dict) else None
+            if isinstance(action_method, str) and action_method != "session/prompt":
+                skip_if_auth_required(entry, action_method)  # the turn runs on, so it would time out
             return None
 
         index = agent.transcript.index(entry)
@@ -559,14 +600,16 @@ async def run_prompt(
             # A request of another session (a subagent's) is never cancelled through the
             # prompted session: `session/cancel` for it would end this turn.
             for_this_session = not isinstance(target, str) or target == session_id
-            if (for_this_session and (trigger_sent or cancelled_at_index is not None)) or (
+            if (
+                for_this_session and ((trigger_sent and (on_cancel or action_cancels)) or cancelled_at_index is not None)
+            ) or (
                 isinstance(target, str) and client_cancelled(agent, target, turn_start)
             ):
                 # Once `session/cancel` (by this turn or by a driver on the same connection) or
                 # the `on_action` request (e.g. `session/close`) has fired for the request's
                 # session, a real client resolves an in-flight permission prompt as cancelled
-                # rather than picking an option on the user's behalf (`prompt-turn.mdx:851`;
-                # `subagents.mdx:466-467`, "Pending requests").
+                # rather than picking an option on the user's behalf (`prompt-turn.mdx:832`;
+                # `subagents.mdx:474-475`, "Pending requests").
                 # Cancelling one session does not resolve another's requests.
                 outcome: dict[str, Any] = {"outcome": "cancelled"}
             else:
@@ -577,7 +620,7 @@ async def run_prompt(
                     permission_fallbacks.append(f"{note}; answered cancelled for session {target!r}")
                 elif note is not None and outcome["outcome"] == "cancelled":
                     # The policy's option kinds were not offered: cancel the turn first, then
-                    # answer `cancelled` (`prompt-turn.mdx:851`).
+                    # answer `cancelled` (`prompt-turn.mdx:832`).
                     await agent.send_notification("session/cancel", {"sessionId": session_id})
                     cancelled_at_index = len(agent.transcript) - 1
                     permission_cancels.append(note)
@@ -610,6 +653,8 @@ async def run_prompt(
     # ACP-PROMPT-002 / ACP-CANCEL-002 -- process them exactly like freshly-read lines before
     # ever blocking on the network.
     for pending_entry in agent.pending():
+        if request_answered(agent, pending_entry):
+            continue
         pending_result = await _handle_one(pending_entry)
         if pending_result is not None:
             return pending_result
@@ -695,7 +740,434 @@ async def answer_post_turn_requests(agent: AgentProcess, entry: TranscriptEntry,
             )
 
 
-# --- subagents (`clientCapabilities.subagents`, unstable) ---
+async def read_answering(
+    agent: AgentProcess,
+    seconds: float,
+    *,
+    since: int,
+    until: Callable[[TranscriptEntry], bool] | None = None,
+) -> TranscriptEntry | None:
+    """Read lines for up to `seconds`, answering each agent -> client request as `run_prompt`
+    would (`answer_post_turn_requests`, `since` as there). Returns the first line `until` accepts,
+    or `None` when the time ran out or the agent exited. Without `until` it is a drain that keeps
+    the mock client answering. The answered lines stay in `agent.pending()`; the next
+    `run_prompt` skips them (`request_answered`)."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + seconds
+    while (remaining := deadline - loop.time()) > 0:
+        try:
+            entry = await agent.read_line(timeout=remaining)
+        except (AgentTimeout, AgentExited):
+            return None
+        await answer_post_turn_requests(agent, entry, since=since)
+        if until is not None and until(entry):
+            return entry
+    return None
+
+
+# --- session metadata and status: titles, `session/status`, `quota/status`, `auth/status_update` ---
+
+
+@dataclass(frozen=True)
+class Reply:
+    """The response to one request, with the parts a judgement reads."""
+
+    entry: TranscriptEntry
+
+    @property
+    def result(self) -> dict[str, Any] | None:
+        """The `result` object of a success reply, else `None`."""
+        message = self.entry.parsed
+        result = message.get("result") if isinstance(message, dict) else None
+        return result if isinstance(result, dict) else None
+
+    @property
+    def error(self) -> dict[str, Any] | None:
+        """The `error` object of an error reply, else `None`."""
+        message = self.entry.parsed
+        error = message.get("error") if isinstance(message, dict) else None
+        return error if isinstance(error, dict) else None
+
+    @property
+    def error_code(self) -> Any:
+        error = self.error
+        return error.get("code") if error is not None else None
+
+    @property
+    def error_data(self) -> Any:
+        error = self.error
+        return error.get("data") if error is not None else None
+
+
+async def request_reply(
+    agent: AgentProcess, method: str, params: dict[str, Any], *, timeout: float
+) -> Reply:
+    """Send one request and wait for its response (`AgentTimeout`/`AgentExited` propagate)."""
+    request_id = await agent.send_request(method, params)
+    return Reply(await agent.wait_for_response(request_id, timeout=timeout))
+
+
+async def session_status(agent: AgentProcess, session_id: str, *, timeout: float) -> Reply:
+    """`session/status` for `session_id`. Send it only when
+    `agentCapabilities.sessionCapabilities.status` is advertised
+    (`schema/v1/schema.unstable.json#/$defs/SessionStatusRequest`)."""
+    return await request_reply(agent, "session/status", {"sessionId": session_id}, timeout=timeout)
+
+
+async def quota_status(agent: AgentProcess, *, timeout: float) -> Reply:
+    """`quota/status` (no params). Send it only when `agentCapabilities.quota` is advertised
+    (`schema/v1/schema.unstable.json#/$defs/QuotaStatusRequest`)."""
+    return await request_reply(agent, "quota/status", {}, timeout=timeout)
+
+
+def session_info_updates(
+    transcript: list[TranscriptEntry], session_id: str, *, start: int = 0
+) -> list[tuple[int, dict[str, Any]]]:
+    """`(transcript_index, update)` for every `session_info_update` the agent sent for
+    `session_id` at or after transcript index `start`, in wire order."""
+    found: list[tuple[int, dict[str, Any]]] = []
+    for index in range(start, len(transcript)):
+        entry = transcript[index]
+        if entry.direction is Direction.RECEIVED and session_update_kind(entry, session_id) == "session_info_update":
+            found.append((index, entry.parsed["params"]["update"]))
+    return found
+
+
+@dataclass(frozen=True)
+class TitleSet:
+    """The outcome of one `set_title` call."""
+
+    reply: Reply
+    response_index: int
+    """The transcript index of the `session/set_title` response."""
+    updates: list[tuple[int, dict[str, Any]]]
+    """The `session_info_update`s for the session read from the request on (`session_info_updates`)."""
+
+    @property
+    def stored(self) -> str | None:
+        """The title the response reports, `None` unless it is a success with a string `title`."""
+        result = self.reply.result
+        title = result.get("title") if result is not None else None
+        return title if isinstance(title, str) else None
+
+    @property
+    def after_response(self) -> list[tuple[int, dict[str, Any]]]:
+        """The updates that arrived after the response."""
+        return [(index, update) for index, update in self.updates if index > self.response_index]
+
+
+def _index_of(transcript: list[TranscriptEntry], entry: TranscriptEntry) -> int:
+    return next(index for index, candidate in enumerate(transcript) if candidate is entry)
+
+
+async def set_title(
+    agent: AgentProcess, session_id: str, title: str, *, timeout: float, quiet: float | None = None
+) -> TitleSet:
+    """`session/set_title`, then, when `quiet` is given, a drain of that many seconds (the mock
+    client keeps answering requests), so `TitleSet.updates` covers what trails the response. Send
+    it only when `agentCapabilities.sessionCapabilities.title` is advertised. Only
+    `session_info_update`s for `session_id` are collected: every other line is left in the
+    transcript for the caller."""
+    start = len(agent.transcript)
+    reply = await request_reply(agent, "session/set_title", {"sessionId": session_id, "title": title}, timeout=timeout)
+    if quiet is not None:
+        await read_answering(agent, quiet, since=len(agent.transcript))
+    return TitleSet(
+        reply,
+        _index_of(agent.transcript, reply.entry),
+        session_info_updates(agent.transcript, session_id, start=start),
+    )
+
+
+# --- cursors, fork and rewind (`session.cursors`, `session.rewind`, `session/fork`, `session/rewind`) ---
+
+REWIND_CLIENT_CAPABILITIES: dict[str, Any] = {"session": {"cursors": {}, "rewind": {}}}
+"""The one client capability set that lets an agent announce rewind cursors and send
+`session_rewound`: `session.rewind`, together with the `session.cursors` a rewind client also
+advertises (`docs/protocol/v1/draft/initialization.mdx:326-327`)."""
+
+
+def rewind_connection(
+    launch: AgentLaunch, *, authenticate: bool = True
+) -> contextlib.AbstractAsyncContextManager[AgentProcess]:
+    """`connected_agent` with `REWIND_CLIENT_CAPABILITIES`: the connection the rewind rows share."""
+    return connected_agent(
+        launch,
+        authenticate=authenticate,
+        client_capabilities=json.loads(json.dumps(REWIND_CLIENT_CAPABILITIES)),
+    )
+
+
+OMITTED: Any = object()
+"""`fork_session`'s default for `cursor_id`: leave `cursorId` out of the request. `None` sends
+an explicit `null`."""
+
+
+async def fork_session(
+    agent: AgentProcess,
+    session_id: str,
+    cwd: Path,
+    *,
+    timeout: float,
+    cursor_id: Any = OMITTED,
+    **extra: Any,
+) -> Reply:
+    """`session/fork` of `session_id` with the source's `cwd` and no MCP servers. `cursor_id` is
+    omitted from the request by default, sent as `null` when `None`, and sent as given otherwise;
+    `extra` adds request fields. Send it only when `agentCapabilities.sessionCapabilities.fork` is
+    advertised (`docs/protocol/v1/draft/session-fork.mdx:57`)."""
+    params: dict[str, Any] = {"sessionId": session_id, "cwd": str(cwd), "mcpServers": [], **extra}
+    if cursor_id is not OMITTED:
+        params["cursorId"] = cursor_id
+    return await request_reply(agent, "session/fork", params, timeout=timeout)
+
+
+@dataclass(frozen=True)
+class AnnouncedCursor:
+    """One cursor an agent announced, as its `cursor_update`s left it."""
+
+    index: int
+    """The transcript index of the cursor's first `cursor_update`."""
+    cursor_id: str
+    anchor: dict[str, Any] | None
+    capabilities: dict[str, Any]
+    """The `capabilities` after every `cursor_update` read: omitted leaves them, `null` clears
+    them, an object replaces them (`docs/protocol/v1/draft/prompt-turn.mdx:618`)."""
+
+    @property
+    def can_fork(self) -> bool:
+        return self.capabilities.get("fork") is not None
+
+    @property
+    def can_rewind(self) -> bool:
+        return self.capabilities.get("rewind") is not None
+
+
+def announced_cursors(
+    transcript: list[TranscriptEntry], session_id: str, *, end: int | None = None
+) -> list[AnnouncedCursor]:
+    """The cursors the agent announced on `session_id` in `transcript[:end]`, by first
+    announcement. `end` (a transcript index, such as a request's) gives the capabilities the
+    cursors had at that point. A `cursor_update` without a string `cursorId` is skipped."""
+    cursors: dict[str, AnnouncedCursor] = {}
+    for index, entry in enumerate(transcript[:end]):
+        if entry.direction is not Direction.RECEIVED or session_update_kind(entry, session_id) != "cursor_update":
+            continue
+        update = entry.parsed["params"]["update"]
+        cursor_id = update.get("cursorId")
+        if not isinstance(cursor_id, str):
+            continue
+        known = cursors.get(cursor_id)
+        anchor = update.get("anchor") if isinstance(update.get("anchor"), dict) else None
+        capabilities = known.capabilities if known is not None else {}
+        if "capabilities" in update:
+            capabilities = update["capabilities"] if isinstance(update["capabilities"], dict) else {}
+        cursors[cursor_id] = AnnouncedCursor(
+            known.index if known is not None else index,
+            cursor_id,
+            known.anchor if known is not None and known.anchor is not None else anchor,
+            capabilities,
+        )
+    return list(cursors.values())
+
+
+def rewind_cursors(
+    transcript: list[TranscriptEntry], session_id: str, *, end: int | None = None
+) -> list[AnnouncedCursor]:
+    """The announced cursors of `session_id` that advertise `capabilities.rewind` at transcript
+    index `end` (`announced_cursors`), by first announcement: the only ones `session/rewind` may
+    be sent (`docs/protocol/v1/draft/prompt-turn.mdx:678`)."""
+    return [cursor for cursor in announced_cursors(transcript, session_id, end=end) if cursor.can_rewind]
+
+
+@dataclass(frozen=True)
+class Rewind:
+    """The outcome of one `send_rewind` call."""
+
+    reply: Reply
+    request_index: int
+    response_index: int
+    updates: list[tuple[int, dict[str, Any]]]
+    """Every `session/update` for the session read from the request on, as `(transcript index,
+    update)`, in wire order."""
+
+    @property
+    def rewound(self) -> list[tuple[int, dict[str, Any]]]:
+        """The `session_rewound` updates among `updates`."""
+        return [(index, update) for index, update in self.updates if update.get("sessionUpdate") == "session_rewound"]
+
+    @property
+    def before_response(self) -> list[tuple[int, dict[str, Any]]]:
+        return [(index, update) for index, update in self.updates if index < self.response_index]
+
+    @property
+    def after_response(self) -> list[tuple[int, dict[str, Any]]]:
+        return [(index, update) for index, update in self.updates if index > self.response_index]
+
+
+async def send_rewind(
+    agent: AgentProcess, session_id: str, cursor_id: str, *, timeout: float, quiet: float | None = None
+) -> Rewind:
+    """`session/rewind` at `cursor_id`, collecting the session's updates until the response. When
+    `quiet` is given, a drain of that many seconds follows (the mock client keeps answering
+    requests), so `Rewind.updates` also covers what trails the response. Send it only after an
+    announced cursor advertised `capabilities.rewind` (`rewind_cursors`); a request with any other
+    id probes the `-32602` rule."""
+    request_index = len(agent.transcript)
+    reply = await request_reply(
+        agent, "session/rewind", {"sessionId": session_id, "cursorId": cursor_id}, timeout=timeout
+    )
+    if quiet is not None:
+        await read_answering(agent, quiet, since=len(agent.transcript))
+    updates = [
+        (index, agent.transcript[index].parsed["params"]["update"])
+        for index in range(request_index, len(agent.transcript))
+        if agent.transcript[index].direction is Direction.RECEIVED
+        and session_update_kind(agent.transcript[index], session_id) is not None
+    ]
+    return Rewind(reply, request_index, _index_of(agent.transcript, reply.entry), updates)
+
+
+def replay_user_text(
+    transcript: list[TranscriptEntry], window: tuple[int, int], session_id: str | None = None
+) -> list[str]:
+    """The text of each user message the agent replayed inside `window` (`[start, end)`
+    transcript indices, such as a `session/load` exchange), in order of first appearance, for
+    `session_id` when given. A message is built from its `user_message_chunk`s, joined in order:
+    chunks with the same `messageId` belong to one message and a changed `messageId` starts a
+    new one (`docs/protocol/v1/draft/prompt-turn.mdx:277`). Chunks without a `messageId` carry no
+    boundary of their own, so a run of them with no other `session/update` between is one
+    message. Only `text` content blocks count. The agent is not required to report a prompt as
+    a session update (`docs/protocol/v1/draft/prompt-turn.mdx:659`), so an absent text is not a
+    finding by itself."""
+    messages: list[list[Any]] = []
+    by_id: dict[str, list[Any]] = {}
+    anonymous: list[Any] | None = None
+    for entry in transcript[window[0] : window[1]]:
+        if entry.direction is not Direction.RECEIVED:
+            continue
+        kind = session_update_kind(entry, session_id)
+        if kind is None:
+            continue
+        if kind != "user_message_chunk":
+            anonymous = None
+            continue
+        update = entry.parsed["params"]["update"]
+        message_id = update.get("messageId")
+        if isinstance(message_id, str):
+            anonymous = None
+            blocks = by_id.get(message_id)
+            if blocks is None:
+                blocks = by_id[message_id] = []
+                messages.append(blocks)
+        else:
+            if anonymous is None:
+                anonymous = []
+                messages.append(anonymous)
+            blocks = anonymous
+        blocks.append(update.get("content"))
+    return [
+        "".join(
+            block["text"]
+            for block in blocks
+            if isinstance(block, dict) and block.get("type") == "text" and isinstance(block.get("text"), str)
+        )
+        for blocks in messages
+    ]
+
+
+@dataclass(frozen=True)
+class AuthStatusUpdate:
+    """One `auth/status_update` notification the agent sent."""
+
+    index: int
+    """Its transcript index."""
+    params: dict[str, Any]
+
+    @property
+    def snapshot(self) -> tuple[Any, str]:
+        """What the notification reports, for comparing two: `state` and the `accounts` (omitted,
+        `null` and empty are equivalent), without `_meta`."""
+        return self.params.get("state"), json.dumps(self.params.get("accounts") or [], sort_keys=True)
+
+
+def auth_status_updates(transcript: list[TranscriptEntry], *, start: int = 0) -> list[AuthStatusUpdate]:
+    """Every `auth/status_update` notification the agent sent at or after transcript index
+    `start`, in wire order."""
+    found: list[AuthStatusUpdate] = []
+    for index in range(start, len(transcript)):
+        entry = transcript[index]
+        message = entry.parsed
+        if (
+            entry.direction is Direction.RECEIVED
+            and isinstance(message, dict)
+            and message.get("method") == "auth/status_update"
+            and "id" not in message
+        ):
+            params = message.get("params")
+            found.append(AuthStatusUpdate(index, params if isinstance(params, dict) else {}))
+    return found
+
+
+@dataclass(frozen=True)
+class MidTurnRequest:
+    """The outcome of `request_during_turn`."""
+
+    turn: PromptTurn
+    request_index: int | None
+    """The transcript index the request was sent at, `None` when the turn ended before it fired."""
+    reply: Reply | None
+    """The request's response, `None` when it never fired or was not answered in time."""
+    landed_mid_turn: bool
+    """Whether the response arrived before the prompt's own."""
+
+
+async def request_during_turn(
+    agent: AgentProcess,
+    session_id: str,
+    blocks: list[dict[str, Any]],
+    method: str,
+    params: dict[str, Any],
+    *,
+    timeout: float,
+    quiet: float | None = None,
+    permission: PermissionPolicy = "allow",
+) -> MidTurnRequest:
+    """Send `method` while a `session/prompt` turn is in flight: `run_prompt` fires the request at
+    its trigger point (the turn's first update, or `cancel_wait`), and the prompt response is
+    awaited. A request still unanswered then is awaited too, and `quiet` seconds are drained
+    after (the mock client keeps answering requests), so the transcript covers what trails the
+    turn. A turn that ends before the trigger leaves the request unsent: `request_index` is
+    `None`, which is how a caller tells the turn was too short to test."""
+
+    async def send() -> Any:
+        return await agent.send_request(method, params)
+
+    turn = await run_prompt(
+        agent, session_id, blocks, on_action=send, action_cancels=False, permission=permission, timeout=timeout
+    )
+    request_index = turn.action_sent_at_index
+    reply_entry = turn.action_response
+    if request_index is not None and reply_entry is None:
+        sent = agent.transcript[request_index].parsed
+        try:
+            reply_entry = await agent.wait_for_response(sent["id"], timeout=timeout)
+        except (AgentTimeout, AgentExited):
+            pass
+    if quiet is not None:
+        await read_answering(agent, quiet, since=len(agent.transcript))
+    landed_mid_turn = reply_entry is not None and _index_of(agent.transcript, reply_entry) < _index_of(
+        agent.transcript, turn.response_entry
+    )
+    return MidTurnRequest(
+        turn,
+        request_index,
+        Reply(reply_entry) if reply_entry is not None else None,
+        landed_mid_turn,
+    )
+
+
+# --- subagents (`clientCapabilities.subagents`) ---
 #
 # Judged over one connection that advertises `subagents` (`test_subagents.py`). v1 has no
 # child-addressed `state_update` stream: a child's work state is only the `state` of the parent's
@@ -738,7 +1210,7 @@ def _wire_messages_indexed(
     `replay` is the `[start, end)` transcript range of a `session/load` exchange. Inside it `known`
     starts over from `client_sessions`: a client loading a session on a fresh connection has not
     seen earlier announcements, so only those made within the exchange count for it
-    (`subagents.mdx:517`, "What the Agent sends"). The rule applies again on every load, so once
+    (`subagents.mdx:525`, "What the Agent sends"). The rule applies again on every load, so once
     the load was answered successfully (`load_answered`) the scope carries on after the
     response: announcements made within the load, and after it, are all that count for later
     traffic, not the earlier turn's. A load that failed or never answered attaches no runtime, so
@@ -801,9 +1273,9 @@ def child_session_traffic(
     `client_sessions` are the sessions the client created; they start out known. `replay` is the
     transcript range of a `session/load` exchange (`_wire_messages_indexed`). Traffic inside it is
     judged against the announcements made inside it, even if an earlier turn announced the child
-    (`subagents.mdx:517,531`: the rule applies again on every load, and a child's replayed
+    (`subagents.mdx:525,539`: the rule applies again on every load, and a child's replayed
     `subagent_update` precedes its other replayed updates). After a successful load's response
-    only announcements made within the load or later count too (`subagents.mdx:517`: ancestors
+    only announcements made within the load or later count too (`subagents.mdx:525`: ancestors
     are announced "during this load", before live updates or requests for a child). A `session_message`'s `senderSessionId`/`recipientSessionId` inside it are
     historical addresses, not announcements, and are neither judged nor counted as children (a
     recorded directed message may be replayed with its participants when the other participant's
@@ -872,13 +1344,13 @@ def session_content_references(
     replay: tuple[int, int] | None = None,
 ) -> tuple[list[str], list[str]]:
     """Replay the agent's traffic in wire order and judge the `session` content rule
-    (`docs/protocol/v1/draft/tool-calls.mdx` "Sessions (unstable)"): a `session` `ToolCallContent`
+    (`docs/protocol/v1/draft/tool-calls.mdx` "Sessions"): a `session` `ToolCallContent`
     item names a session already known, through ordinary session setup (`client_sessions`) or a
     `subagent_update` announcement on a known session.
 
     A reference inside `replay`, the transcript range of a `session/load` exchange, is a
     historical address: a replayed reference to a session that is not available follows the
-    historical replay rules (Preview Subagents RFD; the docs state no such exemption, see
+    historical replay rules (Completed Subagents RFD; the docs state no such exemption, see
     `ACP-SUBAGENT-002`), so it is neither judged nor counted.
 
     Returns `(references, problems)`: the `sessionId` of every `session` item judged, in wire
@@ -1090,7 +1562,7 @@ def session_messages(
     transcript: list[TranscriptEntry], client_sessions: set[str]
 ) -> SessionMessages:
     """Replay the agent's `session_message` upserts in wire order and judge the participant and
-    link consistency rules (Preview Subagents RFD, "Session-directed messages"). A message is the
+    link consistency rules (Completed Subagents RFD, "Session-directed messages"). A message is the
     transcript entry `(params.sessionId, messageId)`, and its participants and references follow
     the patch convention across upserts (omitted keeps, `null` clears, a value replaces).
 
@@ -1136,14 +1608,14 @@ def session_messages(
                 result.same_participants.append(
                     f"session_message {message_id!r} on session {outer!r} has {sender!r} as both "
                     f"senderSessionId and recipientSessionId; they must identify different "
-                    f"sessions (Preview RFD)"
+                    f"sessions (Completed RFD)"
                 )
         elif outer not in (sender, recipient) and ("foreign", outer, message_id) not in seen:
             seen.add(("foreign", outer, message_id))
             result.foreign_outer.append(
                 f"session_message {message_id!r} is sent on session {outer!r}, which is neither "
                 f"its sender {sender!r} nor its recipient {recipient!r}; the outer sessionId "
-                f"must be one of them (Preview RFD)"
+                f"must be one of them (Completed RFD)"
             )
 
     result.participants_judged = len(with_participants)
@@ -1165,7 +1637,7 @@ def session_messages(
             result.unlinked_views.append(
                 f"session_message {message_id!r} on session {outer!r} names {target_id!r} on "
                 f"session {target_session!r} as its other view, but that view's {back_name} "
-                f"is {other[back_ref]!r}; the two views must name each other (Preview RFD)"
+                f"is {other[back_ref]!r}; the two views must name each other (Completed RFD)"
             )
     return result
 
@@ -1187,7 +1659,7 @@ class ChildTasks:
 
 def child_task_reports(transcript: list[TranscriptEntry], client_sessions: set[str]) -> ChildTasks:
     """Replay the agent's traffic in wire order and judge how each announced child is told its
-    task (`docs/protocol/v1/draft/prompt-turn.mdx` "Session-directed messages (unstable)"; `subagents.mdx`
+    task (`docs/protocol/v1/draft/prompt-turn.mdx` "Session-directed messages"; `subagents.mdx`
     "Messages from a parent to a child"). The task starts the child's work, so only what the child's
     transcript holds before its first agent output (`agent_message_chunk` or
     `agent_thought_chunk`) is judged.
@@ -1198,7 +1670,7 @@ def child_task_reports(transcript: list[TranscriptEntry], client_sessions: set[s
     parent being the session that first announced it; the sender is stored across upserts of the
     `messageId`) is `unreported`. An incoming `session_message` that names no sender counts as
     reported: an Agent with no evidence of who sent the message omits `senderSessionId` and does
-    not assume the parent (`subagents.mdx:287`, `prompt-turn.mdx:115-118`). Incoming means its
+    not assume the parent (`subagents.mdx:288`, `prompt-turn.mdx:115-118`). Incoming means its
     recipient, once stored, is the child or absent. A child that never produces output is not judged, and a child
     already in `user_message_tasks` is left out of `judged`."""
     result = ChildTasks()
@@ -1267,7 +1739,7 @@ def session_message_streams(
 ) -> SessionMessageStreams:
     """Replay the agent's `session_message` / `session_message_chunk` updates in wire order and
     judge the participant-ordering rule (`docs/protocol/v1/draft/prompt-turn.mdx`
-    "Session-directed messages (unstable)"): participant IDs go on the first `session_message`
+    "Session-directed messages"): participant IDs go on the first `session_message`
     when available, before the first chunk of a streamed message.
 
     A message is `(params.sessionId, messageId)`. Whether the participants were available
@@ -1306,7 +1778,7 @@ def session_message_streams(
             result.late_participants.append(
                 f"session_message {key[1]!r} on session {key[0]!r} was streamed with "
                 f"`session_message_chunk` before any `session_message` upsert named its participants; "
-                f"participant IDs go on the first message when available (Preview RFD)"
+                f"participant IDs go on the first message when available (Completed RFD)"
             )
     return result
 
@@ -1324,7 +1796,7 @@ def child_config_selects(
     transcript: list[TranscriptEntry], client_sessions: set[str]
 ) -> ChildConfigSelects:
     """Replay the agent's traffic in wire order and judge the child configuration rule
-    (`subagents.mdx:272-273`, "Configuration"): a select option in a `config_option_update` for an
+    (`subagents.mdx:273-274`, "Configuration"): a select option in a `config_option_update` for an
     announced child offers only its current value, because no Client-initiated configuration
     change is permitted on a child. Values are counted across option groups. Updates for a
     session the client created, or for a child not yet announced (`child_session_traffic`'s), are
@@ -1399,7 +1871,7 @@ class ChildStates:
 
 
 def child_state_values(transcript: list[TranscriptEntry]) -> ChildStates:
-    """Judge the values of every `subagent_update.state` snapshot (`subagents.mdx:380`: a value
+    """Judge the values of every `subagent_update.state` snapshot (`subagents.mdx:381`: a value
     that begins with `_` is implementation-specific, and other values are reserved for the
     protocol): `state` is `running`, `idle`, `requires_action`, `unknown` or `_`-prefixed, and an
     `idle` snapshot's `stopReason`, when a string, is a v1 `StopReason`, `error` or

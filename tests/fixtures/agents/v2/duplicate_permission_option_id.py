@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: `asks_permission.py`, but its permission request offers the same
 `optionId` twice (an `allow_once` and a `reject_once` option both named `allow-once`). An
-`optionId` MUST be unique within the request (tool-calls.mdx:357), and the schema cannot catch
+`optionId` MUST be unique within the request (tool-calls.mdx:362), and the schema cannot catch
 it: FAILs exactly `ACP-PERM-202`. The mock client still finds the `allow_once` option, so the
 turn completes.
 """

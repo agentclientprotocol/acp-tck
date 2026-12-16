@@ -9,20 +9,20 @@ clears it). Then, in this order:
 
 1. `session/cancel` with the child's `sessionId`, only for a child that advertises
    `capabilities.cancel` and was last reported running (a client MUST NOT cancel one that does
-   not; `subagents.mdx:419,423`). The child's next idle snapshot settles it: `idle` with `stopReason:
+   not; `subagents.mdx:427,431`). The child's next idle snapshot settles it: `idle` with `stopReason:
    "cancelled"` is `confirmed`. Any other idle within `quiet_period(timeout)` of the cancel, with
    a stop reason the child could have reached on its own, means it ended first (`raced`: a cancel
-   racing with ended work does not rewrite its outcome, `subagents.mdx:451`, so nothing is judged; the
+   racing with ended work does not rewrite its outcome, `subagents.mdx:459`, so nothing is judged; the
    same race window as `ACP-CANCEL-*`). A later or implausible one is `not_cancelled`: the child
    finished by other means after the cancel. An `unknown` snapshot (the Agent can no longer
-   observe the child, `subagents.mdx:450`) settles nothing until a later `running` or
-   `requires_action` replaces it (`subagents.mdx:413`): `idle` with `stopReason: "cancelled"`
+   observe the child, `subagents.mdx:458`) settles nothing until a later `running` or
+   `requires_action` replaces it (`subagents.mdx:421`): `idle` with `stopReason: "cancelled"`
    still confirms, but a non-cancelled `idle` straight after `unknown` (the work ended while out
-   of sight, `subagents.mdx:415`) or no `idle` within `timeout / 2` leaves the cancel
+   of sight, `subagents.mdx:423`) or no `idle` within `timeout / 2` leaves the cancel
    `unobservable`. Other silence for `timeout / 2` is `unconfirmed`. After a
    short quiet period the parent's prompt response is checked for a cancellation the child's cancel must not have caused, and the
    other children's snapshots are recorded (not judged: the Agent may cancel its own delegated
-   work, `subagents.mdx:447`).
+   work, `subagents.mdx:455`).
 2. `session/cancel` for the parent, so no work is left behind.
 
 Every wait is bounded per step (`timeout` to find something to cancel, `timeout / 2` for the
@@ -142,7 +142,7 @@ class _Driver:
                 self.result.outcome = self._settle(index, child.state)
                 self.target_settled_at = asyncio.get_running_loop().time()
             elif child.state.get("state") in ("unknown", *_ACTIVE_STATES):
-                # A later `running` or `requires_action` replaces `unknown` (subagents.mdx:413).
+                # A later `running` or `requires_action` replaces `unknown` (subagents.mdx:421).
                 self.target_unknown = child.state.get("state") == "unknown"
         elif (
             self.parent_cancel_at is None
@@ -156,7 +156,7 @@ class _Driver:
         if _is_idle_cancelled(state):
             return "confirmed"
         if self.target_unknown:
-            # The work ended while the Agent could not observe it (subagents.mdx:415), so the
+            # The work ended while the Agent could not observe it (subagents.mdx:423), so the
             # cancel may never have reached it.
             return "unobservable"
         assert self.target_sent_index is not None

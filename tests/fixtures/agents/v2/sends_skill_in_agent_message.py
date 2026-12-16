@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: sends a `skill` content block in an `agent_message_chunk` before each
-turn's idle, although a skill reference appears only in user messages (content.mdx:252). FAILs
+turn's idle, although a skill reference appears only in user messages (content.mdx:270). FAILs
 `ACP-PROMPT-220` only (an ADVISORY row).
 """
 

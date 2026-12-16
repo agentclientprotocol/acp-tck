@@ -6,8 +6,8 @@
 `AuthMethod` field renamed `id` -> `methodId`, `type` now required).
 
 Used to exercise both branches of the `--tck-auth-method` flow: without it, session-dependent
-tests must SKIP with the `AUTH-GATED:` marker (not FAIL) and the overall verdict must be NOT
-CONFORMANT (`Verdict.blocked_by_auth`); with `--tck-auth-method tck`, everything behaves like a
+tests must SKIP with the `AUTH-GATED:` marker (not FAIL; ADVISORY rows SKIP without it) and the overall
+verdict must be NOT CONFORMANT (`Verdict.blocked_by_auth`); with `--tck-auth-method tck`, everything behaves like a
 normal conforming agent.
 """
 

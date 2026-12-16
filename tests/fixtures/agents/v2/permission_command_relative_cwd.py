@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: `asks_permission.py`, but its permission request carries a `command`
 subject whose `cwd` is a relative path. A command subject's `cwd` MUST be absolute
-(tool-calls.mdx:302-303), and `AbsolutePath` is a plain string in the schema: FAILs exactly
+(tool-calls.mdx:306-307), and `AbsolutePath` is a plain string in the schema: FAILs exactly
 `ACP-PERM-202`.
 """
 

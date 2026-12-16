@@ -1,8 +1,8 @@
-"""`session/options` conformance: ACP-OPTIONS-001..003 and ACP-OPTIONS-009.
+"""`session/options` conformance: ACP-OPTIONS-001..003, ACP-OPTIONS-009 and ACP-OPTIONS-012.
 
 `session/options` (unstable) returns the config options a session would start with, without
 creating or resuming one. Every row is gated on `capabilities.session.options` (the TCK may not
-call the method otherwise, `session-config-options.mdx:482`) and judges its own fresh connection,
+call the method otherwise, `session-config-options.mdx:485`) and judges its own fresh connection,
 so none depends on another row's outcome. The rows that rest on the method working SKIP, not pass
 vacuously, when a plain `session/options {cwd}` is not answered with a result (ACP-OPTIONS-001
 judges that). The result's own lists are also judged by ACP-CONFIG-001/210, ACP-COMMANDS-201 and
@@ -23,6 +23,7 @@ from tck.v2.protocol import RESOURCE_NOT_FOUND
 from tck.v2.validation import validate_agent_response
 
 from ._helpers import (
+    assert_unknown_session_error,
     close_session,
     connected_agent,
     drain_quiet,
@@ -72,7 +73,7 @@ async def _listed_ids(agent, cwd: Path, *, timeout: float) -> set[Any] | None:
     ids: set[Any] = set()
     cursor = None
     for _ in range(_MAX_LIST_PAGES):
-        entry = await list_sessions(agent, cwd=cwd, cursor=cursor, timeout=timeout)
+        entry = await list_sessions(agent, cwd=cwd, cursor=cursor, timeout=timeout, skip_on_auth=False)
         result = entry.parsed.get("result") if isinstance(entry.parsed, dict) else None
         sessions = result.get("sessions") if isinstance(result, dict) else None
         if not isinstance(sessions, list):
@@ -127,7 +128,7 @@ async def test_session_options_creates_resumes_and_notifies_nothing(agent_launch
     async with connected_agent(agent_launch) as agent:
         await _require_working_method(agent, tmp_path, timeout=timeout)
         session_id = await new_session(agent, tmp_path, timeout=timeout)
-        closed = _succeeded(await close_session(agent, session_id, timeout=timeout))
+        closed = _succeeded(await close_session(agent, session_id, timeout=timeout, skip_on_auth=False))
         await drain_quiet(agent, quiet_period(timeout))  # late setup traffic is not session/options'
         before = await _listed_ids(agent, tmp_path, timeout=timeout)
 
@@ -156,6 +157,7 @@ async def test_session_options_creates_resumes_and_notifies_nothing(agent_launch
                     "session/prompt", {"sessionId": session_id, "prompt": [{"type": "text", "text": "hi"}]}
                 )
                 prompt = await agent.wait_for_response(req_id, timeout=timeout)
+                skip_if_auth_required(prompt, "session/prompt")
                 error = _error(prompt)
                 if error is None or error.get("code") != RESOURCE_NOT_FOUND:
                     problems.append(
@@ -167,26 +169,44 @@ async def test_session_options_creates_resumes_and_notifies_nothing(agent_launch
 
 @pytest.mark.requirement("ACP-OPTIONS-003")
 @pytest.mark.capability(_OPTIONS_PATH)
-async def test_session_options_for_an_unknown_session_is_not_found(
-    agent_launch, tmp_path, record_property
-):
-    """ACP-OPTIONS-003. A `sessionId` the agent never issued must be answered with `-32002`. The
-    id the error carries in `data.sessionId` is recorded, not asserted: `error.mdx`'s Unstable
-    features list omits `session/options`."""
+async def test_session_options_for_an_unknown_session_is_not_found(agent_launch, tmp_path):
+    """ACP-OPTIONS-003. A `sessionId` the agent never issued must be answered with `-32002` and
+    `data.sessionId` set to the id sent (`error.mdx:56,72`)."""
     timeout = agent_launch.default_timeout
     unknown = "acp-tck-unknown-session"
     async with connected_agent(agent_launch) as agent:
         await _require_working_method(agent, tmp_path, timeout=timeout)
         entry = await _options(agent, {"cwd": str(tmp_path), "sessionId": unknown}, timeout=timeout)
-    error = _error(entry)
-    assert error is not None and error.get("code") == RESOURCE_NOT_FOUND, (
-        f"session/options for a sessionId the agent never issued must fail with -32002: {entry.text!r}"
-    )
-    data = error.get("data")
-    record_property(
-        "acp_tck_options_unknown_session_data_session_id",
-        data.get("sessionId") == unknown if isinstance(data, dict) else None,
-    )
+    assert_unknown_session_error(entry, "session/options", unknown)
+
+
+@pytest.mark.requirement("ACP-OPTIONS-012")
+@pytest.mark.capability(_OPTIONS_PATH)
+async def test_session_options_for_a_closed_listed_session_succeeds(agent_launch, tmp_path):
+    """ACP-OPTIONS-012. A session that exists but is not active on the connection (closed, and
+    still returned by `session/list`) is answered with a `SessionOptionsResponse`: the session only
+    has to exist (`error.mdx:72`). SKIPs when a plain `session/options {cwd}` does not succeed
+    (ACP-OPTIONS-001), when the close fails, when `session/list` does not answer with a list, or
+    when the closed session is no longer listed (its existence is then unproven)."""
+    timeout = agent_launch.default_timeout
+    async with connected_agent(agent_launch) as agent:
+        await _require_working_method(agent, tmp_path, timeout=timeout)
+        session_id = await new_session(agent, tmp_path, timeout=timeout)
+        if not _succeeded(await close_session(agent, session_id, timeout=timeout)):
+            pytest.skip("prerequisite not met: session/close did not succeed (see ACP-CLOSE-001)")
+        listed = await _listed_ids(agent, tmp_path, timeout=timeout)
+        if listed is None:
+            pytest.skip("prerequisite not met: session/list did not succeed (see ACP-LIST-001)")
+        if session_id not in listed:
+            pytest.skip("the closed session is not listed by session/list, so its existence is unproven")
+        entry = await _options(agent, {"cwd": str(tmp_path), "sessionId": session_id}, timeout=timeout)
+        skip_if_auth_required(entry, "session/options")
+        assert _succeeded(entry), (
+            "session/options for a session that is closed but still listed by session/list must "
+            f"succeed, not fail (the session only has to exist): {entry.text!r}"
+        )
+        issues = validate_agent_response("session/options", entry.parsed)
+        assert not issues, f"session/options result failed schema validation: {issues!r}"
 
 
 async def _wait_for_file(path: Path, timeout: float) -> bool:

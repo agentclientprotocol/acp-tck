@@ -19,6 +19,10 @@ Cancellation: a prompt whose sole text block is exactly "wait_for_cancel" withho
 `idle` state update until `session/cancel` arrives (or a generous internal fallback elapses),
 mirroring the v1 fixture catalogue's `__hang__` convention and the `--cancel-prompt
 wait_for_cancel` value `run.sh` already uses for the Rust v2 leg.
+
+A prompt sent while another turn of the session is still working starts its own turn beside it
+(it is inserted right away); the session reports `idle` only when the last of its turns ends, so
+the session never looks idle while earlier work still waits.
 """
 
 import asyncio
@@ -66,10 +70,14 @@ class V2CrossCheckAgent:
         self._conn: Client | None = None
         # session_id -> {"cwd": str, "additional_directories": list[str] | None}
         self._sessions: dict[str, dict[str, Any]] = {}
-        # session_id -> asyncio.Event, set by cancel_session() for a turn currently in flight
-        self._cancel_events: dict[str, asyncio.Event] = {}
-        # session_id -> the task running that session's latest turn
-        self._turns: dict[str, asyncio.Task[None]] = {}
+        # session_id -> one asyncio.Event per turn in flight (a prompt sent mid-turn starts a
+        # second one); cancel_session() sets them all, close_session() too
+        self._cancel_events: dict[str, set[asyncio.Event]] = {}
+        # session_id -> the tasks running that session's turns
+        self._turns: dict[str, set[asyncio.Task[None]]] = {}
+        # session_id -> how many of its turns have not yet ended; only the one that brings it to
+        # zero reports the session `idle`
+        self._unfinished: dict[str, int] = {}
 
     def on_connect(self, conn: Client) -> None:
         self._conn = conn
@@ -133,7 +141,7 @@ class V2CrossCheckAgent:
                 session_id=session_id, update=OtherSessionUpdate(session_update="replay_complete")
             )
         # Every successful resume sends a current-state snapshot before responding.
-        busy = session_id in self._cancel_events
+        busy = bool(self._cancel_events.get(session_id))
         await self._conn.session_update(
             session_id=session_id,
             update=RunningSessionStateUpdate() if busy else IdleSessionStateUpdate(),
@@ -142,13 +150,12 @@ class V2CrossCheckAgent:
 
     async def close_session(self, session_id: str, **kwargs: Any) -> CloseSessionResponse:
         self._sessions.pop(session_id, None)
-        event = self._cancel_events.get(session_id)
-        if event is not None:
+        for event in self._cancel_events.get(session_id, ()):
             event.set()
-        # The cancelled turn's final updates and idle must precede the close response.
-        turn = self._turns.get(session_id)
-        if turn is not None and not turn.done():
-            await turn
+        # The cancelled turns' final updates and idles must precede the close response.
+        for turn in list(self._turns.get(session_id, ())):
+            if not turn.done():
+                await turn
         return CloseSessionResponse()
 
     async def prompt(
@@ -165,23 +172,31 @@ class V2CrossCheckAgent:
         **kwargs: Any,
     ) -> PromptResponse:
         message_id = uuid4().hex
-        self._turns[session_id] = asyncio.create_task(self._run_turn(session_id, message_id, prompt))
+        # Registered here, not in the task, so the turn is covered by any `session/cancel` read
+        # after this prompt and by none read before it (prompt-lifecycle.mdx:1471).
+        event = asyncio.Event()
+        self._cancel_events.setdefault(session_id, set()).add(event)
+        self._unfinished[session_id] = self._unfinished.get(session_id, 0) + 1
+        turns = self._turns.setdefault(session_id, set())
+        turn = asyncio.create_task(self._run_turn(session_id, message_id, prompt, event))
+        turns.add(turn)
+        turn.add_done_callback(turns.discard)
         return PromptResponse(message_id=message_id)
 
     async def cancel_session(self, session_id: str, **kwargs: Any) -> None:
-        event = self._cancel_events.get(session_id)
-        if event is not None:
+        for event in self._cancel_events.get(session_id, ()):
             event.set()
 
-    async def _run_turn(self, session_id: str, message_id: str, prompt: list[Any]) -> None:
+    async def _run_turn(
+        self, session_id: str, message_id: str, prompt: list[Any], event: asyncio.Event
+    ) -> None:
         assert self._conn is not None
         conn = self._conn
 
         texts = [block.text for block in prompt if isinstance(block, TextContentBlock)]
         cancel_requested = texts == ["wait_for_cancel"]
 
-        event = asyncio.Event()
-        self._cancel_events[session_id] = event
+        finished = False
         try:
             # ContentChunk's docstring (and ACP-PROMPT-203) require the agent to echo the
             # inserted user message, identified by the same messageId session/prompt's own
@@ -211,12 +226,27 @@ class V2CrossCheckAgent:
                     )
                 cancelled = cancelled or event.is_set()
 
-            await conn.session_update(
-                session_id=session_id,
-                update=IdleSessionStateUpdate(stop_reason="cancelled" if cancelled else "end_turn"),
-            )
+            # A prompt sent mid-turn runs beside the turn still working: the session is idle only
+            # once the last of them ends, so an earlier one stays silent.
+            finished = True
+            if self._finish_turn(session_id) == 0:
+                await conn.session_update(
+                    session_id=session_id,
+                    update=IdleSessionStateUpdate(stop_reason="cancelled" if cancelled else "end_turn"),
+                )
         finally:
-            self._cancel_events.pop(session_id, None)
+            self._cancel_events.get(session_id, set()).discard(event)
+            if not finished:
+                self._finish_turn(session_id)
+
+    def _finish_turn(self, session_id: str) -> int:
+        """Count one of `session_id`'s turns as ended; returns how many are still unfinished."""
+        remaining = self._unfinished[session_id] - 1
+        if remaining:
+            self._unfinished[session_id] = remaining
+        else:
+            del self._unfinished[session_id]
+        return remaining
 
 
 async def main() -> None:

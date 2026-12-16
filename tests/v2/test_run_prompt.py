@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import json
 import sys
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -22,10 +23,16 @@ from tck.common.plugin import _TEST_PROPERTIES
 from tck.v2.conformance._child_cancel import drive_child_cancel, stopped_requests_kept
 from tck.v2.conformance._helpers import (
     ChildPermissionHold,
+    PERMISSION_ERROR_CODE,
+    STALE_OPTION_UNAVAILABLE,
     UNKNOWN_PERMISSION_OPTION_ID,
     UNKNOWN_PERMISSION_OUTCOME,
     background_keys,
     permission_outcome,
+    permission_reply,
+    prompt_after_cancel,
+    new_session,
+    v2_only_agent,
     prompt_during_active_work,
     run_prompt,
     session_events,
@@ -343,6 +350,56 @@ def test_first_turn_ending_on_its_own_before_the_second_answer_is_not_exercised(
     assert "ended on its own" in scenario.not_exercised
 
 
+_SECOND_ECHO = _update({"sessionUpdate": "user_message", "messageId": "m2", "content": []})
+_SECOND_CHUNK = _update(
+    {"sessionUpdate": "agent_message_chunk", "messageId": "a2",
+     "content": {"type": "text", "text": "ok"}}
+)
+_END_TURN_IDLE = _state("idle", stopReason="end_turn")
+
+
+def test_second_prompt_echoed_before_the_idle_is_inserted_though_answered_after_it():
+    """Its user message proves insertion before the work ended (prompt-lifecycle.mdx:371); the
+    response may follow the idle (prompt-lifecycle.mdx:407)."""
+    scenario = _scenario(
+        [*_UNTIL_SECOND, _SECOND_ECHO, _SECOND_CHUNK, _END_TURN_IDLE, _SECOND_OK]
+    )
+    assert (scenario.outcome, scenario.not_exercised) == ("inserted", None)
+    assert scenario.turn.cancelled_at_index is None
+    assert scenario.second_response_index > scenario.turn.idle_index
+
+
+def test_second_prompt_echoed_only_after_the_idle_is_not_exercised():
+    scenario = _scenario(
+        [*_UNTIL_SECOND, _SECOND_CHUNK, _END_TURN_IDLE, _SECOND_ECHO, _SECOND_OK]
+    )
+    assert scenario.outcome is None
+    assert "ended on its own" in scenario.not_exercised
+
+
+def test_echo_of_another_message_does_not_count_as_insertion():
+    other_echo = _update({"sessionUpdate": "user_message", "messageId": "m9", "content": []})
+    scenario = _scenario([*_UNTIL_SECOND, other_echo, _END_TURN_IDLE, _SECOND_OK])
+    assert scenario.outcome is None
+    assert "ended on its own" in scenario.not_exercised
+
+
+def test_error_after_the_idle_stays_not_exercised():
+    """An error has no user message to date it: rejecting after the work ended is allowed."""
+    scenario = _scenario([*_UNTIL_SECOND, _SECOND_CHUNK, _END_TURN_IDLE, _SECOND_BUSY])
+    assert scenario.outcome is None
+    assert "ended on its own" in scenario.not_exercised
+
+
+def test_second_prompt_echoed_before_the_cancel_is_inserted_not_held():
+    scenario = _scenario(
+        [*_UNTIL_SECOND, _SECOND_ECHO, {"wait_method": "session/cancel"}, _SECOND_OK,
+         _CANCELLED_IDLE]
+    )
+    assert (scenario.outcome, scenario.not_exercised) == ("inserted", None)
+    assert scenario.second_response_index > scenario.turn.cancelled_at_index
+
+
 def test_second_prompt_sent_without_an_active_state_is_not_exercised():
     scenario = _scenario(
         [_RESPONSE, {"wait_method": "session/prompt"}, _SECOND_OK,
@@ -438,7 +495,7 @@ def test_hold_permission_ignores_a_withdrawal_after_answering_at_the_deadline():
 
 
 def test_hold_permission_holds_a_request_sent_before_requires_action():
-    """The diagram order (prompt-lifecycle.mdx:256-257): the request is held while the session
+    """The diagram order (prompt-lifecycle.mdx:260-261): the request is held while the session
     is still `running`."""
     agent, turn = _drive(
         [_RESPONSE, _state("running"), _permission_request(_ALLOW_ONCE), _state("requires_action"),
@@ -780,7 +837,7 @@ def test_background_list_read_before_the_prompt_counts():
 
 def test_session_events_merge_permission_subjects_with_updates_in_wire_order():
     """A permission request is recorded with its line index, so `session_events` can place its
-    `tool_call` subject between the updates around it (tool-calls.mdx:270-273). Another
+    `tool_call` subject between the updates around it (tool-calls.mdx:274-277). Another
     session's traffic is left out."""
     subject = {"type": "tool_call", "toolCall": {"toolCallId": "t1", "title": "Edit"}}
     _, turn, _ = _recording(
@@ -846,7 +903,7 @@ def _drive_cancelling(steps: list[dict[str, Any]], *cancelled: str, **kwargs: An
 
 def test_requests_after_a_drivers_own_cancel_are_answered_cancelled_not_allowed():
     """The driver's `session/cancel` for the prompted session or for a subagent resolves that
-    session's later permission requests `cancelled` (prompt-lifecycle.mdx:1452: the Client MAY
+    session's later permission requests `cancelled` (prompt-lifecycle.mdx:1477: the Client MAY
     answer a request it knows belongs to the cancelled work); a request of a session nobody
     cancelled is still answered per the policy."""
     steps = [
@@ -941,7 +998,7 @@ def test_hold_children_answers_a_still_held_request_per_policy_at_the_turn_end()
 
 def test_hold_children_answers_cancelled_once_the_cancelled_child_reported_its_cancelled_idle():
     """A child the TCK cancelled that then reports `idle`/`cancelled` may have its request answered
-    `cancelled` (`subagents.mdx:419`); one that did not is still answered per the policy."""
+    `cancelled` (`subagents.mdx:423`); one that did not is still answered per the policy."""
     for child_idle, expected in ((True, {"outcome": "cancelled"}), (False, _selected("yes"))):
         hold = ChildPermissionHold()
         steps = [_RESPONSE, _state("running"), {"wait_method": "session/cancel"},
@@ -1040,7 +1097,7 @@ def _drive_child_cancel(steps: list[dict[str, Any]], before_cancel: list[dict[st
 
 
 def test_child_cancel_running_after_unknown_is_judged_as_unconfirmed():
-    """A later `running` replaces `unknown` (subagents.mdx:363): no confirmation then FAILs 016."""
+    """A later `running` replaces `unknown` (subagents.mdx:367): no confirmation then FAILs 016."""
     _, run = _drive_child_cancel([_state("unknown", _CHILD), _state("running", _CHILD)])
     assert (run.target, run.outcome) == (_CHILD, "unconfirmed")
     _, run = _drive_child_cancel([_state("unknown", _CHILD)])
@@ -1048,7 +1105,7 @@ def test_child_cancel_running_after_unknown_is_judged_as_unconfirmed():
 
 
 def test_child_cancel_non_cancelled_idle_straight_after_unknown_is_unobservable():
-    """The work ended while the Agent could not see it (subagents.mdx:365): not judged. After a
+    """The work ended while the Agent could not see it (subagents.mdx:369): not judged. After a
     `running` replaced `unknown` the same idle is `not_cancelled`; a cancelled idle confirms."""
     late_end = [{"sleep": 0.7}, _state("idle", _CHILD, stopReason="end_turn")]
     _, run = _drive_child_cancel([_state("unknown", _CHILD), *late_end])
@@ -1087,7 +1144,7 @@ def test_child_cancel_confirmed_right_after_the_release_waited_for_it():
 
 
 def test_stopped_child_requests_for_listed_background_work_are_not_judged():
-    """prompt-lifecycle.mdx:1452: a request whose `subject` names an item in the child's latest
+    """prompt-lifecycle.mdx:1477: a request whose `subject` names an item in the child's latest
     `background` list is not cancelled, so 204 does not require its withdrawal."""
     tool_call = {"sessionUpdate": "tool_call", "toolCallId": "bg", "title": "bg", "status": "in_progress"}
 
@@ -1110,3 +1167,317 @@ def test_stopped_child_requests_for_listed_background_work_are_not_judged():
         agent, run = _drive_child_cancel(steps(listed))
         assert run.outcome == "confirmed"
         assert stopped_requests_kept(run, agent.transcript, 0.5) == expected, listed
+
+
+# --- `error` and `stale_option` permission policies ---
+
+
+def test_error_policy_answers_a_json_rpc_error_not_a_result():
+    agent, _, _ = _recording(steps=_permission_steps(_opts("allow_once", "reject_once")), permission="error")
+    _, answer = _sent_answer(agent, "perm-1")
+    assert "result" not in answer
+    assert answer["error"]["code"] == PERMISSION_ERROR_CODE == -32603
+
+
+def test_error_policy_is_not_a_fallback_and_sends_no_session_cancel():
+    outcome, note = permission_outcome(_opts("allow_once"), "error")
+    assert note is None
+    assert permission_reply("p", outcome) == {
+        "jsonrpc": "2.0",
+        "id": "p",
+        "error": {"code": -32603, "message": "Internal error"},
+    }
+    agent, turn, props = _recording(steps=_permission_steps(_ALLOW_ONCE), permission="error")
+    assert turn.cancelled_at_index is None and turn.permission_fallbacks == []
+    assert not [name for name, _ in props if name == "acp_tck_permission_fallback"]
+
+
+def test_a_result_reply_wraps_the_outcome():
+    assert permission_reply(7, {"outcome": "cancelled"}) == {
+        "jsonrpc": "2.0",
+        "id": 7,
+        "result": {"outcome": {"outcome": "cancelled"}},
+    }
+
+
+def test_stale_option_selects_an_id_offered_earlier_and_absent_now():
+    earlier = {"allow-once-1"}
+    outcome, note = permission_outcome(_opts("allow_once", "reject_once"), "stale_option", earlier)
+    assert outcome == _selected("allow-once-1")
+    assert note is None
+
+
+def test_stale_option_never_selects_an_id_the_request_still_offers():
+    options = [{"optionId": "allow-once", "name": "Allow", "kind": "allow_once"}]
+    outcome, note = permission_outcome(options, "stale_option", {"allow-once"})
+    assert outcome == _selected("allow-once")  # the `allow` fallback, so the turn continues
+    assert note == STALE_OPTION_UNAVAILABLE
+
+
+def test_stale_option_on_the_first_request_answers_like_allow_without_a_note():
+    options = [{"optionId": "allow-once", "name": "Allow", "kind": "allow_once"}]
+    assert permission_outcome(options, "stale_option") == (_selected("allow-once"), None)
+
+
+def test_stale_option_keeps_the_allow_note_when_no_allow_kind_is_offered():
+    options = [{"optionId": "no", "name": "No", "kind": "reject_always"}]
+    outcome, note = permission_outcome(options, "stale_option", {"no"})
+    assert outcome == {"outcome": "cancelled"}
+    assert note.startswith(STALE_OPTION_UNAVAILABLE) and "agent offered no allow_once" in note
+
+
+def _perm(request_id: str, option_ids: list[str]) -> dict[str, Any]:
+    options = [
+        {"optionId": option_ids[0], "name": "Allow", "kind": "allow_once"},
+        {"optionId": option_ids[1], "name": "Reject", "kind": "reject_once"},
+    ]
+    return {**_permission_request(options), "id": request_id}
+
+
+def _two_requests(first: list[str], second: list[str]) -> list[dict[str, Any]]:
+    return [_RESPONSE, _state("running"), _perm("p1", first), {"wait_id": "p1"},
+            _perm("p2", second), {"wait_id": "p2"}, _state("idle", stopReason="end_turn")]
+
+
+def test_run_prompt_probes_the_second_request_with_an_id_only_the_first_offered():
+    agent, turn, _ = _recording(
+        steps=_two_requests(["allow-1", "reject-1"], ["allow-2", "reject-2"]), permission="stale_option"
+    )
+    _assert_answered(agent, "p1", _selected("allow-1"))
+    _assert_answered(agent, "p2", _selected("allow-1"))  # first id offered earlier, now absent
+    (probe_index, option_id), = turn.stale_option_probes
+    assert option_id == "allow-1"
+    assert agent.transcript[probe_index].parsed["id"] == "p2"
+    assert turn.permission_fallbacks == []
+
+
+def test_run_prompt_with_constant_option_ids_cannot_probe_and_says_so():
+    agent, turn, props = _recording(
+        steps=_two_requests(["allow", "reject"], ["allow", "reject"]), permission="stale_option"
+    )
+    _assert_answered(agent, "p2", _selected("allow"))
+    assert turn.stale_option_probes == []
+    assert turn.permission_fallbacks == [STALE_OPTION_UNAVAILABLE]
+    assert ("acp_tck_permission_fallback", STALE_OPTION_UNAVAILABLE) in props
+
+
+# --- `prompt_after_cancel` ---
+
+
+def _after_cancel(steps: list[dict[str, Any]]):
+    async def go():
+        plan = json.dumps({"pre": [], "steps": steps})
+        launch = AgentLaunch(
+            command=[sys.executable, "-c", _SCRIPT, plan], startup_timeout=2.0, default_timeout=2.0
+        )
+        async with AgentProcess(launch) as agent:
+            return agent, await prompt_after_cancel(agent, _SESSION, "work", timeout=3.0)
+
+    return asyncio.run(go())
+
+
+_UNTIL_CANCEL_AND_B = [
+    _RESPONSE, _state("running"), {"wait_method": "session/cancel"}, {"wait_method": "session/prompt"},
+]
+_B_OK = {"jsonrpc": "2.0", "id": "$ID2", "result": {"messageId": "m2"}}
+
+
+def test_prompt_after_cancel_writes_the_cancel_and_b_back_to_back():
+    agent, result = _after_cancel(
+        [*_UNTIL_CANCEL_AND_B, _CANCELLED_IDLE, _B_OK, _state("running"), _state("idle", stopReason="end_turn")]
+    )
+    assert result.not_exercised is None and result.cancel_exercised
+    assert result.b_sent_index == result.cancel_index + 1
+    cancel, b = agent.transcript[result.cancel_index], agent.transcript[result.b_sent_index]
+    assert cancel.parsed["method"] == "session/cancel"
+    assert b.parsed["method"] == "session/prompt" and b.parsed["id"] == result.b_id
+    assert b.parsed["params"]["sessionId"] == _SESSION
+
+
+def test_prompt_after_cancel_follows_the_cancelled_idle_and_b_to_its_end():
+    _, result = _after_cancel(
+        [*_UNTIL_CANCEL_AND_B, _CANCELLED_IDLE, _B_OK, _state("running"), _state("idle", stopReason="end_turn")]
+    )
+    assert result.b_error is None and result.b_response.parsed["result"]["messageId"] == "m2"
+    assert result.cancel_index < result.cancelled_idle_index < result.b_response_index < result.b_end_index
+    assert result.cancelled_idle_index == result.turn.idle_index
+    assert not result.idle_before_b_sent  # back to back: nothing was read between the writes
+
+
+def test_prompt_after_cancel_b_held_with_its_response_after_the_cancelled_idle():
+    _, result = _after_cancel(
+        [*_UNTIL_CANCEL_AND_B, _CANCELLED_IDLE, {"sleep": 0.2}, _state("running"), _B_OK,
+         _state("idle", stopReason="end_turn")]
+    )
+    assert result.b_error is None
+    assert result.cancelled_idle_index < result.b_response_index < result.b_end_index
+
+
+def test_prompt_after_cancel_reports_b_rejected_as_covered_by_the_cancel():
+    _, result = _after_cancel([*_UNTIL_CANCEL_AND_B, _SECOND_CANCELLED, _CANCELLED_IDLE])
+    assert result.b_error["code"] == -32800
+    assert result.b_end_index is None
+    assert result.cancelled_idle_index is not None
+
+
+def test_prompt_after_cancel_without_a_response_for_b_is_none_not_an_error():
+    _, result = _after_cancel([*_UNTIL_CANCEL_AND_B, _CANCELLED_IDLE])
+    assert result.b_response is None and result.b_response_index is None and result.b_end_index is None
+
+
+def test_prompt_after_cancel_is_not_exercised_when_the_first_turn_already_ended():
+    _, result = _after_cancel([_RESPONSE, _state("running"), _state("idle", stopReason="end_turn")])
+    assert not result.cancel_exercised
+    assert result.cancel_index is None and result.b_id is None
+    assert "ended before" in result.not_exercised
+
+
+def test_prompt_after_cancel_is_not_exercised_without_an_active_state():
+    _, result = _after_cancel(
+        [_RESPONSE, {"wait_method": "session/cancel"}, _state("idle", stopReason="end_turn")]
+    )
+    assert not result.cancel_exercised
+    assert "not running/requires_action" in result.not_exercised
+
+
+def test_prompt_after_cancel_answers_the_permission_request_of_bs_work():
+    agent, result = _after_cancel(
+        [*_UNTIL_CANCEL_AND_B, _CANCELLED_IDLE, _B_OK, _state("running"),
+         _permission_request(_ALLOW_ONCE), {"wait_id": "perm-1"}, _state("idle", stopReason="end_turn")]
+    )
+    assert result.b_end_index is not None  # the agent only finished once the TCK answered
+    _assert_answered(agent, "perm-1", _selected("yes"))  # allowed: the cancel no longer applies to B
+
+
+# --- the v2 fixture base, driven by the helpers ---
+
+_FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "agents" / "v2"
+
+
+def _fixture(agent_code: str) -> AgentLaunch:
+    """Launch `agent_code`, run with the fixture directory importable (`from _base import ...`)."""
+    code = f"import sys; sys.path.insert(0, {str(_FIXTURES)!r})\n{agent_code}"
+    return AgentLaunch(command=[sys.executable, "-c", code], startup_timeout=5.0, default_timeout=3.0)
+
+
+def _on_fixture(agent_code: str, scenario, tmp_path):
+    async def go():
+        async with v2_only_agent(_fixture(agent_code), require_session=True) as agent:
+            session_id = await new_session(agent, tmp_path, timeout=3.0)
+            return agent, await scenario(agent, session_id)
+
+    return asyncio.run(go())
+
+
+_ASKS = (
+    "from _base import AsksPermissionAgent\n"
+    "AsksPermissionAgent(capabilities={'session': {}}, permission_tool_call=True).run()"
+)
+
+
+def _tool_call_statuses(turn) -> list[str]:
+    return [
+        entry.parsed["params"]["update"]["status"]
+        for _, entry in turn.updates
+        if entry.parsed["params"]["update"].get("sessionUpdate") == "tool_call_update"
+        and "status" in entry.parsed["params"]["update"]
+    ]
+
+
+def _permission_turn(code: str, tmp_path, **kwargs: Any):
+    async def scenario(agent, session_id):
+        return await run_prompt(agent, session_id, [{"type": "text", "text": "hi"}], timeout=3.0, **kwargs)
+
+    return _on_fixture(code, scenario, tmp_path)
+
+
+def test_an_approved_permission_tool_call_goes_in_progress_before_completed(tmp_path):
+    _, turn = _permission_turn(_ASKS, tmp_path)
+    assert _tool_call_statuses(turn) == ["in_progress", "completed"]
+
+
+def test_a_denied_permission_tool_call_is_cancelled_without_in_progress(tmp_path):
+    _, turn = _permission_turn(_ASKS, tmp_path, permission="reject_once")
+    assert _tool_call_statuses(turn) == ["cancelled"]
+
+
+def test_an_error_reply_to_the_permission_request_is_not_approval(tmp_path):
+    agent, turn = _permission_turn(_ASKS, tmp_path, permission="error")
+    answer = next(
+        e.parsed for e in agent.transcript if e.direction is Direction.SENT and (e.parsed or {}).get("error")
+    )
+    assert answer["error"]["code"] == -32603
+    assert _tool_call_statuses(turn) == ["cancelled"]
+    assert turn.stop_reason == "end_turn"
+
+
+_ASKS_TWICE = (
+    "from _base import AsksPermissionAgent\n"
+    "class Twice(AsksPermissionAgent):\n"
+    "    def _mid_turn_action(self, session_id):\n"
+    "        deferred = super()._mid_turn_action(session_id)\n"
+    "        self._send_permission_request(self._next_permission_id(), session_id)\n"
+    "        return deferred\n"
+    "Twice(capabilities={'session': {}}, permission_tool_call=True%s).run()"
+)
+
+
+def _offered_ids(turn) -> list[list[str]]:
+    return [
+        [o["optionId"] for o in entry.parsed["params"]["options"]] for _, entry in turn.permission_requests
+    ]
+
+
+def test_per_request_option_ids_make_the_stale_option_probe_possible(tmp_path):
+    _, turn = _permission_turn(_ASKS_TWICE % ", per_request_option_ids=True", tmp_path, permission="stale_option")
+    first, second = _offered_ids(turn)
+    assert not set(first) & set(second)
+    assert [option_id for _, option_id in turn.stale_option_probes] == [first[0]]
+    assert turn.permission_fallbacks == []
+
+
+def test_constant_option_ids_skip_the_stale_option_probe_by_default(tmp_path):
+    _, turn = _permission_turn(_ASKS_TWICE % "", tmp_path, permission="stale_option")
+    first, second = _offered_ids(turn)
+    assert first == second
+    assert turn.stale_option_probes == []
+    assert turn.permission_fallbacks == [STALE_OPTION_UNAVAILABLE]
+
+
+def test_an_option_id_of_the_request_itself_is_still_approval_with_per_request_ids(tmp_path):
+    code = _ASKS.replace("permission_tool_call=True", "permission_tool_call=True, per_request_option_ids=True")
+    _, turn = _permission_turn(code, tmp_path)
+    assert _tool_call_statuses(turn) == ["in_progress", "completed"]
+
+
+def test_prompt_b_after_a_cancel_gets_the_cancelled_idle_first_and_is_not_rejected(tmp_path):
+    code = "from _base import ConformingAgent\nConformingAgent(capabilities={'session': {}}).run()"
+
+    async def scenario(agent, session_id):
+        return await prompt_after_cancel(agent, session_id, "__hang__", timeout=3.0)
+
+    _, result = _on_fixture(code, scenario, tmp_path)
+    assert result.cancel_exercised and result.not_exercised is None
+    assert result.b_error is None and result.b_response is not None
+    assert result.cancel_index < result.cancelled_idle_index < result.b_end_index
+    assert result.turn.stop_reason == "cancelled"
+
+
+@pytest.mark.parametrize(
+    ("method", "params"),
+    [
+        ("auth/status", {}),
+        ("session/set_title", {"title": "t"}),
+        ("quota/status", {}),
+        ("session/status", {}),
+    ],
+)
+def test_unadvertised_methods_are_method_not_found_on_the_base_fixture(tmp_path, method, params):
+    code = "from _base import ConformingAgent\nConformingAgent(capabilities={'session': {}}).run()"
+
+    async def scenario(agent, session_id):
+        request_id = await agent.send_request(method, {"sessionId": session_id, **params})
+        return (await agent.wait_for_response(request_id, timeout=3.0)).parsed
+
+    _, reply = _on_fixture(code, scenario, tmp_path)
+    assert reply["error"]["code"] == -32601

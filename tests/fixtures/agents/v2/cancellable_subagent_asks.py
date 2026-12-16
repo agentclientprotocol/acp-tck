@@ -3,7 +3,7 @@
 asks for permission with a `session/request_permission` carrying its own `sessionId`, which it does
 not wait for. When a child is stopped (its own cancel, or the parent's cascade), it first cancels
 its still-unanswered requests with `$/cancel_request` and only then reports `idle` with
-`stopReason: "cancelled"` (subagents.mdx:417,421). Must PASS `ACP-SUBAGENT-204` (both children's
+`stopReason: "cancelled"` (subagents.mdx:421,425). Must PASS `ACP-SUBAGENT-204` (both children's
 requests are held and withdrawn) and everything `cancellable_subagent.py` does, under
 `--cancel-prompt __hang__`. The `_`-hooks below are the seams the violator fixtures override.
 """

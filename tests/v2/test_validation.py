@@ -62,7 +62,7 @@ def test_null_result_fails_for_an_object_response_schema():
     assert issues, "a null result must fail validation against InitializeResponse's object schema"
 
 
-# --- RequestId is never null, except on an error response (overview.mdx:15-17) ---
+# --- RequestId is never null, except on an error response (overview.mdx:17-19) ---
 
 _ERROR = {"code": -32600, "message": "Invalid Request"}
 
@@ -294,7 +294,7 @@ def test_enum_sets_match_the_schema():
     """`tck.v2.protocol`'s hand-copied `TOOL_KIND`/`TOOL_CALL_STATUS`/`PLAN_ENTRY_PRIORITY`/
     `PLAN_ENTRY_STATUS`/`SESSION_UPDATE_KIND`/`STATE_UPDATE_STATE`/`TOOL_CALL_CONTENT_TYPE`/
     `PERMISSION_OPTION_KIND`/`STOP_REASONS`/`PLAN_CONTENT_TYPE`/`DIFF_OPERATION`/
-    `DIFF_FILE_TYPE`/`DIFF_PATCH_FORMAT`/`AVAILABLE_COMMAND_TYPE`/`BACKGROUND_WORK_TYPE`/`CURSOR_ANCHOR_TYPE`/`CURSOR_ANCHOR_POSITION`/`PERMISSION_SUBJECT_TYPE` sets must exactly match the defined `const` branches `schema.unstable.json`
+    `DIFF_FILE_TYPE`/`DIFF_PATCH_FORMAT`/`AVAILABLE_COMMAND_TYPE`/`AVAILABLE_COMMAND_INPUT_TYPE`/`BACKGROUND_WORK_TYPE`/`CURSOR_ANCHOR_TYPE`/`CURSOR_ANCHOR_POSITION`/`PERMISSION_SUBJECT_TYPE`/`CONTENT_BLOCK_TYPE`/`ROLE`/`ICON_THEME` sets must exactly match the defined `const` branches `schema.unstable.json`
     itself declares for `ToolKind`/`ToolCallStatus`/`PlanEntryPriority`/`PlanEntryStatus`/
     `SessionUpdate.sessionUpdate`/`StateUpdate.state`/`ToolCallContent.type`/
     `PermissionOptionKind`/`IdleStateUpdate.stopReason` -- so a schema refresh that adds, removes, or renames a branch fails this test instead of
@@ -319,6 +319,12 @@ def test_enum_sets_match_the_schema():
     assert protocol.AVAILABLE_COMMAND_TYPE == _consts_from_schema(
         "AvailableCommand", discriminator="type"
     )
+    assert protocol.AVAILABLE_COMMAND_INPUT_TYPE == _consts_from_schema(
+        "AvailableCommandInput", discriminator="type"
+    )
+    assert protocol.CONTENT_BLOCK_TYPE == _consts_from_schema("ContentBlock", discriminator="type")
+    assert protocol.ROLE == _consts_from_schema("Role")
+    assert protocol.ICON_THEME == _consts_from_schema("IconTheme")
     assert protocol.BACKGROUND_WORK_TYPE == _consts_from_schema("BackgroundWork", discriminator="type")
     assert protocol.CURSOR_ANCHOR_TYPE == _consts_from_schema("CursorAnchor", discriminator="type")
     assert protocol.CURSOR_ANCHOR_POSITION == _consts_from_schema("CursorAnchorPosition")
@@ -327,11 +333,103 @@ def test_enum_sets_match_the_schema():
     )
 
 
+@pytest.mark.parametrize("value", ["48x48", "1x1", "512x256", "any"])
+def test_valid_icon_size(value):
+    assert protocol.is_valid_icon_size(value)
+
+
+@pytest.mark.parametrize("value", ["large", "ANY", "48X48", "48x", "x48", "48x48\n", "48 x 48", "", None, 48])
+def test_invalid_icon_size(value):
+    assert not protocol.is_valid_icon_size(value)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "2025-01-12T15:00:58Z",
+        "2025-01-12T15:00:58.123+02:00",
+        "2025-01-12T15:00:58,5Z",
+        "2025-01-12T15:00:58-0500",
+        "2025-01-12T15:00:58+02",
+        "2025-01-12T15:00",
+        "2025-01-12T15:00Z",
+        "2025-01-12T15",
+        "2025-01-12T15Z",
+        "2025-01-12T15.5Z",
+        "2025-01-12T15:30.5Z",
+        "2025-01-12T24:00:00Z",
+        "2016-12-31T23:59:60Z",
+        "2025",
+        "2025-01",
+        "2025-01-12",
+        "2024-02-29",
+        "20250112",
+        "20250112T150058Z",
+        "20250112T1500Z",
+        "20250112T15Z",
+        "20250112T150058.5+0200",
+        "2025-012",
+        "2024-366",
+        "2025-W02",
+        "2025-W02-7",
+        "2020-W53-1",
+        "2025W027",
+        "2025W02",
+        "2025-012T15:00Z",
+        "2025-W02-7T15:00:58Z",
+        "2025-01-12T15:00:58+14:00",
+    ],
+)
+def test_valid_iso8601_date_or_datetime(value):
+    assert protocol.is_iso8601_date_or_datetime(value)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "yesterday",
+        "",
+        "2025-13-01",
+        "2025-00",
+        "2025-02-30",
+        "2025-02-29",
+        "2025-366",
+        "2025-000",
+        "2025-W54",
+        "2025-W00",
+        "2025-W02-8",
+        "2021-W53-1",
+        "2025-01-12T25:00:58Z",
+        "2025-01-12T24:00:01Z",
+        "2025-01-12T15:60:00Z",
+        "2025-01-12T15:00:61Z",
+        "2025-01-12T15:00:58+24:00",
+        "2025-01-12 15:00:58",
+        "2025-01-12T",
+        "2025-01-12T15:00:58Zjunk",
+        "2025-01T15:00Z",
+        "2025T15:00Z",
+        "2025-W02T15:00Z",
+        "2025-01-12T1500",
+        "20250112T15:00:58Z",
+        "2025-0112",
+        "202501",
+        "25-01-12",
+        "12:00",
+        "2025-01-12\n",
+        None,
+        1736694058,
+    ],
+)
+def test_invalid_iso8601_date_or_datetime(value):
+    assert not protocol.is_iso8601_date_or_datetime(value)
+
+
 def test_error_codes_are_the_ones_error_mdx_lists():
     """`ERROR_CODES` is derived from the schema's `ErrorCode` members; pin it to the codes
-    `error.mdx:26-36` lists so a schema refresh that adds or drops one is noticed."""
+    `error.mdx:26-36,75-76` lists so a schema refresh that adds or drops one is noticed."""
     assert protocol.ERROR_CODES == {
-        -32700, -32600, -32601, -32602, -32603, -32800, -32000, -32002, -32022
+        -32700, -32600, -32601, -32602, -32603, -32800, -32000, -32002, -32022, -32003, -32004
     }
 
 
@@ -369,7 +467,7 @@ def test_non_object_markers_accepts_draft_fields_and_ignores_unknown_ones():
     assert find_non_object_markers("AgentCapabilities", {"nes": False}) == []
 
 
-# --- x-deserialize-default-on-null carve-out ---
+# --- x-deserialize-* markers are not honored ---
 
 _TERMINAL = {"methodId": "t", "name": "Terminal", "type": "terminal"}
 
@@ -378,25 +476,30 @@ def validate_against_def(def_name: str, value: object) -> list:
     return validation._issues_from_errors(validation._def_validator(def_name).iter_errors(value))
 
 
-def test_null_accepted_at_default_on_null_nodes() -> None:
-    """`AuthMethodTerminal`'s `args`/`env` carry the hint, so `null` counts as omitted."""
-    method = {**_TERMINAL, "args": None, "env": None}
+def test_null_rejected_at_default_on_null_nodes() -> None:
+    """`AuthMethodTerminal`'s `args`/`env` carry `x-deserialize-default-on-null`, an SDK receiver
+    leniency: `null` there is still a type violation."""
+    assert validate_against_def("AuthMethodTerminal", {**_TERMINAL, "args": None})
+    assert validate_against_def("AuthMethodTerminal", {**_TERMINAL, "env": None})
+
+
+def test_null_rejected_at_hinted_node_nested_in_a_union() -> None:
+    """The `AuthMethod` union wraps the terminal branch; the hint is ignored inside it too."""
+    assert validate_against_def("AuthMethod", {**_TERMINAL, "args": None, "env": None})
+
+
+def test_omitted_and_well_typed_values_pass_at_default_on_null_nodes() -> None:
+    assert validate_against_def("AuthMethodTerminal", _TERMINAL) == []
+    method = {**_TERMINAL, "args": ["--login"], "env": [{"name": "A", "value": "B"}]}
     assert validate_against_def("AuthMethodTerminal", method) == []
 
 
-def test_null_accepted_at_hinted_node_nested_in_a_union() -> None:
-    """The `AuthMethod` union wraps the terminal branch; the hint still applies inside it."""
-    method = {**_TERMINAL, "args": None, "env": None}
-    assert validate_against_def("AuthMethod", method) == []
-
-
-def test_null_still_rejected_at_node_without_the_hint() -> None:
-    # Same `type: string` as the hinted nodes' siblings, but no hint.
+def test_null_rejected_at_node_without_the_hint() -> None:
     assert validate_against_def("AuthMethodTerminal", {**_TERMINAL, "name": None})
     assert validate_against_def("AuthMethodTerminal", {**_TERMINAL, "methodId": None})
 
 
-def test_wrong_non_null_type_still_rejected_at_hinted_node() -> None:
+def test_wrong_non_null_type_rejected_at_hinted_node() -> None:
     assert validate_against_def("AuthMethodTerminal", {**_TERMINAL, "args": "--flag"})
     assert validate_against_def("AuthMethodTerminal", {**_TERMINAL, "env": {"A": "B"}})
     assert validate_against_def("AuthMethodTerminal", {**_TERMINAL, "args": [None]})

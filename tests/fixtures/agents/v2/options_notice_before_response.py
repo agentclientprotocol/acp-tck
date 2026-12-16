@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: advertises `capabilities.session.options` and, for a `session/new` that
 carries initial `configOptions` entries, sends a `notice` for the new session before its response
-(session-config-options.mdx:584 says to send it after). Violates ACP-OPTIONS-008 only: no
+(session-config-options.mdx:590 says to send it after). Violates ACP-OPTIONS-008 only: no
 `config_option_update` is sent, and a `session/new` without entries sends nothing early.
 """
 

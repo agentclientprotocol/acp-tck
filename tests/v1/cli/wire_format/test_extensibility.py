@@ -57,3 +57,24 @@ def test_silent_on_unknown_method_fails_ext_001_only():
     assert _fail_ids(statuses) == {"ACP-EXT-001"}, result.stdout
     assert statuses.get("ACP-ERROR-001") == "PASS", result.stdout
     assert statuses.get("ACP-JSONRPC-004") == "SKIPPED", result.stdout
+
+
+def test_bad_traceparent_fails_meta_002_advisory_only():
+    """`emits_bad_traceparent.py` sends `_meta: {"traceparent": "not-a-trace-id"}`: only the
+    ADVISORY ACP-META-002 FAILs, so the verdict stays CONFORMANT. The conforming fixtures emit no
+    trace key, so there the row SKIPs (`conforming_agents/test_conforming.py`)."""
+    result = _run_cli("emits_bad_traceparent.py")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "VERDICT: CONFORMANT" in result.stdout, result.stdout
+
+    statuses = _table_statuses(result.stdout)
+    assert _fail_ids(statuses) == {"ACP-META-002"}, result.stdout
+
+
+def test_emits_w3c_meta_passes_meta_002():
+    """Positive control: valid trace-context keys really are observed, so the row PASSes rather
+    than SKIPs. A `traceparent` nested inside a custom key is not a root key and is not judged."""
+    result = _run_cli("emits_w3c_meta.py", k="test_extensibility")
+    statuses = _table_statuses(result.stdout)
+    assert _fail_ids(statuses) == set(), result.stdout
+    assert statuses.get("ACP-META-002") == "PASS", result.stdout

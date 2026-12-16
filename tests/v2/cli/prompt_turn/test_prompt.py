@@ -5,108 +5,12 @@ from __future__ import annotations
 
 from .._expectations import (
     _ALWAYS_SKIPPED_IDS,
-    _BACKGROUND_OTHER_SKIP_IDS,
-    _BACKGROUND_SKIP_IDS,
     _CANCEL_RACE_SKIP_IDS,
-    _CHILD_CONTROL_IDS,
-    _CHILD_REPLAY_WITHDRAWAL_IDS,
-    _ITEM_CANCEL_IDS,
     _NO_AUTH_SKIP_IDS,
-    _RESUME_BACKGROUND_SKIP_IDS,
+    _NOT_ADVERTISED_OR_EXERCISED_SKIP_IDS,
     _SESSION_MGMT_EXTRAS_SKIP_IDS,
 )
 from .._runner import FIXTURES_DIR_V2, _PERMISSION_FLOW_K, _fails, _fails_for, _run_cli, _table_statuses
-
-
-# `ACP-PROMPTCAP-001/002/003` SKIP whenever the agent doesn't advertise the corresponding
-# `capabilities.session.prompt.*` marker, and `ACP-PERM-201`/`202` SKIP whenever a turn never
-# actually triggers a `session/request_permission` (`ACP-PERM-203`/`204`/`002` also need a `tool_call`
-# subject) -- both legitimate, expected SKIPs (not
-# FAILs) for a fixture that neither advertises nor exercises them.
-#
-# A fixture that never opts into `_base.py`'s `_send_rich_turn_updates` (`emit_rich_turn_updates`
-# defaults to `False`) never emits a tool_call_update/plan_update/terminal_update/
-# terminal_output_chunk at all, and never asks for permission either -- so these all legitimately
-# SKIP ("no <variant> observed") rather than PASS, exactly as they do for `conforming.py` itself
-# (see `test_v2_conforming_agent_passes_everything` above).
-_NOT_ADVERTISED_OR_EXERCISED_SKIP_IDS = {
-    "ACP-PROMPT-218",  # the fixture keeps no session across processes
-    "ACP-SUBAGENT-001",  # the fixture exposes no subagent
-    "ACP-SUBAGENT-002",  # nor any `session` content
-    "ACP-SUBAGENT-003",
-    "ACP-SUBAGENT-004",
-    "ACP-SUBAGENT-005",
-    "ACP-SUBAGENT-006",
-    "ACP-SUBAGENT-007",
-    "ACP-SUBAGENT-008",
-    "ACP-SUBAGENT-009",
-    "ACP-SUBAGENT-011",
-    "ACP-SUBAGENT-012",
-    "ACP-SUBAGENT-013",
-    "ACP-SUBAGENT-014",
-    "ACP-SUBAGENT-201",
-    "ACP-SUBAGENT-205",
-    "ACP-SUBAGENT-206",
-    "ACP-SUBAGENT-207",
-    "ACP-SUBAGENT-018",
-    "ACP-SUBAGENT-019",
-    "ACP-LIST-004",
-    "ACP-JSONRPC-202",
-    "ACP-ERROR-204",  # the fixture stays silent on a non-JSON line
-    "ACP-PROMPTCAP-001",
-    "ACP-PROMPTCAP-002",
-    "ACP-PROMPTCAP-003",
-    "ACP-PROMPTCAP-202",
-    "ACP-PERM-201",
-    "ACP-PERM-202",
-    "ACP-PERM-203",
-    "ACP-PERM-002",
-    "ACP-PERM-204",
-    "ACP-ENUM-203",
-    "ACP-ENUM-204",
-    "ACP-META-203",
-    "ACP-META-204",
-    "ACP-PATCH-204",
-    "ACP-PATCH-205",
-    "ACP-PLAN-003",
-    "ACP-PATCH-206",
-    "ACP-PATCH-207",
-    "ACP-PATCH-208",
-    "ACP-PATCH-209",
-    "ACP-PATCH-210",
-    "ACP-PATCH-211",
-    "ACP-PATCH-212",
-    "ACP-PATCH-213",
-    "ACP-PATCH-214",
-    "ACP-PATCH-215",
-    "ACP-PATCH-216",
-    "ACP-STATE-205",
-    "ACP-CANCEL-209",
-    "ACP-CANCEL-213",
-    "ACP-CLOSE-205",
-    "ACP-PROMPT-207",
-    "ACP-SUGGEST-001",  # the fixture sends no suggestion
-    "ACP-SUGGEST-002",
-    "ACP-SUGGEST-003",
-    "ACP-SUGGEST-004",
-    "ACP-RESUME-222",  # the fixture sends no request during a resume
-    "ACP-CURSOR-001",  # the fixture announces no cursor
-    "ACP-CURSOR-002",
-    "ACP-CURSOR-003",  # ... and advertises no `fork`
-    "ACP-CURSOR-004",
-    "ACP-OPTIONS-001",  # the fixture advertises no `session.options`
-    "ACP-OPTIONS-002",
-    "ACP-OPTIONS-003",
-    "ACP-OPTIONS-009",
-    "ACP-OPTIONS-004",
-    "ACP-OPTIONS-005",
-    "ACP-OPTIONS-006",
-    "ACP-OPTIONS-007",
-    "ACP-OPTIONS-008",
-    "ACP-OPTIONS-010",
-    "ACP-OPTIONS-011",
-    "ACP-OPTIONS-201",
-} | _BACKGROUND_SKIP_IDS | _RESUME_BACKGROUND_SKIP_IDS | _BACKGROUND_OTHER_SKIP_IDS | _ITEM_CANCEL_IDS | _CHILD_CONTROL_IDS | _CHILD_REPLAY_WITHDRAWAL_IDS
 
 
 def test_bad_stop_reason_fails_state_203_only():
@@ -116,7 +20,9 @@ def test_bad_stop_reason_fails_state_203_only():
     and `"done"` is not a recognised `StopReason` the TCK's race heuristic would excuse as "the
     agent simply finished on its own" (mirrors v1's `bad_stop_reason.py` cascading into
     `ACP-CANCEL-001`). `ACP-CLOSE-002` shares `ACP-CANCEL-208`'s exact test, so it FAILs
-    alongside it too."""
+    alongside it too. `ACP-CANCEL-215` FAILs the same way: the first prompt's `"done"` idle counts
+    as a landed cancel with no cancelled idle, and the prompt sent after the cancel then ends a
+    turn of its own."""
     result = _run_cli(
         FIXTURES_DIR_V2,
         "bad_stop_reason.py",
@@ -133,6 +39,7 @@ def test_bad_stop_reason_fails_state_203_only():
         "ACP-CANCEL-206",
         "ACP-CANCEL-207",
         "ACP-CANCEL-208",
+        "ACP-CANCEL-215",
         "ACP-CLOSE-002",
     }, result.stdout
     assert "VERDICT: NOT CONFORMANT" in result.stdout, result.stdout
@@ -239,12 +146,15 @@ def test_no_idle_after_running_fails_every_run_prompt_dependent_id():
         "ACP-STATE-203",
         "ACP-STATE-204",
         "ACP-STATE-205",
+        "ACP-STATE-211",
         "ACP-PROMPT-207",
         "ACP-CANCEL-209",
         "ACP-CLIENTCAP-003",
         "ACP-CLIENTCAP-008",
         "ACP-CLIENTCAP-202",
         "ACP-CLIENTCAP-203",
+        "ACP-CLIENTCAP-010",
+        "ACP-CLIENTCAP-011",
         "ACP-PROMPT-220",
         "ACP-SUGGEST-001",
         "ACP-SUGGEST-002",
@@ -294,8 +204,11 @@ def test_no_idle_after_running_fails_every_run_prompt_dependent_id():
         "ACP-PATCH-209",
         "ACP-PERM-202",
         "ACP-PERM-203",
+        "ACP-PERM-001",
         "ACP-PERM-002",
         "ACP-PERM-204",
+        "ACP-PERM-205",
+        "ACP-PERM-206",
         "ACP-PATCH-210",
         "ACP-PATCH-211",
         "ACP-PATCH-212",
@@ -303,11 +216,11 @@ def test_no_idle_after_running_fails_every_run_prompt_dependent_id():
         "ACP-PATCH-214",
         "ACP-PATCH-215",
         "ACP-PATCH-216",
+        "ACP-PATCH-217",
         "ACP-ENUM-201",
         "ACP-META-001",
         "ACP-META-201",
-        "ACP-META-202",
-        "ACP-META-203",
+        "ACP-META-002",
         "ACP-META-204",
     }, result.stdout
     assert "VERDICT: NOT CONFORMANT" in result.stdout, result.stdout
@@ -386,7 +299,6 @@ def test_missing_message_id_fails_prompt_201_and_schema_001_and_skips_prompt_203
         "ACP-PROMPT-201",
         "ACP-SCHEMA-001",
         "ACP-META-001",
-        "ACP-META-202",
         "ACP-PATCH-203",
     }, result.stdout
     assert statuses.get("ACP-PROMPT-203") == "SKIPPED", result.stdout
@@ -433,12 +345,15 @@ def test_update_wrong_session_fails_every_run_prompt_dependent_id():
         "ACP-STATE-203",
         "ACP-STATE-204",
         "ACP-STATE-205",
+        "ACP-STATE-211",
         "ACP-PROMPT-207",
         "ACP-CANCEL-209",
         "ACP-CLIENTCAP-003",
         "ACP-CLIENTCAP-008",
         "ACP-CLIENTCAP-202",
         "ACP-CLIENTCAP-203",
+        "ACP-CLIENTCAP-010",
+        "ACP-CLIENTCAP-011",
         "ACP-PROMPT-220",
         "ACP-SUGGEST-001",
         "ACP-SUGGEST-002",
@@ -488,8 +403,11 @@ def test_update_wrong_session_fails_every_run_prompt_dependent_id():
         "ACP-PATCH-209",
         "ACP-PERM-202",
         "ACP-PERM-203",
+        "ACP-PERM-001",
         "ACP-PERM-002",
         "ACP-PERM-204",
+        "ACP-PERM-205",
+        "ACP-PERM-206",
         "ACP-PATCH-210",
         "ACP-PATCH-211",
         "ACP-PATCH-212",
@@ -497,11 +415,11 @@ def test_update_wrong_session_fails_every_run_prompt_dependent_id():
         "ACP-PATCH-214",
         "ACP-PATCH-215",
         "ACP-PATCH-216",
+        "ACP-PATCH-217",
         "ACP-ENUM-201",
         "ACP-META-001",
         "ACP-META-201",
-        "ACP-META-202",
-        "ACP-META-203",
+        "ACP-META-002",
         "ACP-META-204",
     }, result.stdout
     assert "VERDICT: NOT CONFORMANT" in result.stdout, result.stdout
@@ -520,6 +438,33 @@ def test_idle_without_stop_reason_fails_only_advisory_state_204():
     assert "VERDICT: CONFORMANT" in result.stdout, result.stdout
 
 
+def test_error_idle_without_error_fails_only_advisory_state_211():
+    """Every ordinary turn ends `error` without its `error` object: only the ADVISORY
+    `ACP-STATE-211` FAILs. Scoped to its test: an `error` idle also trips the cancel rows, where
+    `error` is never excused."""
+    result = _run_cli(
+        FIXTURES_DIR_V2,
+        "error_idle_without_error.py",
+        protocol_version=2,
+        k="error_idle_carries_its_error",
+    )
+    statuses = _table_statuses(result.stdout)
+    assert _fails(statuses) == {"ACP-STATE-211"}, result.stdout
+
+
+def test_error_idle_with_error_passes_state_211():
+    """The positive control: the `error` idle carries its `error`, so `ACP-STATE-211` PASSes."""
+    result = _run_cli(
+        FIXTURES_DIR_V2,
+        "error_idle_with_error.py",
+        protocol_version=2,
+        k="error_idle_carries_its_error",
+    )
+    statuses = _table_statuses(result.stdout)
+    assert _fails(statuses) == set(), result.stdout
+    assert statuses["ACP-STATE-211"] == "PASS", result.stdout
+
+
 def test_rejects_prompt_while_busy_fails_only_prompt_209():
     """A second prompt sent during a `__hang__` turn gets `-32603`: `ACP-PROMPT-209` FAILs,
     `ACP-CANCEL-214` SKIPs (nothing was held) and `ACP-INFO-CONCURRENT-201` records it. Scoped
@@ -534,6 +479,26 @@ def test_rejects_prompt_while_busy_fails_only_prompt_209():
     statuses = _table_statuses(result.stdout)
     assert _fails(statuses) == {"ACP-PROMPT-209"}, result.stdout
     assert statuses["ACP-CANCEL-214"] == "SKIPPED", result.stdout
+    assert statuses["ACP-INFO-CONCURRENT-201"] == "PASS", result.stdout
+
+
+def test_answers_inserted_prompt_after_idle_passes_prompt_209():
+    """A second prompt sent during a `__hang__` turn is inserted at once, and its response follows
+    the idle ending the merged work: its earlier user message shows it was inserted while the
+    work was active, so `ACP-PROMPT-209` PASSes instead of SKIPping and `ACP-CANCEL-214` SKIPs
+    as inserted, not held. Scoped with `-k` to the three tests sharing the scenario."""
+    result = _run_cli(
+        FIXTURES_DIR_V2,
+        "answers_inserted_prompt_after_idle.py",
+        protocol_version=2,
+        cancel_prompt="__hang__",
+        k="during_active_work or held_prompt or concurrent_prompt",
+    )
+    statuses = _table_statuses(result.stdout)
+    assert _fails(statuses) == set(), result.stdout
+    assert statuses["ACP-PROMPT-209"] == "PASS", result.stdout
+    assert statuses["ACP-CANCEL-214"] == "SKIPPED", result.stdout
+    assert "the second prompt was inserted right away" in result.stdout
     assert statuses["ACP-INFO-CONCURRENT-201"] == "PASS", result.stdout
 
 

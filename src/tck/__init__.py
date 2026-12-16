@@ -29,8 +29,9 @@ def _build_parser() -> argparse.ArgumentParser:
         choices=(1, 2),
         default=1,
         metavar="{1,2}",
-        help="ACP protocol version to run the conformance suite for (default: 1). 2 is the Draft "
-        "protocol version.",
+        help="ACP protocol version to run the conformance suite for (default: 1). 2 is in Preview "
+        "upstream (schema 2.0.0-beta.N); the TCK checks the v2 draft pages and the unstable schema, "
+        "which may still change.",
     )
     parser.add_argument("--agent-cwd", default=None, metavar="DIR", help="Working directory for the agent.")
     parser.add_argument(

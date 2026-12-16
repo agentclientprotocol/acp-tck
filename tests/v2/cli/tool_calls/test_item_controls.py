@@ -13,6 +13,7 @@ from .._expectations import (
     _STALE_CANCEL_IDS,
     _UNCANCELLABLE_CANCEL_IDS,
     _UNKNOWN_CANCEL_IDS,
+    _UNKNOWN_SESSION_CANCEL_IDS,
 )
 from .._runner import FIXTURES_DIR_V2, _run_cli, _table_statuses
 
@@ -61,7 +62,7 @@ def test_cancellable_items_pass_the_cancel_rows(tmp_path):
 
 def test_agent_that_keeps_advertising_cancel_gets_a_further_request(tmp_path):
     """`keeps_cancel_after_final.py` leaves `cancel` advertised on its final items (an
-    `ACP-PATCH-212` finding) and answers the further requests `-32602`, as tool-calls.mdx:459,605
+    `ACP-PATCH-212` finding) and answers the further requests `-32602`, as tool-calls.mdx:465,621
     say: the twelve rows up to `-207` PASS (the unknown-id requests get `-32602` too). It has no
     live item without `cancel`, so the not-cancellable rows SKIP although the gate holds."""
     statuses, by_id, stdout = _item_cancel_run("keeps_cancel_after_final.py", tmp_path)
@@ -149,7 +150,7 @@ def test_items_that_finish_first_leave_the_cancel_rows_nothing_to_judge(tmp_path
 )
 def test_legitimate_invalid_params_is_not_a_rejection(fixture: str, tmp_path):
     """A `-32602` is the documented answer for an item that is already final or not cancellable
-    (tool-calls.mdx:459,605). It is not judged when the item's final update came first
+    (tool-calls.mdx:465,621). It is not judged when the item's final update came first
     (`races_cancel_with_completion.py`), arrives right after it
     (`finalizes_after_rejecting_cancel.py`), or the agent stopped advertising `cancel`
     (`withdraws_cancel_on_request.py`). Every row SKIPs for the `raced` reason, never for "nothing
@@ -172,7 +173,8 @@ def test_missing_cancel_methods_are_not_hidden_by_the_race_excuse(tmp_path):
     `-32601` after its items finished. Only `-32602` is the documented answer for an already-final
     item, so the race excuse does not apply: both acceptance rows FAIL, their confirmation rows
     SKIP. The unknown-id requests get the same `-32601`: rejected (`-206` PASS), but with the wrong
-    code, so the ADVISORY `-207` rows FAIL."""
+    code, so the ADVISORY `-207` rows FAIL. So do the `-212` rows: a request naming a session no one
+    created gets the same `-32601`, not `-32002`."""
     statuses, stdout = _item_cancel_statuses("cancel_missing_after_completion.py", tmp_path)
     expected = {
         "ACP-TOOLCANCEL-201": "FAIL",
@@ -181,6 +183,8 @@ def test_missing_cancel_methods_are_not_hidden_by_the_race_excuse(tmp_path):
         "ACP-TERMCANCEL-206": "PASS",
         "ACP-TOOLCANCEL-207": "FAIL",
         "ACP-TERMCANCEL-207": "FAIL",
+        "ACP-TOOLCANCEL-212": "FAIL",
+        "ACP-TERMCANCEL-212": "FAIL",
     }
     for req_id, status in statuses.items():
         assert status == expected.get(req_id, "SKIPPED"), f"{req_id}:\n{stdout}"
@@ -378,3 +382,19 @@ def test_uncancellable_items_are_not_probed_without_the_gate(tmp_path):
         assert "advertised capabilities.cancel during the driven turn" in _skip_message(by_id, req_id), (
             f"{req_id}:\n{stdout}"
         )
+
+
+def test_unknown_session_cancel_with_invalid_params_fails_the_212_rows_only(tmp_path):
+    """`cancel_unknown_session_invalid_params.py` answers `tool_call/cancel` and `terminal/cancel`
+    naming a session no one created with `-32602` instead of `-32002` with `data.sessionId`
+    (error.mdx:56,58): both `-212` rows FAIL naming the code, and the happy-path rows still PASS."""
+    statuses, _by_id, stdout = _item_cancel_run("cancel_unknown_session_invalid_params.py", tmp_path)
+    for req_id, status in statuses.items():
+        if req_id in _UNKNOWN_SESSION_CANCEL_IDS:
+            expected = "FAIL"
+        elif req_id in _STALE_CANCEL_IDS | _UNCANCELLABLE_CANCEL_IDS:
+            expected = "SKIPPED"
+        else:
+            expected = "PASS"
+        assert status == expected, f"{req_id}:\n{stdout}"
+    assert "expected code -32002, got -32602" in stdout, stdout

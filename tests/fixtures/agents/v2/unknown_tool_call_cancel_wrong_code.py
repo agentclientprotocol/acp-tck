@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: its tool call advertises `capabilities.cancel` and is cancelled like
 `conforming_full.py`'s, but `tool_call/cancel` for a `toolCallId` it never announced is rejected
-with `-32603` instead of `-32602` (tool-calls.mdx:459). The rejection itself is right, so FAILs
+with `-32603` instead of `-32602` (tool-calls.mdx:465). The rejection itself is right, so FAILs
 exactly the ADVISORY `ACP-TOOLCANCEL-207`. Within the `-k` scope of the `test_item_controls.py`
 module, with `--cancel-prompt __hang__`.
 """

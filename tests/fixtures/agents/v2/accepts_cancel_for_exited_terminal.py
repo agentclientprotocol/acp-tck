@@ -2,7 +2,7 @@
 """Non-conforming fixture: its terminal keeps advertising `capabilities.cancel` after it reports
 `exitStatus` (as `keeps_cancel_after_final.py`), and a further `terminal/cancel` for it is
 answered with an empty result instead of an error. The agent responds with an error for an exited
-terminal (tool-calls.mdx:605): FAILs exactly `ACP-TERMCANCEL-204` (`-205` SKIPs: nothing was
+terminal (tool-calls.mdx:621): FAILs exactly `ACP-TERMCANCEL-204` (`-205` SKIPs: nothing was
 rejected). Within the `-k` scope of the `test_item_controls.py` module, with `--cancel-prompt
 __hang__`.
 """
@@ -32,6 +32,9 @@ class AcceptsCancelForExitedTerminalAgent(ConformingAgent):
         )
 
     def _handle_terminal_cancel(self, msg_id: Any, params: dict[str, Any]) -> None:
+        if not self._item_session_active(params.get("sessionId")):
+            self._unknown_session(msg_id, params.get("sessionId"))  # error.mdx:56-58, before the item
+            return
         item_id = str(params.get("terminalId", ""))
         if item_id.startswith("term-live-") and item_id not in self._open_terminals.get(params.get("sessionId"), []):
             self._reply(msg_id, {})  # a final terminal that still advertises `cancel`

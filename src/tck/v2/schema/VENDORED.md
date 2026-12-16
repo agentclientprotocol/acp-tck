@@ -3,9 +3,10 @@
 `schema.unstable.json` and `meta.unstable.json` in this directory are verbatim copies of the ACP
 v2 JSON Schema, vendored from the spec's source-of-truth repository. Do not hand-edit them.
 
-**v2 is Draft** (schema version `2.0.0-alpha.16` as of the commit below) -- unlike v1, where
-only RFD-gated additions churn, even v2's core may still change upstream before it stabilizes:
-field shapes, capability markers, and even method inventories.
+**v2 is in Preview upstream** (schema `2.0.0-beta.7` as of the commit below). The TCK checks the
+v2 *draft* pages and the unstable schema, which may still change. Unlike v1, where only RFD-gated
+additions churn, even v2's core may still change upstream: field shapes, capability markers, and
+even method inventories.
 
 **v2 verifies entirely against the draft (unstable) schema.** The upstream repo publishes both a
 stable `schema.json`/`meta.json` and a superset `schema.unstable.json`/`meta.unstable.json` that
@@ -14,8 +15,8 @@ deliberately not vendored. The upstream file names are kept as-is.
 
 - **Source repo:** https://github.com/agentclientprotocol/agent-client-protocol
   (read from a local clone, `<spec-repo>` below)
-- **Commit:** `3ea94133bb4e7cfdb1105df75660ff83e66acf62`
-- **Date vendored:** 2026-11-18
+- **Commit:** `6cfd016aa671d049c7ae35a0354f09b68168050c`
+- **Date vendored:** 2026-12-15
 - **Copy commands used:**
 
   ```

@@ -55,17 +55,20 @@ MANDATORY FAILs against an expected set; `--expect-flaky LABEL=ID,...` leaves id
 run to run out of one report's check. The baseline is the `--expect` lines at the end of
 `run.sh`, mirrored in the CI workflow:
 
-- v1 `testy`: fully conformant.
-- `echo_agent`: only `ACP-INIT-003` (it echoes an unsupported requested version).
+- v1 `testy` and `echo_agent`: fully conformant (through Python SDK 1.0.0 `echo_agent` echoed an
+  unsupported requested version and FAILed `ACP-INIT-003`).
 - v2 `testy`: `ACP-INIT-205` and `ACP-INIT-211` (its protocol router hands a below-v1 request
   and a first `initialize` without a valid version to its v1 implementation, which keeps the
   connection).
 - `python_v2_agent`: a small set of known SDK limitations, explained above the `--expect` lines.
 - CAPABILITY and ADVISORY results are not in `--expect`, but the comment block above the `--expect`
-  lines records the known ones. Notably, v2 `testy` and `python_v2_agent` advertise
-  `capabilities.session` but ignore `idempotencyKey`, so ACP-PROMPT-212..214 FAIL for both and
-  ACP-PROMPT-215 for `python_v2_agent`. The Python SDK has no `replay_complete` in its schema;
-  `python_v2_agent` sends it as an `OtherSessionUpdate`, so ACP-RESUME-218 passes.
+  lines records the known ones. Notably, `python_v2_agent` advertises
+  `capabilities.session` but ignores `idempotencyKey` (the SDK drops the field), so
+  ACP-PROMPT-212..215 FAIL; v2 `testy` honors it and has no CAPABILITY or ADVISORY FAILs.
+  `python_v2_agent` also FAILs ADVISORY ACP-JSONRPC-203 (the
+  SDK answers a `"id": null` request with -32601 instead of -32600). The Python SDK has no
+  `replay_complete` in its schema; `python_v2_agent` sends it as an `OtherSessionUpdate`, so
+  ACP-RESUME-218 passes.
 - `--expect-flaky` is available for ids that PASS or FAIL run to run (an upstream race); none
   are flaky today.
 

@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Conforming fixture: `asks_permission.py`, but every permission request offers a single
-`reject_always` option. Offering a `reject_*` option is not required (tool-calls.mdx:340), and
-the TCK's default `allow` policy must not select a `*_always` it was not asked for (it would
-store a standing deny in a real agent): it sends `session/cancel` and answers `cancelled`
-instead, so every permission-asking turn ends `cancelled`. FAILs nothing.
+"""Conforming fixture: `asks_permission.py` with a `tool_call` subject, but every permission
+request offers a single `reject_always` option. Offering a `reject_*` option is not required
+(tool-calls.mdx:344), and the TCK's `allow` and `reject_once` policies must not select a
+`*_always` they were not asked for (it would store a standing deny in a real agent): each sends
+`session/cancel` and answers `cancelled` instead, so every such turn ends `cancelled`.
+`ACP-PERM-001` SKIPs (no `reject_once` offered) and `ACP-PERM-206` SKIPs (nothing granted), while
+`ACP-PERM-205` (an error answer) PASSes. FAILs nothing.
 """
 
 import sys
@@ -21,7 +23,7 @@ class PermOnlyRejectAlwaysAgent(AsksPermissionAgent):
 
 
 def main() -> None:
-    PermOnlyRejectAlwaysAgent(capabilities={"session": {}}).run()
+    PermOnlyRejectAlwaysAgent(capabilities={"session": {}}, permission_tool_call=True).run()
 
 
 if __name__ == "__main__":

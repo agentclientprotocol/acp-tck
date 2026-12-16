@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: for a client that advertised `capabilities.session.commands.skill`, lists
 a `skill` entry named like a `command` entry, although names must be unique within the list,
-across commands and skills (slash-commands.mdx:186-188). Each type alone is valid and the default
+across commands and skills (slash-commands.mdx:187-189). Each type alone is valid and the default
 connection sees no skill, so only ACP-COMMANDS-201 (on its skill connection) is violated. It
 advertises `session.prompt.skill`, so ACP-COMMANDS-202 passes.
 """

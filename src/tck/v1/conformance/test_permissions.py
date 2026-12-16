@@ -9,7 +9,7 @@ in the latter case the mock client cancels the turn instead of selecting any oth
 ACP-PERM-002 sends a `selected` outcome naming an `optionId` the agent never offered
 (`_tck_unoffered_option`). That breaks the client rule that `optionId` names an offered option,
 which is allowed here because the spec defines the agent's answer: it SHOULD NOT treat an
-unrecognised outcome as approval (`tool-calls.mdx:249`).
+unrecognised outcome as approval (`tool-calls.mdx:248`).
 """
 
 from __future__ import annotations

@@ -1,16 +1,22 @@
-"""ACP v2 (Draft) protocol-level constants and method inventories.
+"""ACP v2 protocol-level constants and method inventories.
+
+v2 is in Preview upstream (schema `2.0.0-beta.N`). The TCK checks the v2 *draft* pages and the
+unstable schema, which may still change.
 
 Everything here is derived from the vendored spec artifacts in `tck/v2/schema/` (see
 `tck/v2/schema/VENDORED.md` for provenance) rather than hand-copied from documentation, so a
 schema refresh re-derives these automatically. Deliberately duplicated from `tck.v1.protocol`
 rather than imported -- each version's schema-derivation code is honest duplication, not shared
 machinery that would couple the two versions' schema shapes together, since the two will drift
-as v2 (still Draft) evolves.
+as v2 evolves.
 """
 
 from __future__ import annotations
 
+import calendar
 import json
+import re
+from datetime import date
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -21,14 +27,15 @@ string, same as v1."""
 
 SCHEMA_DIR = Path(__file__).parent / "schema"
 
-SCHEMA_REVISION = "3ea94133bb4e7cfdb1105df75660ff83e66acf62"
+SCHEMA_REVISION = "6cfd016aa671d049c7ae35a0354f09b68168050c"
 """The spec commit the vendored `schema/{schema,meta}.unstable.json` -- and every
 requirement citation in `tck.v2.requirements` -- are pinned to (see `schema/VENDORED.md`). v2 is
-Draft (schema version `2.0.0-alpha.16` at this commit); expect this to change more often than
-v1's pin."""
+in Preview upstream (schema `2.0.0-beta.7` at this commit). The TCK checks the v2 *draft* pages
+and the unstable schema, which may still change; expect this pin to move more often than v1's."""
 
-# JSON-RPC / ACP error codes (schema/v2/schema.unstable.json#/$defs/ErrorCode; `error.mdx:26-36`).
-# Unchanged from v1, plus `UNSUPPORTED_PROTOCOL_VERSION`.
+# JSON-RPC / ACP error codes (schema/v2/schema.unstable.json#/$defs/ErrorCode; `error.mdx:26-36,75-76`).
+# Unchanged from v1, plus `UNSUPPORTED_PROTOCOL_VERSION` and the unstable `-32003` (Quota exceeded)
+# and `-32004` (Overloaded), which `ERROR_CODES` also carries.
 PARSE_ERROR = -32700
 INVALID_REQUEST = -32600
 METHOD_NOT_FOUND = -32601
@@ -106,6 +113,7 @@ SESSION_UPDATE_KIND = frozenset(
         "cursor_update",
         "prompt_suggestions_update",
         "replay_complete",
+        "session_rewound",
     }
 )
 STATE_UPDATE_STATE = frozenset({"running", "idle", "requires_action", "unknown"})
@@ -118,11 +126,20 @@ DIFF_OPERATION = frozenset({"add", "delete", "modify", "move", "copy"})
 DIFF_FILE_TYPE = frozenset({"text", "binary", "directory", "symlink"})
 DIFF_PATCH_FORMAT = frozenset({"git_patch"})
 AVAILABLE_COMMAND_TYPE = frozenset({"command", "skill"})
+# `AvailableCommandInput.type` (a command's `input`); `slash-commands.mdx:124` says custom input types
+# begin with `_`.
+AVAILABLE_COMMAND_INPUT_TYPE = frozenset({"text"})
+# `ContentBlock.type`, `Role` (`annotations.audience`) and `IconTheme` (`icons[].theme`); the schema's
+# `other` branches accept any string, and `content.mdx:38` and `extensibility.mdx:242` say custom values
+# begin with `_`.
+CONTENT_BLOCK_TYPE = frozenset({"text", "image", "audio", "resource_link", "resource", "skill"})
+ROLE = frozenset({"assistant", "user"})
+ICON_THEME = frozenset({"light", "dark"})
 # `BackgroundWork.type` (a `state_update`'s `background` items); the schema's `other` branch accepts
 # any string, and says values that do not begin with `_` are reserved for future ACP variants.
 BACKGROUND_WORK_TYPE = frozenset({"terminal", "tool_call", "subagent"})
 # `CursorAnchor.type` and `CursorAnchorPosition` (a `cursor_update`'s `anchor`); the schema's
-# fallbacks accept any string, and `prompt-lifecycle.mdx:984` says both take custom and future values.
+# fallbacks accept any string, and `prompt-lifecycle.mdx:1008` says both take custom and future values.
 CURSOR_ANCHOR_TYPE = frozenset(
     {"user_message", "agent_message", "agent_thought", "session_message", "tool_call", "compaction"}
 )
@@ -148,13 +165,99 @@ def is_valid_open_enum_value(value: Any, defined: frozenset[str]) -> bool:
     return value in defined or value.startswith("_")
 
 
+_ICON_SIZE = re.compile(r"[0-9]+x[0-9]+")
+
+
+def is_valid_icon_size(value: Any) -> bool:
+    """An `Icon.sizes` entry is `WxH` (digits, e.g. `48x48`) or `any` (the `Icon` schema description,
+    `content.mdx:236-240`)."""
+    return isinstance(value, str) and (value == "any" or _ICON_SIZE.fullmatch(value) is not None)
+
+
+# An ISO 8601 date -- calendar (`2025`, `2025-01`, `2025-01-12`, basic `20250112`), ordinal (`2025-012`)
+# or week (`2025-W02`, `2025-W02-7`) -- and, after a date that names a day, an optional time of day
+# (`T15`, `T15:00`, `T15:00:58`, the lowest component with a decimal fraction) and UTC offset (`Z`,
+# `+02`, `+02:00`, `+0200`). The extended and basic forms are not mixed, bar the offset.
+_ISO_DATE_EXTENDED = (
+    r"(?P<y>[0-9]{4})(?:-(?P<m>[0-9]{2})(?:-(?P<d>[0-9]{2}))?|-(?P<o>[0-9]{3})"
+    r"|-W(?P<w>[0-9]{2})(?:-(?P<wd>[0-9]))?)?"
+)
+_ISO_DATE_BASIC = (
+    r"(?P<y>[0-9]{4})(?:(?P<m>[0-9]{2})(?P<d>[0-9]{2})|(?P<o>[0-9]{3})|W(?P<w>[0-9]{2})(?P<wd>[0-9])?)?"
+)
+_ISO_8601_EXTENDED = re.compile(
+    _ISO_DATE_EXTENDED
+    + r"(?:T(?P<H>[0-9]{2})(?::(?P<M>[0-9]{2})(?::(?P<S>[0-9]{2}))?)?(?:[.,](?P<f>[0-9]+))?"
+    r"(?P<z>Z|[+-][0-9]{2}(?::?[0-9]{2})?)?)?"
+)
+_ISO_8601_BASIC = re.compile(
+    _ISO_DATE_BASIC
+    + r"(?:T(?P<H>[0-9]{2})(?:(?P<M>[0-9]{2})(?P<S>[0-9]{2})?)?(?:[.,](?P<f>[0-9]+))?"
+    r"(?P<z>Z|[+-][0-9]{2}(?:[0-9]{2})?)?)?"
+)
+
+
+def _valid_iso_date(parts: dict[str, str | None]) -> bool:
+    year = int(parts["y"] or 0)
+    if parts["m"] is not None:
+        month = int(parts["m"])
+        if not 1 <= month <= 12:
+            return False
+        return parts["d"] is None or 1 <= int(parts["d"]) <= calendar.monthrange(year, month)[1]
+    if parts["o"] is not None:
+        return 1 <= int(parts["o"]) <= (366 if calendar.isleap(year) else 365)
+    if parts["w"] is not None:
+        try:
+            date.fromisocalendar(year, int(parts["w"]), int(parts["wd"] or 1))
+        except ValueError:
+            return False
+    return True
+
+
+def _valid_iso_time(parts: dict[str, str | None]) -> bool:
+    hour = int(parts["H"] or 0)
+    minute, second = int(parts["M"] or 0), int(parts["S"] or 0)
+    if hour > 24 or minute > 59 or second > 60:  # 60: a leap second
+        return False
+    if hour == 24 and (minute or second or (parts["f"] or "").strip("0")):  # 24:00 ends the day
+        return False
+    zone = parts["z"]
+    if zone is not None and zone != "Z":
+        digits = zone[1:].replace(":", "")
+        if int(digits[:2]) > 23 or (len(digits) > 2 and int(digits[2:]) > 59):
+            return False
+    return True
+
+
+def is_iso8601_date_or_datetime(value: Any) -> bool:
+    """A string that is an ISO 8601 date or date-time (`content.mdx:42`: `lastModified` is an ISO 8601
+    string such as `2025-01-12T15:00:58Z`), at any precision: a year, a year and month or a full
+    calendar, ordinal or week date, with or without a time of day, fraction and UTC offset. The
+    date and the time must be real; a time needs a date that names a day."""
+    if not isinstance(value, str):
+        return False
+    for pattern in (_ISO_8601_EXTENDED, _ISO_8601_BASIC):
+        match = pattern.fullmatch(value)
+        if match is None:
+            continue
+        parts = match.groupdict()
+        if not _valid_iso_date(parts):
+            continue
+        if parts["H"] is None:
+            return True
+        names_a_day = parts["d"] is not None or parts["o"] is not None or (parts["w"] is not None and parts["wd"])
+        if names_a_day and _valid_iso_time(parts):
+            return True
+    return False
+
+
 def agent_content_blocks(method: Any, params: Any) -> list[tuple[str, Any]]:
     """Every `ContentBlock` an agent-authored message carries, as `(where, block)`. Reads a
     `session/update`'s `update` (agent message and thought, tool-call content, compaction summary,
     prompt-suggestion prompts) and a `session/request_permission`'s `subject.toolCall.content`.
     User messages (`user_message`, `user_message_chunk`) and inter-session messages
     (`session_message*`, whose participants the spec does not call users) are not read, so a
-    caller finds content that appears outside user messages (`content.mdx:252`). A malformed
+    caller finds content that appears outside user messages (`content.mdx:270`). A malformed
     value yields nothing for its site."""
     if not isinstance(params, dict):
         return []
@@ -338,7 +441,7 @@ KNOWN_METHODS: frozenset[str] = AGENT_METHODS | CLIENT_METHODS | PROTOCOL_METHOD
 
 
 ERROR_CODES: frozenset[int] = _const_members("ErrorCode")
-"""The named `ErrorCode` values (`error.mdx`'s codes plus `-32800`); any other code is "other"."""
+"""The named `ErrorCode` values (`error.mdx:26-36,75-76`); any other code is "other"."""
 
 AUTH_STATES: frozenset[str] = _const_members("AuthState")
 """The defined `AuthState` values; any other string must start with `_`."""

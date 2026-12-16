@@ -37,7 +37,8 @@ tool call and terminal that advertise no `cancel` (`_base.ConformingAgent._start
 which the cancel methods also answer `-32602`, so the not-cancellable rows (`-208/209`) PASS.
 
 `terminal_auth_method` gives ACP-AUTH-006's dedicated `capabilities.auth.terminal: {}`
-connection a well-formed `type: "terminal"` descriptor to see (ACP-AUTH-002 still PASSes: the
+connection a well-formed `type: "terminal"` descriptor to see, with two distinct `env` names so
+ACP-AUTH-213 has something to compare (ACP-AUTH-002 still PASSes: the
 default connection this fixture also answers under advertises no `auth.terminal` capability, so
 the descriptor never appears there).
 
@@ -48,15 +49,28 @@ sends none.
 
 It advertises `capabilities.session.options`, and `_base.py` answers `session/options` (with or
 without a closed or persisted `sessionId`) without creating or resuming a session or launching an
-MCP server, so ACP-OPTIONS-001/002/003/009 PASS non-vacuously.
+MCP server, so ACP-OPTIONS-001/002/003/009/012 PASS non-vacuously.
 
 It advertises `capabilities.session.title`, and `_base.py` follows a `session/set_title` of a live
-session with a `session_info_update` carrying the stored title, so ACP-LIST-208 PASSes.
+session with a `session_info_update` carrying the stored title, so ACP-LIST-208 PASSes. The title
+stays with the session when it is closed, `session/list` reports it (with `updatedAt`, the most
+recently active session first) and a resume sends it.
 
-Every turn also announces a fork-capable cursor before the turn's user message (v2 has no client
-capability for cursors); a full resume replays it with the same `cursorId`, and `session/fork`
-accepts those cursors and rejects any other with `-32602`, so ACP-CURSOR-001..004 PASS
-non-vacuously (`_cursors.py`).
+It advertises `capabilities.session.status` and `capabilities.quota`, which `_base.py` answers
+(`session/status`: `open` for a live session, `saved` for a closed one, `-32002` with
+`data.sessionId` otherwise; `quota/status`: one pool), and `capabilities.auth.status`: `auth/login`
+and `auth/logout` are each followed by an `auth/status_update` when the snapshot changed.
+
+Every turn also announces a fork-capable cursor before the turn's user message and an end cursor
+after the last agent message, before the turn's idle (v2 has no client capability for cursors); a
+full resume replays them with the same `cursorId`s and ends with the end cursor, `session/fork`
+accepts those cursors (a fork at one holds the history up to it, a fork without a cursor or with
+`null` the whole history, and its turns stay in the fork) and rejects any other with `-32602`, so
+ACP-CURSOR-001..004 PASS non-vacuously (`_cursors.py`). A client that advertised `session.rewind`
+(the rewind connection) also gets `capabilities.rewind` on them and a rewind-only cursor before
+each agent message, and `session/rewind` works: `session_rewound` before the response, history
+cut, the cursor invalid afterwards. Its tool call reports one absolute `locations` entry.
+It exposes no child session, so the child-fork rejection of `_base.py` (`-32602`) is not reached.
 
 It supports `idempotencyKey` (`_base.py`: a retry gets the original `messageId`, a malformed key is
 `-32602`, a rejected prompt leaves its key unused, keys are per session and never echoed), and
@@ -92,8 +106,10 @@ def main() -> None:
                 "systemPrompt": {"mode": {"override": {}}},
                 "options": {},
                 "title": {},
+                "status": {},
             },
             "auth": {"status": {}},
+            "quota": {},
         },
         config_options=[
             {
@@ -133,7 +149,10 @@ def main() -> None:
             "type": "terminal",
             "name": "Terminal Login",
             "args": ["--login"],
-            "env": [{"name": "TCK_TERMINAL_AUTH", "value": "1"}],
+            "env": [
+                {"name": "TCK_TERMINAL_AUTH", "value": "1"},
+                {"name": "TCK_TERMINAL_AUTH_MODE", "value": "login"},
+            ],
         },
         emit_rich_turn_updates=True,
         cancellable_work=True,

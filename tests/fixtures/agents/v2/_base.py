@@ -1,4 +1,4 @@
-"""Shared core for the conforming ACP v2 (Draft) fixture agent.
+"""Shared core for the conforming ACP v2 fixture agent.
 
 Not part of the installed `tck` package: fixture scripts are launched as standalone
 subprocesses (`python .../conforming.py`), so they import this module by inserting their own
@@ -13,7 +13,7 @@ Negotiates as a v2-only endpoint (`_handle_initialize`): a malformed `protocolVe
 selects 2. A failed `initialize` leaves the connection uninitialized: every other request gets
 `-32600` and notifications are ignored (`_require_initialize`), until a retried `initialize`
 succeeds. A second `initialize` is handled like the first until another request arrives; after
-that it gets `-32600` (initialization.mdx:135-141, error.mdx:62). The agent sends nothing while
+that it gets `-32600` (initialization.mdx:135-141, error.mdx:66). The agent sends nothing while
 uninitialized.
 
 Implements the full `capabilities.session` baseline (advertising `session`, even as `{}`, commits
@@ -33,7 +33,7 @@ the agent to `session/new`, `list`, `resume`, `close`, `prompt`, `cancel`, `upda
   `replayFrom: {"type": "start"}` replays it verbatim, omitted/`null` replays nothing, and any
   other or malformed cursor gets `-32602` (`_replay_from_rejection`). A resume with
   `replayFrom: {"type": "start"}` ends the replay with one `replay_complete`
-  (`_send_replay_complete`, session-setup.mdx:379-381), before the session info and the snapshot.
+  (`_send_replay_complete`, session-setup.mdx:378-380), before the session info and the snapshot.
   Every successful resume sends a `session_info_update` (`_send_resume_session_info`) and a current-state `state_update`
   (`_send_resume_snapshot`) before the response. Resume
   accepts a session that is live or closed on this connection (the routes
@@ -53,24 +53,31 @@ the agent to `session/new`, `list`, `resume`, `close`, `prompt`, `cancel`, `upda
   `session/list` reports a boolean `archived` on every session, honours the `archived` filter
   (`exclude`/omitted, `include`, `only`) and rejects any other value with `-32602`
   (`_archive_filter_rejection`); `session/delete` also forgets the flag.
-- `session/list` rejects a relative `cwd` filter (`_list_cwd_rejection`) and any cursor
+- A message with a `method` and `"id": null` is one Invalid Request: `-32600` with `id: null`, never
+  dispatched and never treated as a notification (`_handle_null_id_request`, overview.mdx:20).
+- `session/list` lists the most recently active session first and reports each one's RFC 3339
+  `updatedAt` (`_touch`) and, once titled, its `title`. It rejects a relative `cwd` filter (`_list_cwd_rejection`) and any cursor
   (`_list_cursor_rejection`, since it never issues one) with `-32602`; each is an overridable hook.
-- A session-scoped request (`session/prompt`, `session/set_config_option`, `session/resume`)
-  naming a session that is not active is answered by `_unknown_session`: `-32002` with
-  `data.sessionId` (`error.mdx:54-56`). Defect fixtures override it, or the handlers, to break it.
+- A session-scoped request (`session/prompt`, `session/set_config_option`, `session/resume`,
+  `tool_call/cancel`, `terminal/cancel`) naming a session that is not active is answered by
+  `_unknown_session`: `-32002` with `data.sessionId` (`error.mdx:56-58`); for the two cancels it
+  comes before the item check (`-32602`). Defect fixtures override it, or the handlers, to break it.
   `session/close` and `session/delete` of an unknown id still succeed.
 - `session/fork` (only when `capabilities.session.fork` is advertised) creates a live session with
-  a copy of the source's history; a source it never created is `-32002` via `_unknown_session`,
-  and a `cursorId` is `-32602` unless `_cursor_rejected` says it was issued (it issues none).
+  a copy of the source's history (its own from then on: the fork's turns never reach the source);
+  a source it never created is `-32002` via `_unknown_session`, a child session (one a
+  `subagent_update` announced, `_is_child_session`) is `-32602` (error.mdx:62,
+  session-fork.mdx:137), and a `cursorId` is `-32602` unless `_cursor_rejected` says it was issued
+  (it issues none). A `null` `cursorId` is the same as an omitted one.
   `systemPrompt` on `session/new` and `session/resume` is
   accepted only in an advertised mode with text content, else `-32602` and the session is
-  neither created nor resumed (session-setup.mdx:566).
+  neither created nor resumed (session-setup.mdx:569).
 - `persist_sessions` (opt-in, default `False`): each created session's `cwd` is also written to
   `<cwd>/.tck-fixture-sessions.json`, so `session/resume` on a fresh process can restore it
   (`_restore`). Its message history (not cursors), recorded `idempotencyKey`s and message counter
   go to `<cwd>/.tck-fixture-history.json` (`_save_session_state`) and are restored with it; the
   closed state is not persisted. Off by default because it writes files into the session's `cwd`.
-- `idempotencyKey` on `session/prompt` (prompt-lifecycle.mdx:439-473): a key that is present but
+- `idempotencyKey` on `session/prompt` (prompt-lifecycle.mdx:458-494): a key that is present but
   not a string of 1 to 255 characters is `-32602` (`_key_rejection`); a key recorded for a message
   of the session answers with that message's `messageId` and inserts nothing
   (`_recorded_message_id`, `_answer_recorded_key`); the key is recorded when the message is
@@ -81,23 +88,30 @@ the agent to `session/new`, `list`, `resume`, `close`, `prompt`, `cancel`, `upda
   override.
 - `session/new`/`session/resume` params are validated by `_setup_rejection`, each rule an
   overridable hook so a defect fixture can drop exactly one: a relative `cwd` (`_cwd_rejection`,
-  session-setup.mdx:613), a relative `additionalDirectories` entry when the capability is
-  advertised (`_additional_directories_rejection`, :528), an MCP transport that is not
-  advertised under `session.mcp` (`_mcp_transport_rejection`, :634) and duplicate MCP server
-  names (`_mcp_duplicate_name_rejection`, :636) -- all `-32602`. Stdio MCP servers of a
+  session-setup.mdx:616), a relative `additionalDirectories` entry when the capability is
+  advertised (`_additional_directories_rejection`, session-setup.mdx:531), an MCP transport that is not
+  advertised under `session.mcp` (`_mcp_transport_rejection`, session-setup.mdx:637), duplicate MCP server
+  names (`_mcp_duplicate_name_rejection`, session-setup.mdx:639) and a stdio `command` that is not an absolute path
+  (`_mcp_command_rejection`, `docs/protocol/v2/draft/session-setup.mdx:660-661`) -- all `-32602`. An absolute `command` that names nothing
+  runnable is accepted: `session/new` succeeds and the server is simply not launched. Stdio MCP servers of a
   successful `session/new` are launched and sent an MCP `initialize` (`_launch_mcp_servers`), so
   the TCK's stub server can observe the connection.
 - `session/set_title` (only when `capabilities.session.title` is advertised, else `-32601`) stores
   the trimmed title of a live or closed session and returns it; a title empty after trimming is
-  `-32602`, any other id `-32002` (`error.mdx:69`). For a session live on the connection it first
-  sends a `session_info_update` with the stored title (`_notify_title_change`,
-  session-list.mdx:162-165).
+  `-32602`, any other id `-32002` (`error.mdx:50,60`). The title stays with the session after it
+  is closed (`_titles`), `session/list` reports it and a resume sends it. For a session live on the
+  connection it first sends a `session_info_update` with the stored title (`_notify_title_change`,
+  session-list.mdx:164-167).
+- `session/status` (only when `capabilities.session.status` is advertised, else `-32601`) reports
+  `open` for a live session, `saved` for a closed one and `-32002` with `data.sessionId` for any
+  other id, without side effects. `quota/status` (only when `capabilities.quota` is advertised,
+  else `-32601`) answers a one-pool snapshot (`_quota_snapshot`).
 - `session/options` (only when `capabilities.session.options` is advertised, else `-32601`) answers
   with the lists a new session would carry (`_options_result`) without creating or resuming a
   session, sending an update or launching an MCP server; a `sessionId` the agent does not know is
   `-32002` (`_handle_options`).
 - Initial `configOptions` on `session/new`, `session/resume` and `session/fork` are handled as
-  `session-config-options.mdx:578-582` says (`_initial_config_error`, `_apply_initial_config`): a
+  `session-config-options.mdx:584-588` says (`_initial_config_error`, `_apply_initial_config`): a
   malformed entry, a value `type` other than `id`/`boolean` and a repeated `configId` get `-32602`
   before anything happens; an entry whose id is unknown, whose type does not match the option's or
   whose value is not allowed is ignored; the rest are applied in order, and the setup response
@@ -111,13 +125,14 @@ the agent to `session/new`, `list`, `resume`, `close`, `prompt`, `cancel`, `upda
   from the opt-in `available_commands` argument) whenever any are configured
   (`_initial_state_fields`, session-setup.mdx:110). The opt-in `skill_commands` argument adds
   `type: "skill"` entries to those lists only for a client that advertised
-  `capabilities.session.commands.skill` (slash-commands.mdx:171); `session.prompt.skill`, if the
+  `capabilities.session.commands.skill` (slash-commands.mdx:172); `session.prompt.skill`, if the
   fixture advertises it, accepts a `skill` block naming one of them and rejects any other name
-  with `-32602` (`_unknown_skill_rejection`, slash-commands.mdx:255).
+  with `-32602` (`_unknown_skill_rejection`, slash-commands.mdx:257).
   A valid `additionalDirectories`/`mcpServers` is accepted and otherwise ignored.
 - `emit_rich_turn_updates` (opt-in, default `False`; only `conforming_full.py` sets it):
   `_send_rich_turn_updates` fires once per turn after the running update, emitting two
-  `agent_message_chunk`s sharing a `messageId`, a `tool_call_update` create plus a content patch,
+  `agent_message_chunk`s sharing a `messageId`, a `tool_call_update` create (with one absolute
+  `locations` entry, overview.mdx:324) plus a content patch,
   a one-entry items `plan_update`, a markdown `plan_update` with an absolute `path`, a
   `terminal_update` + `terminal_output_chunk` sharing a `terminalId`, and an `available_commands_update` -- the content patch also carries a `diff`
   item -- so the patch/enum requirements observe something instead of SKIPping.
@@ -126,27 +141,27 @@ the agent to `session/new`, `list`, `resume`, `close`, `prompt`, `cancel`, `upda
   `background_*.py` defect fixtures set it): every `state_update` carries the session's
   `background` list (`_with_background`), and each turn that does not end `cancelled` runs one
   background tool call (`_run_background_work`): announced, listed on a repeated `running`
-  snapshot, then finalized, so the turn-ending idle removes it (prompt-lifecycle.mdx:213-216).
+  snapshot, then finalized, so the turn-ending idle removes it (prompt-lifecycle.mdx:217-220).
 - `background_on_resume` (opt-in, default `False`, needs `report_background_work`): every
   resume leaves the session with one unfinished background tool call, listed on the snapshot and
-  announced by a `tool_call_update` before it (`_resume_background`, session-setup.mdx:431).
+  announced by a `tool_call_update` before it (`_resume_background`, session-setup.mdx:432).
 - `background_outlives_turn` (opt-in, default `None`, needs `report_background_work`): the turn's
   background tool call is still listed on the turn-ending idle instead of finished before it.
   `"finish"` then finalizes it, takes it off the list and re-sends the idle snapshot
-  (`_finish_outlasting_background`, prompt-lifecycle.mdx:215); `"keep"` leaves it listed for the
+  (`_finish_outlasting_background`, prompt-lifecycle.mdx:219); `"keep"` leaves it listed for the
   rest of the session (one item per session), through a `__hang__` turn's cancel too
-  (`_start_hung_background_work`, prompt-lifecycle.mdx:1446), so a fork has live source work to
+  (`_start_hung_background_work`, prompt-lifecycle.mdx:1471), so a fork has live source work to
   not inherit (`_fork_background`, session-setup.mdx:50).
 - `background_after_idle` (opt-in, default `False`, needs `report_background_work`): after each
   turn that does not end `cancelled`, once the idle is out, one more background tool call starts
   while the session is `idle`: announced, listed on a repeated idle, then finalized and taken off
-  the list on another (`_start_background_after_idle`, prompt-lifecycle.mdx:215).
+  the list on another (`_start_background_after_idle`, prompt-lifecycle.mdx:219).
 - `cancellable_work` (opt-in, default `False`; `conforming_full.py` and the `*_cancel_*` defect
   fixtures set it): a `__hang__` turn also starts one tool call and one terminal that advertise
   `capabilities.cancel` and stay live (`_start_cancellable_work`). `tool_call/cancel` and
   `terminal/cancel` answer `{}` for an open one and then confirm it with a `cancelled` tool call
   or an `exitStatus` (`_confirm_tool_call_cancel`/`_confirm_terminal_cancel`), and `-32602` for
-  any other id (tool-calls.mdx:458-459,604-605). Whatever is still open when the turn ends
+  any other id (tool-calls.mdx:464-465,620-621). Whatever is still open when the turn ends
   (`session/cancel`, close) is finalized first (`_finish_cancellable_work`). Without the option
   both methods are `-32601`.
 - `uncancellable_work` (opt-in, default `False`; `conforming_full.py` and the `*uncancellable*`
@@ -156,7 +171,10 @@ the agent to `session/new`, `list`, `resume`, `close`, `prompt`, `cancel`, `upda
   answer them `-32602` like any other id that is not open and cancellable.
 - `auth/status` (only when `capabilities.auth.status` is advertised, else `-32601`): a pure
   query answered with or without a login (`_handle_auth_status`), the hook the `auth_status_*.py`
-  defect fixtures override.
+  defect fixtures override. With it advertised, `auth/login` and `auth/logout` are each followed
+  by an `auth/status_update` carrying the new snapshot when it differs from the last one sent on
+  the connection, never two equal ones in a row (`_send_auth_status_update`,
+  authentication.mdx:494).
 - `terminal_auth_method`: appended to `authMethods` only when the `initialize` request's
   `capabilities.auth.terminal` object marker is present (the same gate the conformance test
   applies), so the default connection stays the negative control while a positive-capability
@@ -170,6 +188,8 @@ import json
 import os
 import subprocess
 import sys
+import time
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -196,9 +216,9 @@ class ConformingAgent:
     """
 
     # A request other than `initialize` before initialization completes gets `-32600`
-    # (error.mdx:62). `serves_before_initialize.py` switches it off.
+    # (error.mdx:66). `serves_before_initialize.py` switches it off.
     _require_initialize = True
-    # A repeated `initialize` after another request gets `-32600` (error.mdx:62).
+    # A repeated `initialize` after another request gets `-32600` (error.mdx:66).
     # `accepts_initialize_after_request.py` switches it off.
     _reject_late_initialize = True
     # A repeated `initialize` before any other request is handled like the first
@@ -208,7 +228,7 @@ class ConformingAgent:
     # `no_retry_after_failed_initialize.py` switches it off.
     _allow_initialize_retry = True
     # Initial `configOptions` entries on `session/new`/`session/resume`/`session/fork`
-    # (session-config-options.mdx:578-581): a malformed entry, a value `type` the agent does not
+    # (session-config-options.mdx:584-587): a malformed entry, a value `type` the agent does not
     # support and a repeated `configId` get `-32602`; an entry for an unknown `configId`, of the
     # wrong type or with a value not allowed is ignored. `options_accepts_malformed.py`,
     # `options_ignores_unsupported_type.py`, `options_accepts_duplicate.py` and
@@ -219,7 +239,7 @@ class ConformingAgent:
     _ignore_inapplicable_initial_config = True
 
     # Recorded `idempotencyKey`s survive a restart together with the persisted history
-    # (prompt-lifecycle.mdx:465). `forgets_key_across_connections.py` switches it off.
+    # (prompt-lifecycle.mdx:484). `forgets_key_across_connections.py` switches it off.
     _persist_idempotency_keys = True
 
     # Versions reported in a `-32022`'s `data.supported`. A subclass that answers other versions
@@ -278,6 +298,12 @@ class ConformingAgent:
         self._agent_name = agent_name
         self._sessions: dict[str, str] = {}  # live sessionId -> cwd
         self._closed_sessions: dict[str, str] = {}  # closed but still listed sessionId -> cwd
+        self._titles: dict[str, str] = {}  # sessionId -> title set with `session/set_title`
+        self._activity: dict[str, int] = {}  # sessionId -> tick of its last activity (`_touch`)
+        self._clock = 0
+        self._clock_base = time.time() - 86400  # `updatedAt` = this + the tick, a second apart
+        self._child_sessions: set[str] = set()  # sessionIds a `subagent_update` announced
+        self._last_auth_snapshot: dict[str, Any] | None = None  # the last `auth/status_update` sent
         self._archived: set[str] = set()  # archived sessionIds (live or closed)
         self._hanging_sessions: dict[Any, bool] = {}  # sessionId -> awaiting session/cancel
         # sessionId -> (id, params) of each prompt held while that session hangs, in order
@@ -343,6 +369,9 @@ class ConformingAgent:
         if method is None:
             self._handle_response(message)
             return
+        if "id" in message and message["id"] is None:
+            self._handle_null_id_request()
+            return
         params = message.get("params") or {}
         if method == "initialize":
             if "id" in message and not self._initialize_refused(message["id"]):
@@ -363,16 +392,28 @@ class ConformingAgent:
             self._cancel_held_prompts(params.get("sessionId"))
             self._handle_cancel(params)
 
+    def _handle_null_id_request(self) -> None:
+        """A message with a `method` and `"id": null` is an Invalid Request: it is not a
+        notification, is not dispatched and is answered `-32600` with `id: null` (overview.mdx:20).
+        Hook for the fixtures that treat it as a notification or run it."""
+        self._write(
+            {
+                "jsonrpc": "2.0",
+                "id": None,
+                "error": {"code": -32600, "message": "Invalid Request: a request id must not be null"},
+            }
+        )
+
     def _prompt_while_busy(self, msg_id: Any, params: dict[str, Any]) -> None:
         """A prompt for a session whose `__hang__` prompt is still running: held until the hang
-        ends (prompt-lifecycle.mdx:400-404). The hang only ends by cancel or close, which answer
+        ends (prompt-lifecycle.mdx:419-423). The hang only ends by cancel or close, which answer
         it `-32800`, so a held prompt is never inserted. A retry of a held `idempotencyKey` is
-        held with it and answered by the same cancel (:453; `ACP-PROMPT-215`)."""
+        held with it and answered by the same cancel (prompt-lifecycle.mdx:472; `ACP-PROMPT-215`)."""
         self._held_prompts.setdefault(params.get("sessionId"), []).append((msg_id, params))
 
     def _cancel_held_prompts(self, session_id: Any) -> None:
         """Answer every prompt held for `session_id` `-32800`: `session/cancel` and
-        `session/close` cover prompts not yet inserted (prompt-lifecycle.mdx:404,1446)."""
+        `session/close` cover prompts not yet inserted (prompt-lifecycle.mdx:423,1471)."""
         for msg_id, _ in self._held_prompts.pop(session_id, []):
             self._error(msg_id, -32800, "Request cancelled")
 
@@ -446,6 +487,10 @@ class ConformingAgent:
             self._handle_logout(msg_id, params)
         elif method == "auth/status" and self._auth_capability("status") is not None:
             self._handle_auth_status(msg_id, params)
+        elif method == "session/status" and self._session_capability("status") is not None:
+            self._handle_session_status(msg_id, params)
+        elif method == "quota/status" and self._capabilities.get("quota") is not None:
+            self._reply(msg_id, self._quota_snapshot())
         else:
             self._error(msg_id, -32601, "Method not found")
 
@@ -512,10 +557,27 @@ class ConformingAgent:
             return
         self._authenticated = True
         self._reply(msg_id, {})
+        self._send_auth_status_update()
 
     def _handle_logout(self, msg_id: Any, params: dict[str, Any]) -> None:
         self._authenticated = False
         self._reply(msg_id, {})
+        self._send_auth_status_update()
+
+    def _auth_status_snapshot(self) -> dict[str, Any]:
+        if self._authenticated:
+            return {"state": "authenticated", "accounts": [{"label": "TCK", "active": True}]}
+        return {"state": "unauthenticated" if self._require_auth else "not_required"}
+
+    def _send_auth_status_update(self) -> None:
+        """`auth/status_update` with the current snapshot, when `auth.status` is advertised and it
+        differs from the last one sent on this connection (authentication.mdx:494)."""
+        if self._auth_capability("status") is None:
+            return
+        snapshot = self._auth_status_snapshot()
+        if snapshot != self._last_auth_snapshot:
+            self._last_auth_snapshot = snapshot
+            self._notify("auth/status_update", snapshot)
 
     def _auth_capability(self, name: str) -> Any:
         auth = self._capabilities.get("auth")
@@ -524,10 +586,7 @@ class ConformingAgent:
     def _handle_auth_status(self, msg_id: Any, params: dict[str, Any]) -> None:
         # A pure query, answered whether or not the connection is authenticated
         # (`schema/v2/schema.unstable.json#/$defs/AuthStatusRequest`).
-        if self._authenticated:
-            self._reply(msg_id, {"state": "authenticated", "accounts": [{"label": "TCK", "active": True}]})
-        else:
-            self._reply(msg_id, {"state": "unauthenticated" if self._require_auth else "not_required"})
+        self._reply(msg_id, self._auth_status_snapshot())
 
     def _session_capability(self, name: str) -> Any:
         session = self._capabilities.get("session")
@@ -535,7 +594,7 @@ class ConformingAgent:
 
     def _system_prompt_rejection(self, system_prompt: Any) -> str | None:
         """Why `systemPrompt` cannot be applied, or `None` if it can (or is absent). Only an
-        advertised mode with text-only content is accepted (session-setup.mdx:559-566)."""
+        advertised mode with text-only content is accepted (session-setup.mdx:562-569)."""
         if system_prompt is None:
             return None
         advertised = self._session_capability("systemPrompt")
@@ -560,6 +619,7 @@ class ConformingAgent:
             or self._additional_directories_rejection(params.get("additionalDirectories"))
             or self._mcp_transport_rejection(params.get("mcpServers"))
             or self._mcp_duplicate_name_rejection(params.get("mcpServers"))
+            or self._mcp_command_rejection(params.get("mcpServers"))
             or self._initial_config_error(params.get("configOptions"))
         )
 
@@ -571,7 +631,7 @@ class ConformingAgent:
 
     def _additional_directories_rejection(self, directories: Any) -> str | None:
         """Agents that advertise `session.additionalDirectories` reject a non-absolute entry;
-        the field is ignored otherwise (session-setup.mdx:528)."""
+        the field is ignored otherwise (session-setup.mdx:531)."""
         if self._session_capability("additionalDirectories") is None:
             return None
         if isinstance(directories, list) and any(
@@ -582,7 +642,7 @@ class ConformingAgent:
 
     def _mcp_transport_rejection(self, servers: Any) -> str | None:
         """Only `stdio`, `http` and `acp`, each only when advertised under `session.mcp`, are
-        supported; anything else (`sse`, an unadvertised or reserved type) is rejected (:634)."""
+        supported; anything else (`sse`, an unadvertised or reserved type) is rejected (session-setup.mdx:637)."""
         advertised = self._session_capability("mcp")
         supported = {
             transport
@@ -602,6 +662,18 @@ class ConformingAgent:
         names = [server.get("name") for server in servers if isinstance(server, dict)]
         if len(names) != len(set(names)):
             return "MCP server names must be unique"
+        return None
+
+    @staticmethod
+    def _mcp_command_rejection(servers: Any) -> str | None:
+        """A stdio server's `command` must be an absolute path; a relative one is rejected
+        (`docs/protocol/v2/draft/session-setup.mdx:660-661`).
+        An absolute path that names nothing runnable is not: the request succeeds and the server is
+        not launched (`_launch_mcp_servers`)."""
+        for server in servers if isinstance(servers, list) else []:
+            command = server.get("command") if isinstance(server, dict) and server.get("type") == "stdio" else None
+            if isinstance(command, str) and not os.path.isabs(command):
+                return f"stdio MCP server command must be an absolute path, got {command!r}"
         return None
 
     def _launch_mcp_servers(self, servers: list[Any]) -> None:
@@ -663,7 +735,7 @@ class ConformingAgent:
 
     def _skills_advertised_by_client(self) -> bool:
         """Whether the client supplied `capabilities.session.commands.skill` (`{}` counts; omitted
-        or `null` at any level does not, slash-commands.mdx:171)."""
+        or `null` at any level does not, slash-commands.mdx:172)."""
         session_caps = self._client_capabilities.get("session")
         commands = session_caps.get("commands") if isinstance(session_caps, dict) else None
         return isinstance(commands, dict) and commands.get("skill") is not None
@@ -681,6 +753,7 @@ class ConformingAgent:
         self._session_count += 1
         session_id = f"sess-{self._session_count:04d}"
         self._sessions[session_id] = params.get("cwd", "")
+        self._touch(session_id)
         self._persist(session_id)
         self._launch_mcp_servers(params.get("mcpServers") or [])
         self._apply_initial_config(params)
@@ -690,8 +763,8 @@ class ConformingAgent:
     def _initial_config_error(self, entries: Any) -> str | None:
         """Why `entries` (a setup request's `configOptions`) must fail the request, else `None`: an
         entry that is not `{configId: str, type: "id", value: str}` or `{configId: str, type:
-        "boolean", value: bool}` or of another `type` (`-32602`, session-config-options.mdx:578-579),
-        or a repeated `configId` (:580)."""
+        "boolean", value: bool}` or of another `type` (`-32602`, session-config-options.mdx:584-585),
+        or a repeated `configId` (session-config-options.mdx:586)."""
         if entries is None:
             return None
         if not isinstance(entries, list):
@@ -721,7 +794,7 @@ class ConformingAgent:
     def _apply_initial_config(self, params: dict[str, Any]) -> None:
         """Apply the request's `configOptions` entries in order, as `session/set_config_option` would.
         An entry whose id is unknown, whose type does not match the option's or whose value is not
-        allowed is ignored (session-config-options.mdx:581)."""
+        allowed is ignored (session-config-options.mdx:587)."""
         for entry in params.get("configOptions") or []:
             if not isinstance(entry, dict):
                 continue
@@ -737,7 +810,7 @@ class ConformingAgent:
     def _handle_options(self, msg_id: Any, params: dict[str, Any]) -> None:
         """`session/options` (only when `capabilities.session.options` is advertised, else `-32601`):
         the options a session would start with, without creating or resuming one, sending an update
-        or connecting to an MCP server (session-config-options.mdx:514-516,551). A relative `cwd`
+        or connecting to an MCP server (session-config-options.mdx:518-520,555). A relative `cwd`
         or `additionalDirectories` entry or a missing `cwd` is `-32602`; a `sessionId` the agent
         does not know is `-32002`."""
         if not isinstance(params.get("cwd"), str):
@@ -754,6 +827,33 @@ class ConformingAgent:
             self._unknown_session(msg_id, session_id)
             return
         self._reply(msg_id, self._options_result(params))
+
+    def _handle_session_status(self, msg_id: Any, params: dict[str, Any]) -> None:
+        """`session/status` (only when `capabilities.session.status` is advertised): `open` for a
+        live session, `saved` for a closed one, `-32002` with `data.sessionId` for any other id
+        (error.mdx:71). It changes nothing."""
+        session_id = params.get("sessionId")
+        if session_id in self._sessions:
+            state = "running" if session_id in self._hanging_sessions else "idle"
+            self._reply(msg_id, {"status": "open", "state": {"state": state}})
+        elif session_id in self._closed_sessions:
+            self._reply(msg_id, {"status": "saved"})
+        else:
+            self._unknown_session(msg_id, session_id)
+
+    @staticmethod
+    def _quota_snapshot() -> dict[str, Any]:
+        """Hook: the `quota/status` result, one pool with one meter."""
+        return {
+            "pools": [
+                {
+                    "poolId": "plan",
+                    "label": "Plan usage",
+                    "state": "available",
+                    "meters": [{"meterId": "5h", "label": "5-hour limit", "usedPercent": 12.5, "window": "PT5H"}],
+                }
+            ]
+        }
 
     def _options_result(self, params: dict[str, Any]) -> dict[str, Any]:
         """Hook: the `session/options` result, the same lists a new session would carry."""
@@ -841,6 +941,7 @@ class ConformingAgent:
         if not isinstance(stored_cwd, str):
             return False
         self._sessions[session_id] = stored_cwd
+        self._touch(session_id)
         self._restore_session_state(session_id, stored_cwd)
         return True
 
@@ -859,17 +960,34 @@ class ConformingAgent:
         cwd_filter = params.get("cwd")
         archive_filter = params.get("archived")
         sessions = []
-        for session_id, cwd in {**self._closed_sessions, **self._sessions}.items():
+        known = sorted(
+            {**self._closed_sessions, **self._sessions}.items(),
+            key=lambda item: self._activity.get(item[0], 0),
+            reverse=True,  # the most recent activity first (session-list.mdx, `ListSessionsResponse`)
+        )
+        for session_id, cwd in known:
             if cwd_filter is not None and cwd != cwd_filter:
                 continue
             archived = session_id in self._archived
             if archive_advertised and not self._archive_filter_matches(archive_filter, archived):
                 continue
-            info: dict[str, Any] = {"sessionId": session_id, "cwd": cwd}
+            info: dict[str, Any] = {"sessionId": session_id, "cwd": cwd, "updatedAt": self._updated_at(session_id)}
+            if session_id in self._titles:
+                info["title"] = self._titles[session_id]
             if archive_advertised:
                 info["archived"] = archived
             sessions.append(info)
         self._reply(msg_id, {"sessions": sessions})
+
+    def _touch(self, session_id: Any) -> None:
+        """Record activity on `session_id`: it becomes the most recently active session."""
+        self._clock += 1
+        self._activity[session_id] = self._clock
+
+    def _updated_at(self, session_id: Any) -> str:
+        """The RFC 3339 time of the session's last activity, a second after the previous tick's."""
+        moment = datetime.fromtimestamp(self._clock_base + self._activity.get(session_id, 0), timezone.utc)
+        return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
 
     @staticmethod
     def _archive_filter_rejection(archive_filter: Any) -> str | None:
@@ -911,13 +1029,14 @@ class ConformingAgent:
         if not stored:
             self._error(msg_id, -32602, "Invalid params: the title must be a non-empty string")
             return
+        self._titles[session_id] = stored
         if session_id in self._sessions:
             self._notify_title_change(session_id, stored)
         self._reply(msg_id, {"title": stored})
 
     def _notify_title_change(self, session_id: Any, title: str) -> None:
         """Hook: the `session_info_update` for a title set on a live session, sent before the
-        `session/set_title` response (session-list.mdx:162-165). Live, not recorded."""
+        `session/set_title` response (session-list.mdx:164-167). Live, not recorded."""
         self._notify(
             "session/update",
             {"sessionId": session_id, "update": {"sessionUpdate": "session_info_update", "title": title}},
@@ -925,7 +1044,7 @@ class ConformingAgent:
 
     def _handle_resume_session(self, msg_id: Any, params: dict[str, Any]) -> None:
         # A session is resumable while it is live or closed on this connection; a deleted or
-        # never-created one is `-32002` (`error.mdx:56`).
+        # never-created one is `-32002` (`error.mdx:58`).
         session_id = params.get("sessionId")
         restored = self._restore(session_id, params.get("cwd"))
         if session_id not in self._sessions and session_id not in self._closed_sessions:
@@ -943,6 +1062,7 @@ class ConformingAgent:
             return
         if session_id in self._closed_sessions:
             self._sessions[session_id] = self._closed_sessions.pop(session_id)
+        self._touch(session_id)
         self._apply_initial_config(params)
         if self._should_replay(params.get("replayFrom")):
             self._replay_history(session_id)
@@ -977,7 +1097,7 @@ class ConformingAgent:
         return isinstance(replay_from, dict) and replay_from.get("type") == "start"
 
     def _send_replay_complete(self, session_id: Any) -> None:
-        """Hook: the one `replay_complete` marking the end of the replay (session-setup.mdx:379).
+        """Hook: the one `replay_complete` marking the end of the replay (session-setup.mdx:378).
         Live, not recorded."""
         self._notify(
             "session/update", {"sessionId": session_id, "update": {"sessionUpdate": "replay_complete"}}
@@ -991,19 +1111,22 @@ class ConformingAgent:
 
     def _send_resume_session_info(self, session_id: Any) -> None:
         """Hook: the current `session_info_update` every successful resume sends after any
-        replay and before responding (session-setup.mdx:443-446). Live state, not recorded."""
+        replay and before responding (session-setup.mdx:444-447). Live state, not recorded."""
         self._notify(
             "session/update",
             {
                 "sessionId": session_id,
-                "update": {"sessionUpdate": "session_info_update", "title": "TCK fixture session"},
+                "update": {
+                    "sessionUpdate": "session_info_update",
+                    "title": self._titles.get(session_id, "TCK fixture session"),
+                },
             },
         )
 
     def _resume_background(self, session_id: Any) -> None:
         """For `background_on_resume`: the session has one unfinished background tool call when
         it is resumed. List it (so the snapshot reports it) and announce it
-        (session-setup.mdx:431). Idempotent across repeated resumes. With
+        (session-setup.mdx:432). Idempotent across repeated resumes. With
         `background_outlives_turn="keep"` the session's still-listed work is announced again."""
         if self._background_outlives_turn == "keep":
             for item in self._background.get(session_id, []):
@@ -1035,8 +1158,11 @@ class ConformingAgent:
 
     def _handle_fork_session(self, msg_id: Any, params: dict[str, Any]) -> None:
         source_id = params.get("sessionId")
+        if self._is_child_session(source_id):
+            self._error(msg_id, -32602, "Invalid params: a child session cannot be forked")
+            return
         if source_id not in self._sessions and source_id not in self._closed_sessions:
-            self._unknown_session(msg_id, source_id)  # ACP-FORK-203
+            self._unknown_session(msg_id, source_id)  # ACP-FORK-003
             return
         if self._fork_cursor_rejected(msg_id, params):
             return
@@ -1047,10 +1173,17 @@ class ConformingAgent:
         self._session_count += 1
         session_id = f"sess-{self._session_count:04d}"
         self._sessions[session_id] = params.get("cwd", "")
+        self._touch(session_id)
         self._history[session_id] = [dict(update) for update in self._history.get(source_id, [])]
+        self._primed_message_ids[session_id] = set(self._primed_message_ids.get(source_id, set()))
         self._fork_background(source_id, session_id)
         self._apply_initial_config(params)
         self._reply(msg_id, {"sessionId": session_id, **self._fork_state_fields()})
+
+    def _is_child_session(self, session_id: Any) -> bool:
+        """Whether `session_id` names a child (subagent) session of this agent: one a
+        `subagent_update` announced. Such a session is never forked (session-fork.mdx:137)."""
+        return session_id in self._child_sessions
 
     def _fork_cursor_rejected(self, msg_id: Any, params: dict[str, Any]) -> bool:
         """Answer `-32602` and return `True` when `session/fork` names a `cursorId` the source did
@@ -1064,7 +1197,7 @@ class ConformingAgent:
 
     def _cursor_rejected(self, session_id: Any, cursor_id: Any) -> bool:
         """Hook: this agent issues no cursor, so every `cursorId` is one it did not issue
-        (prompt-lifecycle.mdx:999). `_cursors.py` overrides it to know the cursors it announced."""
+        (prompt-lifecycle.mdx:1023). `_cursors.py` overrides it to know the cursors it announced."""
         return True
 
     def _fork_background(self, source_id: Any, session_id: Any) -> None:
@@ -1119,6 +1252,8 @@ class ConformingAgent:
             self._finish_turn(session_id, "cancelled")
         cwd = self._sessions.pop(session_id, None) or self._closed_sessions.pop(session_id, None)
         self._history.pop(session_id, None)
+        self._titles.pop(session_id, None)
+        self._activity.pop(session_id, None)
         self._archived.discard(session_id)
         path = self._store_path(cwd)
         if self._persist_sessions and path is not None:
@@ -1140,7 +1275,7 @@ class ConformingAgent:
         # ACP-CONFIG-002: replies with the *complete*, updated `configOptions` list, not just
         # the entry that changed. ACP-CONFIG-207/208/209: an unknown `configId`, or a value that
         # is invalid for the option (undeclared select value, mismatched or unsupported `type`),
-        # gets `-32602` with the configuration untouched (session-config-options.mdx:249).
+        # gets `-32602` with the configuration untouched (session-config-options.mdx:250).
         session_id = params.get("sessionId")
         if session_id not in self._sessions:
             self._unknown_session(msg_id, session_id)
@@ -1173,7 +1308,7 @@ class ConformingAgent:
         return self._current_config_options()
 
     def _reply_config_set(self, msg_id: Any, session_id: Any, config_id: Any) -> None:
-        """Hook: session-config-options.mdx:390-394 -- the duplicate `config_option_update`
+        """Hook: session-config-options.mdx:393-397 -- the duplicate `config_option_update`
         goes out before the response."""
         options = self._config_set_options(config_id)
         self._send_update(session_id, {"sessionUpdate": "config_option_update", "configOptions": options})
@@ -1212,6 +1347,7 @@ class ConformingAgent:
         if session_id in self._hanging_sessions:
             self._prompt_while_busy(msg_id, params)
             return
+        self._touch(session_id)
         self._message_count += 1
         message_id = f"msg-{self._message_count:04d}"
         self._record_key(session_id, key, message_id)
@@ -1279,6 +1415,7 @@ class ConformingAgent:
                 "title": "Reading a file",
                 "kind": "read",
                 "status": "in_progress",
+                "locations": [{"path": "/tmp/a.txt", "line": 1}],
                 "capabilities": {"cancel": {}},
             },
         )
@@ -1381,7 +1518,7 @@ class ConformingAgent:
     @staticmethod
     def _key_rejection(key: Any) -> tuple[int, str] | None:
         """Hook: an `idempotencyKey` that is present (not omitted or `null`) but not a string of 1
-        to 255 characters is `-32602`, never treated as omitted (prompt-lifecycle.mdx:441;
+        to 255 characters is `-32602`, never treated as omitted (prompt-lifecycle.mdx:460;
         `ACP-PROMPT-213`)."""
         if key is None or (isinstance(key, str) and 1 <= len(key) <= 255):
             return None
@@ -1390,32 +1527,32 @@ class ConformingAgent:
     @staticmethod
     def _key_scope(session_id: Any) -> Any:
         """Hook: what a key is recorded under. A key is scoped to its session
-        (prompt-lifecycle.mdx:461; `ACP-PROMPT-217`)."""
+        (prompt-lifecycle.mdx:480; `ACP-PROMPT-217`)."""
         return session_id
 
     def _recorded_message_id(self, session_id: Any, key: Any) -> str | None:
         """Hook: the `messageId` of the message inserted with `key` in this session, else `None`
-        (prompt-lifecycle.mdx:451-452; `ACP-PROMPT-212`/`214`)."""
+        (prompt-lifecycle.mdx:470-471; `ACP-PROMPT-212`/`214`)."""
         if not isinstance(key, str):
             return None
         return self._recorded_keys.get(self._key_scope(session_id), {}).get(key)
 
     def _record_key(self, session_id: Any, key: Any, message_id: str) -> None:
-        """Record `key` with the message inserted for it (prompt-lifecycle.mdx:451)."""
+        """Record `key` with the message inserted for it (prompt-lifecycle.mdx:470)."""
         if not isinstance(key, str):
             return
         self._recorded_keys.setdefault(self._key_scope(session_id), {})[key] = message_id
         self._save_session_state(session_id)
 
     def _after_prompt_rejection(self, session_id: Any, params: dict[str, Any]) -> None:
-        """Hook: a rejected prompt records nothing for its key (prompt-lifecycle.mdx:456;
+        """Hook: a rejected prompt records nothing for its key (prompt-lifecycle.mdx:475;
         `ACP-PROMPT-219`)."""
 
     def _answer_recorded_key(
         self, msg_id: Any, session_id: Any, message_id: str, params: dict[str, Any]
     ) -> None:
         """Hook: a retry of a recorded key (whatever its prompt: agents are not required to compare
-        prompts, prompt-lifecycle.mdx:457) gets the original `messageId` and inserts nothing."""
+        prompts, prompt-lifecycle.mdx:476) gets the original `messageId` and inserts nothing."""
         self._reply(msg_id, {"messageId": message_id})
 
     def _prompt_rejection(self, prompt: list[Any]) -> tuple[int, str] | None:
@@ -1432,7 +1569,7 @@ class ConformingAgent:
         )
 
     # Baseline content types, and the prompt capability each optional type needs
-    # (initialization.mdx:386-411).
+    # (initialization.mdx:406-431).
     _BASELINE_PROMPT_TYPES = frozenset({"text", "resource_link"})
     _PROMPT_CAPABILITY_FOR_TYPE = {
         "image": "image",
@@ -1443,7 +1580,7 @@ class ConformingAgent:
 
     def _unsupported_content_rejection(self, prompt: list[Any]) -> tuple[int, str] | None:
         """`-32602` for a block that is neither baseline nor advertised, or of an unknown type
-        (prompt-lifecycle.mdx:323)."""
+        (prompt-lifecycle.mdx:332)."""
         advertised = self._session_capability("prompt")
         for block in prompt:
             block_type = block.get("type") if isinstance(block, dict) else None
@@ -1460,7 +1597,7 @@ class ConformingAgent:
 
     def _unknown_skill_rejection(self, prompt: list[Any]) -> tuple[int, str] | None:
         """`-32602` for a `skill` block whose `name` is not one of the agent's skill entries
-        (slash-commands.mdx:255). Only reached once `skill` is advertised."""
+        (slash-commands.mdx:257). Only reached once `skill` is advertised."""
         listed = {cmd.get("name") for cmd in self._skill_commands}
         for block in prompt:
             if isinstance(block, dict) and block.get("type") == "skill" and block.get("name") not in listed:
@@ -1510,7 +1647,7 @@ class ConformingAgent:
     def _start_hung_background_work(self, session_id: Any) -> None:
         """For `background_outlives_turn="keep"`: a `__hang__` turn lists the session's background
         work on its first `running` snapshot, and it stays listed when `session/cancel` ends the
-        turn: that work is not covered (prompt-lifecycle.mdx:1446)."""
+        turn: that work is not covered (prompt-lifecycle.mdx:1471)."""
         if self._report_background_work and self._background_outlives_turn == "keep":
             self._list_background_item(session_id)
 
@@ -1587,10 +1724,33 @@ class ConformingAgent:
                 update = {"sessionUpdate": "terminal_update", "terminalId": item_id, "exitStatus": {"exitCode": 0}}
             self._send_update(session_id, update)
 
+    def _item_session_active(self, session_id: Any) -> bool:
+        """Whether `tool_call/cancel`/`terminal/cancel` may name `session_id`: a live session, or
+        a subagent's child session, announced with `subagent_update` (`error.mdx:62`) or holding
+        items of its own (a fixture registers those in `_open_tool_calls`/`_open_terminals`
+        without creating it). A closed session is not."""
+        try:
+            if session_id in self._sessions:
+                return True
+            if session_id in self._closed_sessions:
+                return False
+            return (
+                session_id in self._child_sessions
+                or session_id in self._open_tool_calls
+                or session_id in self._open_terminals
+            )
+        except TypeError:  # an unhashable `sessionId`
+            return False
+
     def _handle_tool_call_cancel(self, msg_id: Any, params: dict[str, Any]) -> None:
-        """`tool_call/cancel` (tool-calls.mdx:458-459): `{}` once accepted, then the
-        confirmation; `-32602` for an id that is not an open cancellable tool call."""
+        """`tool_call/cancel` (tool-calls.mdx:464-465): `{}` once accepted, then the
+        confirmation; `-32002` for a session that is not active (`_unknown_session`), checked
+        first (error.mdx:56-58), then `-32602` for an id that is not an open cancellable tool
+        call."""
         session_id, tool_call_id = params.get("sessionId"), params.get("toolCallId")
+        if not self._item_session_active(session_id):
+            self._unknown_session(msg_id, session_id)
+            return
         if tool_call_id not in self._open_tool_calls.get(session_id, []):
             self._error(msg_id, -32602, "Unknown, final or not cancellable tool call")
             return
@@ -1614,9 +1774,13 @@ class ConformingAgent:
         )
 
     def _handle_terminal_cancel(self, msg_id: Any, params: dict[str, Any]) -> None:
-        """`terminal/cancel` (tool-calls.mdx:604-605): `{}` once accepted, then the confirmation;
-        `-32602` for an id that is not a running cancellable terminal."""
+        """`terminal/cancel` (tool-calls.mdx:620-621): `{}` once accepted, then the confirmation;
+        `-32002` for a session that is not active (`_unknown_session`), checked first
+        (error.mdx:56-58), then `-32602` for an id that is not a running cancellable terminal."""
         session_id, terminal_id = params.get("sessionId"), params.get("terminalId")
+        if not self._item_session_active(session_id):
+            self._unknown_session(msg_id, session_id)
+            return
         if terminal_id not in self._open_terminals.get(session_id, []):
             self._error(msg_id, -32602, "Unknown, exited or not cancellable terminal")
             return
@@ -1680,7 +1844,7 @@ class ConformingAgent:
     def _finish_outlasting_background(self, session_id: Any) -> None:
         """For `background_outlives_turn="finish"`: the work ends after the turn's idle. Its final
         status is sent, it leaves the list, and the state is re-sent with the updated list
-        (prompt-lifecycle.mdx:215-216)."""
+        (prompt-lifecycle.mdx:219-220)."""
         tool_call_id = self._outlasting_background.pop(session_id, None)
         if tool_call_id is None:
             return
@@ -1690,7 +1854,7 @@ class ConformingAgent:
 
     def _start_background_after_idle(self, session_id: Any) -> None:
         """Hook for `background_after_idle`: background work starts while the session is `idle`.
-        The item is announced, the state is re-sent with it listed (prompt-lifecycle.mdx:215),
+        The item is announced, the state is re-sent with it listed (prompt-lifecycle.mdx:219),
         then it ends and the state is re-sent without it, leaving nothing live."""
         tool_call_id = self._list_background_item(session_id)
         self._resend_background_state(session_id)
@@ -1700,7 +1864,7 @@ class ConformingAgent:
 
     def _resend_background_state(self, session_id: Any) -> None:
         """Hook: the repeated `idle` snapshot (no new stop reason) that follows a change of the
-        background list (prompt-lifecycle.mdx:215)."""
+        background list (prompt-lifecycle.mdx:219)."""
         self._send_idle_update(session_id, None)
 
     def _announce_background_item(self, session_id: Any, tool_call_id: str) -> None:
@@ -1772,6 +1936,8 @@ class ConformingAgent:
     def _send_update(self, session_id: Any, update: dict[str, Any]) -> None:
         if self._report_background_work and update.get("sessionUpdate") == "state_update":
             update = self._with_background(session_id, update)
+        if update.get("sessionUpdate") == "subagent_update" and isinstance(update.get("sessionId"), str):
+            self._child_sessions.add(update["sessionId"])
         self._record_history(session_id, update)
         self._notify("session/update", {"sessionId": session_id, "update": update})
 
@@ -1816,18 +1982,29 @@ class AsksPermissionAgent(ConformingAgent):
 
     `session/cancel` while blocked stops waiting: it withdraws the request with
     `$/cancel_request` and ends the work as for a `cancelled` outcome, without the answer
-    (prompt-lifecycle.mdx:1452). `session/close` withdraws it the same way before responding
-    (session-setup.mdx:476). A late answer is ignored. The self-test for `ACP-PERM-201`/
+    (prompt-lifecycle.mdx:1477). `session/close` withdraws it the same way before responding
+    (session-setup.mdx:477). A late answer is ignored. The self-test for `ACP-PERM-201`/
     `ACP-PATCH-209`/`ACP-STATE-205`/`ACP-CANCEL-209`/`ACP-CANCEL-213`/`ACP-CLOSE-205`.
 
     With `permission_tool_call=True` the request carries a `tool_call` subject that creates a
     `pending` tool call. The tool call ends `completed` only when the answer selects an offered
-    `allow_*` option, else `cancelled` (tool-calls.mdx:340,346-347,423): the self-test for
-    `ACP-PERM-203`/`ACP-PERM-002`.
+    `allow_*` option, else `cancelled` (tool-calls.mdx:344,349-354,429): the self-test for
+    `ACP-PERM-203`/`ACP-PERM-002`. An approved tool call reports `in_progress` before
+    `completed`.
+
+    With `per_request_option_ids=True` (opt-in) each request's `optionId`s carry the request's
+    number (`allow-once-2`), so an id offered on an earlier request is absent from a later one:
+    the self-test for the `stale_option` policy. The default keeps constant ids, which that
+    policy cannot probe.
     """
 
-    def __init__(self, *, permission_tool_call: bool = False, **kwargs: Any) -> None:
+    def __init__(
+        self, *, permission_tool_call: bool = False, per_request_option_ids: bool = False, **kwargs: Any
+    ) -> None:
         super().__init__(**kwargs)
+        self._per_request_option_ids = per_request_option_ids
+        self._offered_options: dict[Any, list[dict[str, Any]]] = {}  # request id -> options sent
+        self._answered_options: list[dict[str, Any]] = []  # the options of the request being answered
         self._perm_counter = 0
         self._pending_permission: dict[str, Any] | None = None
         self._permission_tool_call = permission_tool_call
@@ -1851,6 +2028,7 @@ class AsksPermissionAgent(ConformingAgent):
             "title": "Allow this action?",
             "options": self._permission_options(),
         }
+        self._offered_options[perm_id] = params["options"]
         subject = self._permission_subject()
         if subject is not None:
             params["subject"] = subject
@@ -1874,12 +2052,12 @@ class AsksPermissionAgent(ConformingAgent):
         }
 
     def _approves(self, outcome: dict[str, Any]) -> bool:
-        """Whether `outcome` selects an offered `allow_*` option; an unmatched `optionId` is not
-        approval (tool-calls.mdx:346-347)."""
+        """Whether `outcome` selects an `allow_*` option offered in the request being answered; an
+        unmatched `optionId` is not approval (tool-calls.mdx:349-354)."""
         return outcome.get("outcome") == "selected" and any(
             option.get("optionId") == outcome.get("optionId")
             and str(option.get("kind")).startswith("allow")
-            for option in self._permission_options()
+            for option in self._answered_options
         )
 
     def _permission_tool_call_status(self, outcome: Any) -> str:
@@ -1889,6 +2067,12 @@ class AsksPermissionAgent(ConformingAgent):
     def _settle_permission_tool_call(self, session_id: Any, outcome: Any) -> None:
         tool_call_id, self._permission_tool_call_id = self._permission_tool_call_id, None
         if tool_call_id is not None:
+            if self._permission_tool_call_status(outcome) == "completed":
+                # An approved operation runs before it completes.
+                self._send_update(
+                    session_id,
+                    {"sessionUpdate": "tool_call_update", "toolCallId": tool_call_id, "status": "in_progress"},
+                )
             self._send_update(
                 session_id,
                 {
@@ -1904,9 +2088,10 @@ class AsksPermissionAgent(ConformingAgent):
         return f"perm-{self._perm_counter}"
 
     def _permission_options(self) -> list[dict[str, Any]]:
+        suffix = f"-{self._perm_counter}" if self._per_request_option_ids else ""
         return [
-            {"optionId": "allow-once", "name": "Allow", "kind": "allow_once"},
-            {"optionId": "reject-once", "name": "Reject", "kind": "reject_once"},
+            {"optionId": f"allow-once{suffix}", "name": "Allow", "kind": "allow_once"},
+            {"optionId": f"reject-once{suffix}", "name": "Reject", "kind": "reject_once"},
         ]
 
     def _handle_response(self, message: dict[str, Any]) -> None:
@@ -1914,6 +2099,7 @@ class AsksPermissionAgent(ConformingAgent):
         if pending is None or message.get("id") != pending["perm_id"]:
             return  # not a reply to our own outstanding permission request
         self._pending_permission = None
+        self._answered_options = self._offered_options.get(pending["perm_id"], [])
         result = message.get("result") or {}
         answer = result.get("outcome") if isinstance(result.get("outcome"), dict) else {}
         self._permission_approved = self._approves(answer)

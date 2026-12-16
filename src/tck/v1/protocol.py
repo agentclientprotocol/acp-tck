@@ -21,7 +21,7 @@ other's constant.
 
 SCHEMA_DIR = Path(__file__).parent / "schema"
 
-SCHEMA_REVISION = "3ea94133bb4e7cfdb1105df75660ff83e66acf62"
+SCHEMA_REVISION = "6cfd016aa671d049c7ae35a0354f09b68168050c"
 """The spec commit the vendored `schema/{schema,meta}.unstable.json` -- and every requirement
 citation in `tck.v1.requirements` -- are pinned to (see `schema/VENDORED.md`). Single source of
 truth: `tck.v1.requirements.SPEC_REVISION` and `Report.schema_revision` both read it from here."""
@@ -133,7 +133,59 @@ CLIENT_NOTIFICATIONS: frozenset[str] = _notification_methods("AgentNotification"
 
 
 ERROR_CODES: frozenset[int] = _const_members("ErrorCode")
-"""The named `ErrorCode` values (`error.mdx`'s codes plus `-32800`); any other code is "other"."""
+"""The named `ErrorCode` values (`error.mdx`'s codes, including the unstable `-32003` and `-32004`);
+any other code is "other"."""
 
 AUTH_STATES: frozenset[str] = _const_members("AuthState")
 """The defined `AuthState` values; any other string must start with `_`."""
+
+
+_HEX_LOWER = frozenset("0123456789abcdef")
+
+
+def _is_lower_hex(text: str, length: int) -> bool:
+    return len(text) == length and all(ch in _HEX_LOWER for ch in text)
+
+
+def is_valid_traceparent(value: Any) -> bool:
+    """W3C Trace Context `traceparent`: `version-trace_id-parent_id-trace_flags`, lowercase hex
+    (2, 32, 16 and 2 digits), version `ff` invalid, trace id and parent id not all zeros. Version
+    `00` is exactly those four fields; a later version may append `-<more>` after them
+    (https://www.w3.org/TR/trace-context/#traceparent-header-field-values)."""
+    if not isinstance(value, str) or len(value) < 55:
+        return False
+    version, trace_id, parent_id, flags = value[0:2], value[3:35], value[36:52], value[53:55]
+    if not (value[2] == value[35] == value[52] == "-"):
+        return False
+    if not (
+        _is_lower_hex(version, 2)
+        and _is_lower_hex(trace_id, 32)
+        and _is_lower_hex(parent_id, 16)
+        and _is_lower_hex(flags, 2)
+    ):
+        return False
+    if version == "ff" or trace_id == "0" * 32 or parent_id == "0" * 16:
+        return False
+    if len(value) == 55:
+        return True
+    return version != "00" and value[55] == "-"
+
+
+W3C_META_KEYS = frozenset({"traceparent", "tracestate", "baggage"})
+"""The root `_meta` keys reserved for W3C trace context (`extensibility.mdx:37-41`)."""
+
+
+def judge_w3c_meta(meta: dict[str, Any]) -> tuple[int, list[str]]:
+    """`(keys judged, problems)` for the root W3C keys of one `_meta` object. A `null` value is
+    skipped: it is equivalent to the key being omitted."""
+    judged = 0
+    problems: list[str] = []
+    for key in sorted(W3C_META_KEYS):
+        value = meta.get(key)
+        if value is None:
+            continue
+        judged += 1
+        valid = is_valid_traceparent(value) if key == "traceparent" else isinstance(value, str)
+        if not valid:
+            problems.append(f"{key}={value!r}")
+    return judged, problems

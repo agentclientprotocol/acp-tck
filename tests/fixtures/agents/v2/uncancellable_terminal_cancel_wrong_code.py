@@ -2,7 +2,7 @@
 """Non-conforming fixture: like `conforming_full.py`, a `__hang__` turn starts a cancellable tool
 call and terminal and a live tool call and terminal that advertise no `cancel`, but
 `terminal/cancel` for the terminal without `cancel` is rejected with `-32603` instead of `-32602`
-(tool-calls.mdx:605). The rejection itself is right, so FAILs exactly the ADVISORY
+(tool-calls.mdx:621). The rejection itself is right, so FAILs exactly the ADVISORY
 `ACP-TERMCANCEL-209`. Within the `-k` scope of the `test_item_controls.py` module, with
 `--cancel-prompt __hang__`.
 """

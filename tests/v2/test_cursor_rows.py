@@ -1,4 +1,4 @@
-"""Unit tests for the v2 ACP-CURSOR-001/002 judging over a synthetic transcript."""
+"""Unit tests for the v2 ACP-CURSOR-001/002/004 and ACP-FORK-005 judging over a synthetic transcript."""
 
 from __future__ import annotations
 
@@ -10,6 +10,10 @@ from tck.v2.conformance.test_cursors import (
     CursorsConnection,
     _replayed_cursors,
     anchor_problems,
+    end_cursor_findings,
+    end_cursors,
+    last_entity,
+    missing_fork_end_cursor,
     unreported_anchor_problems,
 )
 
@@ -38,6 +42,7 @@ def _reply(request_id: int, *, ok: bool = True) -> tuple[Direction, dict[str, An
 
 
 _REPLAY_COMPLETE = _update({"sessionUpdate": "replay_complete"})
+_IDLE = _update({"sessionUpdate": "state_update", "state": "idle", "stopReason": "end_turn"})
 _TOOL = _update({"sessionUpdate": "tool_call_update", "toolCallId": "t1", "title": "Read"})
 _TOOL_ANCHOR = {"type": "tool_call", "toolCallId": "t1", "position": "after"}
 _COMPACTION = _update({"sessionUpdate": "compaction_update", "compactionId": "k1", "status": "completed"})
@@ -59,7 +64,8 @@ def _connection(*lines: tuple[Direction, dict[str, Any]]) -> CursorsConnection:
         request_id = lines[start][1]["id"]
         ok = any(message.get("id") == request_id and "result" in message for _d, message in lines[start + 1 : end])
         resumes.append((start, end, ok))
-    return CursorsConnection(transcript, _SESSION, tuple(resumes), None)
+    turn_ends = tuple(index for index, (_d, message) in enumerate(lines) if message == _IDLE[1])
+    return CursorsConnection(transcript, _SESSION, tuple(resumes), None, turn_ends)
 
 
 def test_tool_call_compaction_and_session_message_anchors_are_conforming():
@@ -195,3 +201,86 @@ def test_a_malformed_update_inside_a_replay_is_ignored():
     )
     assert anchor_problems(connection) == []
     assert unreported_anchor_problems(connection) == []
+
+
+# --- ACP-FORK-005: the end cursor of each turn and replay ---
+
+_MESSAGE = _update({"sessionUpdate": "agent_message_chunk", "messageId": "m1", "content": {"type": "text", "text": "x"}})
+_MESSAGE_AFTER = {"type": "agent_message", "messageId": "m1", "position": "after"}
+_FORK = {"fork": {}}
+
+
+def test_end_cursor_before_the_idle_conforms():
+    connection = _connection(_MESSAGE, _cursor("c1", _MESSAGE_AFTER, capabilities=_FORK), _IDLE)
+    assert end_cursor_findings(connection) == (1, [])
+    assert missing_fork_end_cursor(connection) is None
+
+
+def test_end_cursor_after_the_idle_or_without_fork_or_before_the_entity_is_a_finding():
+    late = _connection(_MESSAGE, _IDLE, _cursor("c1", _MESSAGE_AFTER, capabilities=_FORK))
+    judged, problems = end_cursor_findings(late)
+    assert judged == 1 and len(problems) == 1 and "prompt turn 1" in problems[0] and "agent_message 'm1'" in problems[0]
+    assert missing_fork_end_cursor(late) is None  # a fork cursor `after` an entity was announced, just late
+    no_fork = _connection(_MESSAGE, _cursor("c1", _MESSAGE_AFTER, capabilities={"rewind": {}}), _IDLE)
+    assert end_cursor_findings(no_fork)[0] == 1 and len(end_cursor_findings(no_fork)[1]) == 1
+    cleared = _connection(
+        _MESSAGE, _cursor("c1", _MESSAGE_AFTER, capabilities=_FORK), _cursor("c1", capabilities=None), _IDLE
+    )
+    assert len(end_cursor_findings(cleared)[1]) == 1
+    before = _connection(_MESSAGE, _cursor("c1", {**_MESSAGE_AFTER, "position": "before"}, capabilities=_FORK), _IDLE)
+    assert len(end_cursor_findings(before)[1]) == 1
+
+
+def test_the_last_entity_is_the_one_reported_last_by_first_report():
+    """A later update of an entity already reported does not make it the last one; a tool call
+    reported after the message is."""
+    update = _update({"sessionUpdate": "tool_call_update", "toolCallId": "t1"})
+    connection = _connection(_TOOL, _MESSAGE, update, _IDLE)
+    assert last_entity(connection.transcript, _SESSION, (0, 3)) == ("agent_message", "m1")
+    after_tool = _connection(_MESSAGE, _TOOL, _cursor("c1", _TOOL_ANCHOR, capabilities=_FORK), _IDLE)
+    assert last_entity(after_tool.transcript, _SESSION, (0, 3)) == ("tool_call", "t1")
+    assert end_cursor_findings(after_tool) == (1, [])
+    anchored_to_the_message = _connection(
+        _MESSAGE, _TOOL, _cursor("c1", _MESSAGE_AFTER, capabilities=_FORK), _IDLE
+    )
+    assert len(end_cursor_findings(anchored_to_the_message)[1]) == 1
+
+
+def test_a_window_whose_last_entity_has_no_id_or_no_entity_is_not_judged():
+    anonymous = _update({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "x"}})
+    for lines in ((anonymous, _IDLE), (_MESSAGE, anonymous, _IDLE), (_IDLE,)):
+        assert end_cursor_findings(_connection(*lines)) == (0, [])
+    assert end_cursors(_connection(anonymous, _IDLE).transcript, _SESSION, (0, 1)) is None
+
+
+def test_replay_end_needs_the_cursor_inside_the_replay_and_a_failed_resume_is_not_judged():
+    replayed = _connection(_resume(5), _MESSAGE, _cursor("c1", _MESSAGE_AFTER, capabilities=_FORK), _REPLAY_COMPLETE, _reply(5))
+    assert end_cursor_findings(replayed) == (1, [])
+    missing = _connection(_resume(5), _MESSAGE, _REPLAY_COMPLETE, _cursor("c1", _MESSAGE_AFTER, capabilities=_FORK), _reply(5))
+    judged, problems = end_cursor_findings(missing)
+    assert judged == 1 and "session/resume replay 1" in problems[0]
+    earlier_cursor_only = _connection(
+        _MESSAGE, _cursor("c1", _MESSAGE_AFTER, capabilities=_FORK), _resume(5), _MESSAGE, _REPLAY_COMPLETE, _reply(5)
+    )
+    assert len(end_cursor_findings(earlier_cursor_only)[1]) == 1  # the replay must announce it again
+    failed = _connection(_resume(5), _MESSAGE, _reply(5, ok=False))
+    assert end_cursor_findings(failed) == (0, [])
+
+
+def test_a_turn_with_no_fork_cursor_after_an_entity_announced_at_all_is_a_finding():
+    """The outright finding: no cursor, or none that forks `after`, whether or not the turn reported
+    an entity ID."""
+    anonymous = _update({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "x"}})
+    for lines in (
+        (_MESSAGE, _IDLE),
+        (anonymous, _IDLE),
+        (_MESSAGE, _cursor("c1", _MESSAGE_AFTER, capabilities={"rewind": {}}), _IDLE),
+        (_MESSAGE, _cursor("c1", {**_MESSAGE_AFTER, "position": "before"}, capabilities=_FORK), _IDLE),
+    ):
+        assert missing_fork_end_cursor(_connection(*lines)) is not None, lines
+    assert "no cursor_update at all" in missing_fork_end_cursor(_connection(_MESSAGE, _IDLE))
+
+
+def test_no_outright_finding_without_an_ended_turn():
+    assert missing_fork_end_cursor(_connection(_MESSAGE)) is None
+    assert missing_fork_end_cursor(_connection(_resume(5), _MESSAGE, _reply(5))) is None  # a replay is not a turn

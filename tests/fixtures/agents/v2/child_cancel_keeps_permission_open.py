@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: `cancellable_subagent_asks.py`, except a stopped child leaves its pending
-permission request open instead of cancelling it with `$/cancel_request` (subagents.mdx:417). It
+permission request open instead of cancelling it with `$/cancel_request` (subagents.mdx:421). It
 still confirms the cancellation. FAILs exactly `ACP-SUBAGENT-204` within the `-k` scope of the
 `test_subagent_controls.py` module, with `--cancel-prompt __hang__`.
 """

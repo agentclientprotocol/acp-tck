@@ -2,7 +2,7 @@
 """Non-conforming fixture: `exposes_subagent.py`, except `session/close` responds without
 withdrawing the child's still-unanswered permission requests. Before it responds the Agent MUST
 cancel the pending permission requests of the closed session's descendants with
-`$/cancel_request` (subagents.mdx:427). FAILs exactly `ACP-SUBAGENT-203`.
+`$/cancel_request` (subagents.mdx:431). FAILs exactly `ACP-SUBAGENT-203`.
 """
 
 import sys

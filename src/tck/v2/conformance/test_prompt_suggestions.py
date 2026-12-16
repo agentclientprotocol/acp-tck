@@ -22,6 +22,7 @@ from typing import Any
 import pytest
 
 from tck.common.harness import AgentExited, AgentTimeout, Direction
+from tck.common.plugin import reraise_cached
 from tck.v2.validation import validate_def_value
 
 from ._helpers import (
@@ -38,7 +39,7 @@ _FIRST_PROMPT_TEXT = "Summarize what you can help me with in this project."
 _SECOND_PROMPT_TEXT = "Thanks. What would you suggest we do next in this project?"
 _ALLOWED_BLOCK_TYPES = ("text", "resource_link")
 """The content blocks a suggestion may hold when the client advertised `promptSuggestions: {}`
-and no per-type opt-in (`docs/protocol/v2/draft/prompt-lifecycle.mdx:747-748`)."""
+and no per-type opt-in (`docs/protocol/v2/draft/prompt-lifecycle.mdx:768-769`)."""
 
 _CONNECTION_KEY = pytest.StashKey[dict[str, Any]]()
 """The run's one connection, in `config.stash`: `connection` once it completed, or `error` (the
@@ -92,7 +93,7 @@ async def suggestions_connection(request, agent_launch, tmp_path) -> Suggestions
     reused by the rest. An error or SKIP that ended it is re-raised for each row."""
     cache = request.config.stash.setdefault(_CONNECTION_KEY, {})
     if "error" in cache:
-        raise cache["error"]
+        reraise_cached(cache["error"])
     if "connection" not in cache:
         try:
             cache["connection"] = await _make_connection(agent_launch, tmp_path)

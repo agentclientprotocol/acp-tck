@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Conforming fixture: advertises `fork` and `loadSession` but never announces a cursor, and
+"""Near-conforming fixture: advertises `fork` and `loadSession` but never announces a cursor, and
 `session/fork` rejects any `cursorId` with `-32602` since none was issued. ACP-CURSOR-003 probes
-it all the same (literal reading of the rule) and PASSes; ACP-CURSOR-004 SKIPs.
+it all the same (literal reading of the rule) and PASSes; ACP-CURSOR-004 SKIPs. A prompt turn ends with a
+result and no fork-capable `after` cursor was announced at all, so the ADVISORY ACP-FORK-005 FAILs (a WARN:
+the verdict stays CONFORMANT).
 """
 
 import sys

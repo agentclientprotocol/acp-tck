@@ -3,7 +3,7 @@
 the listed child's `subagent_update` at the end of the replay, before the session's
 `replay_complete`, and none after it. A replayed `subagent_update` is historical and never delivers
 the child's current state, so the current one must follow `replay_complete`
-(session-setup.mdx:431). A resume without replay still announces the child before the snapshot.
+(session-setup.mdx:432). An empty replay sends nothing before its marker (session-setup.mdx:379). A resume without replay still announces the child before the snapshot.
 FAILs exactly `ACP-RESUME-224` within its `-k` scope.
 """
 
@@ -23,6 +23,8 @@ class ResumeBackgroundChildAnnouncedInReplayAgent(ResumeListsBackgroundSubagentA
 
     def _replay_history(self, session_id: Any) -> None:
         super()._replay_history(session_id)
+        if not self._history.get(session_id):
+            return
         super()._announce_resume_child(session_id, f"{session_id}-bg-child")
         self._announced_in_replay = True
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: its terminal keeps advertising `capabilities.cancel` after it reports
 `exitStatus` (as `keeps_cancel_after_final.py`), and a further `terminal/cancel` for it is
-rejected with `-32603` instead of `-32602` (tool-calls.mdx:605). The rejection itself is right, so
+rejected with `-32603` instead of `-32602` (tool-calls.mdx:621). The rejection itself is right, so
 FAILs exactly the ADVISORY `ACP-TERMCANCEL-205`. Within the `-k` scope of the
 `test_item_controls.py` module, with `--cancel-prompt __hang__`.
 """
@@ -31,6 +31,9 @@ class ExitedTerminalCancelWrongCodeAgent(ConformingAgent):
         )
 
     def _handle_terminal_cancel(self, msg_id: Any, params: dict[str, Any]) -> None:
+        if not self._item_session_active(params.get("sessionId")):
+            self._unknown_session(msg_id, params.get("sessionId"))  # error.mdx:56-58, before the item
+            return
         item_id = str(params.get("terminalId", ""))
         if item_id.startswith("term-live-") and item_id not in self._open_terminals.get(params.get("sessionId"), []):
             self._error(msg_id, -32603, "Internal error")  # a final terminal that still advertises `cancel`

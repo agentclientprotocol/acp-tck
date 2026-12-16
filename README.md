@@ -16,7 +16,7 @@ See ["What is covered"](#what-is-covered) below for the exact per-version breakd
 > [!NOTE]
 > This project is in an experimental state. It does not provide 100% coverage. Requirements, CLI options, the JSON
 > report format, and verdicts may change without notice, and a result from this TCK is not an official statement of ACP conformance.
-> The v2 suite tracks a draft version of the protocol and is especially likely to change.
+> v2 is in Preview upstream (schema `2.0.0-beta.N`). The v2 suite checks the v2 *draft* pages and the unstable schema, which may still change, so it is especially likely to change.
 
 ## Install and run
 
@@ -114,7 +114,9 @@ ends), cancels the first tool call and the first terminal it finds, then sends `
 tool call (or terminal) has advertised `cancel`, it also sends one `tool_call/cancel` (`terminal/cancel`) for an id no
 update announced and one for the first live item of that kind that does not advertise `cancel`, which the agent must
 reject. After an accepted cancel, once the item reports a final status, it sends one more cancel for it, which the agent
-must also reject (`ACP-TOOLCANCEL-210`/`ACP-TERMCANCEL-210`). With the default essay prompt an agent essentially never
+must also reject (`ACP-TOOLCANCEL-210`/`ACP-TERMCANCEL-210`). After an answered cancel it also re-sends the
+`tool_call/cancel` (`terminal/cancel`) request with an unknown `sessionId` (`_tck_unknown_session`), which must get
+`-32002` (`ACP-TOOLCANCEL-212`/`ACP-TERMCANCEL-212`). With the default essay prompt an agent essentially never
 has such an item, so those tests report `SKIPPED` ("no tool call advertised `capabilities.cancel` while still live"). To
 exercise them, choose a prompt that makes the agent start a long-running cancellable command or background task.
 
@@ -136,7 +138,7 @@ a prompt that makes the agent delegate to a long-running subagent; with the defa
 Prompt text for the turn on the connection that advertises `clientCapabilities.subagents`, replacing a short built-in
 text (default: unchanged). That one turn is what the `ACP-SUBAGENT-*` rows and `ACP-LIST-004` judge (in version 1 also
 `session/load` replay when the agent supports it); after it, the TCK probes the announced children directly (requests
-naming a child, `session/close`/`delete` of a child, `session/list`). Without a child they report `SKIPPED`, so pick a
+naming a child, `session/fork`/`close`/`delete` of a child, `session/list`). Without a child they report `SKIPPED`, so pick a
 prompt that makes the agent delegate to a subagent. A prompt that produces no child leaves them `SKIPPED`, since
 exposing subagents is optional.
 
@@ -158,7 +160,10 @@ an ordinary prompt; `ACP-RESUME-223`, `225` and `226` then need a child to judge
 Authenticates with this method id (one advertised in `initialize`'s `authMethods`) right after `initialize`, before any
 session-dependent test runs. Needed for any agent that gates `session/new` behind authentication - without it,
 session-dependent tests report `SKIPPED` with an "AUTH-GATED" hint and the run is forced `NOT CONFORMANT`, since those
-requirements were never actually exercised.
+requirements were never actually exercised. The same holds for an agent that gates only some requests (such as
+`session/list`) with `-32000`: the rows that need them SKIP, they do not FAIL.
+ADVISORY and INFORMATIONAL rows SKIP for the same reason without the `AUTH-GATED` marker, so they never force
+that verdict.
 
 If the login never answers within the timeout (an interactive login may stay pending), the tests SKIP with
 `AUTH-GATED:` and a hint instead of failing, and the run is blocked the same way. Use a non-interactive method or raise
@@ -282,28 +287,44 @@ spec commit recorded in `src/tck/v1/schema/VENDORED.md`.
 - `initialize` handshake and version negotiation, including the unsupported-version probe (`ACP-INIT-003`)
 - Session lifecycle: `session/new` (including stdio MCP servers: accepted and connected to), `session/load`,
   `session/resume`, `session/list`, `session/delete`, `session/close`, `session/archive`/`unarchive`,
-  `additionalDirectories`, `systemPrompt`
+  `session/fork` without a cursor (it succeeds, the new session is active, an unknown source gets `-32002`, `fork` comes
+  with `loadSession`, the source session stays unchanged), `session/set_title` (including a rename during a turn), `additionalDirectories` (absolute in `session/list`),
+  `systemPrompt` (a refusal is `-32602`)
 - `session/prompt` turns and `session/cancel`, including the cancellation race handling described above
-- Session `modes` and `configOptions`, `session/options`, and initial `configOptions` values on session setup
+- Session `modes` and `configOptions`, `session/options` (including for an inactive session and an unknown one), and
+  initial `configOptions` values on session setup (including a `boolean` entry with a string value)
 - Prompt content capabilities (`image`/`audio`/`embeddedContext`)
 - Permission requests (a rejected or unrecognised answer is not approval) and plan updates (markdown plans with an
   absolute `path`)
-- Prompt suggestions (`prompt_suggestions_update`) and session cursors (`cursor_update` anchors, and `session/fork`
-  rejecting a cursor the agent never issued)
+- Prompt suggestions (`prompt_suggestions_update`) and session cursors (`cursor_update` anchors, a fork-capable cursor
+  announced at the end of each turn and replay, and `session/fork` rejecting a cursor the agent never issued and
+  forking at the end-of-turn cursor with a fork point that stays fixed; `session/fork` also rejects a cursor that
+  only advertises `rewind`)
+- Session rewind (unstable): `session/rewind` has no agent capability, so an agent that announces a cursor
+  advertising `capabilities.rewind` to a client that advertised `session.rewind` is held to it: a cursor it never
+  issued, or one that lacks `rewind`, gets `-32602`; a successful rewind is preceded by `session_rewound` naming the
+  cursor; repeating it gets `-32602`; and no update follows for a removed entity (`ACP-REWIND-*`, which SKIP when
+  the agent announces no such cursor)
 - Authentication surface: `authMethods` (including `terminal` methods when the client enables them), `authenticate`,
-  `logout`, `auth/status`
+  `logout`, `auth/status` (also after `session/new`) and `auth/status_update` (sent after a login that changes the
+  status, never repeated, `not_required` and `authenticated` consistent with `session/new` and `accounts`)
+- Quota (unstable): an agent that advertises `quota` must answer `quota/status` after `initialize` with a valid
+  snapshot, not `-32601` (`ACP-QUOTA-001`), and should not send a `quota/status_update` equal to the previous update
+  (`ACP-QUOTA-003`, which SKIPs with fewer than two updates; a `quota/status` response is not an update)
 - Client-capability negatives: the agent must never call `fs/*`, `terminal/*`, or `elicitation/create`, or send
-  notice, compaction, plan, subagent, prompt-suggestion or cursor updates, when the client didn't advertise the
-  matching capability (`ACP-CLIENTCAP-001`..`009`)
-- Subagents (unstable): over a connection that advertises `clientCapabilities.subagents`, an agent that exposes a
+  notice, compaction, plan, subagent, prompt-suggestion, cursor or `session_rewound` updates (or a cursor advertising
+  `capabilities.rewind`), when the client didn't advertise the matching capability (`ACP-CLIENTCAP-001`..`011`; a
+  `plan: null` client counts as not advertising `plan`)
+- Subagents: over a connection that advertises `clientCapabilities.subagents`, an agent that exposes a
   child must announce it before any traffic for it, keep the association and `session` references consistent, report
   absolute directories and schema-valid state, reject requests that name a child, and never list one in `session/list`
   (`ACP-SUBAGENT-*`, `ACP-LIST-004`; they SKIP when the agent exposes no child)
-- Error codes: unknown sessions, requests before `initialize`, unadvertised methods, unknown modes and config values,
-  reserved-range codes
+- Error codes: unknown sessions (`session/set_title` and `session/status` included, and an empty title), requests before `initialize`,
+  unadvertised methods, unknown modes and config values, reserved-range codes
 - Extensibility and hygiene: `_`-prefixed custom methods must get a response (`ACP-EXT-001`), custom notifications
-  are ignored, `_meta` passthrough, unknown top-level keys (including on error objects), error message shape and
-  `-32602` for invalid params
+  are ignored, `_meta` passthrough, agent-sent W3C trace-context `_meta` keys (`traceparent`, `tracestate`,
+  `baggage`) carrying trace-context values (`ACP-META-002`, SKIPs when the agent emits none), unknown top-level keys
+  (including on error objects), error message shape and `-32602` for invalid params
 - Transport/JSON-RPC hygiene: stdio framing, envelope validation, unrecognised-method handling, no replies to
   notifications, `$/cancel_request` (unknown ids, and an in-flight `session/prompt`)
 - `INFORMATIONAL` probes (reported only, spec silent or reference agents disagree): malformed JSON, structurally-invalid
@@ -313,37 +334,68 @@ spec commit recorded in `src/tck/v1/schema/VENDORED.md`.
 
 ### v2
 
-v2 is checked against the upstream *draft* schema (the unstable superset, including RFD-gated fields and methods). Those
-extras are optional for agents, but are validated against the draft shapes when used. The schema is pinned to the spec
-commit recorded in `src/tck/v2/schema/VENDORED.md`.
+v2 is in Preview upstream (schema `2.0.0-beta.N`). The TCK checks the v2 *draft* pages and the unstable schema, which may
+still change, and the unstable schema includes RFD-gated fields and methods. Those extras are optional for agents, but are
+validated against the draft shapes when used. The schema is pinned to the spec commit recorded in
+`src/tck/v2/schema/VENDORED.md`.
 
 - `initialize` and version negotiation, including a v2-only agent's required behavior when asked for `1`, and the
-  initialization rules (requests before `initialize`, repeated `initialize`)
-- `session/new` baseline, MCP server config, `additionalDirectories`, `systemPrompt`
-- Core `session/prompt` turn/`state_update` lifecycle (turn completion via `state_update`, not the prompt response),
-  prompts sent during active work, and background work lists
+  initialization rules (requests before `initialize`, repeated `initialize`: one repeated after another request is
+  rejected with `-32600`, and a failed repeat, `-32022` included, leaves the earlier initialization in effect)
+- `session/new` baseline, MCP server config (a dead MCP server does not fail `session/new`; a relative stdio
+  `command` is rejected with `-32602`), `additionalDirectories`, `systemPrompt` (an unsupported mode or content block
+  is rejected with `-32602`), and the state of a new session that is not idle (reported after the response)
+- Core `session/prompt` turn/`state_update` lifecycle (turn completion via `state_update`, not the prompt response;
+  an `error` idle carries its `error`), prompts sent during active work, and background work lists
 - `session/cancel` (confirmed via a terminating `cancelled` idle `state_update`), including a turn blocked on a
-  permission request, and `$/cancel_request`
+  permission request, a prompt sent right after `session/cancel` (accepted, never rejected or cancelled by it, and
+  its turn does not end before the cancelled idle), and `$/cancel_request`
 - Prompt content capabilities (`image`/`audio`/`embeddedContext`), and rejection of unknown or unadvertised content
-- Prompt `idempotencyKey` (a retry returns the original `messageId` without a second insertion), prompt suggestions,
-  and skills (`skill` commands and prompt blocks)
-- `session/request_permission` flow and tool-call status rules, `tool_call/cancel` and `terminal/cancel`
-- Subagents (unstable): child announcement, mirroring and idle state, requests that name a child, `session/list`
-  never returning one, pending child requests withdrawn when the parent is closed or the child is stopped, and
+- Prompt `idempotencyKey` (a retry returns the original `messageId` without a second insertion; a key is scoped to its
+  session, a fork of it included), prompt suggestions, and skills (`skill` commands and prompt blocks)
+- `session/request_permission` flow (a selected `reject_once`, an unoffered or stale `optionId`, an unknown outcome
+  or an error answer is never approval; `in_progress` after a grant) and tool-call status rules, `tool_call/cancel`
+  and `terminal/cancel` (including `-32002` for a session no one created)
+- Subagents: child announcement, mirroring and idle state, requests that name a child (including a `session/fork` of
+  one, which is rejected), `session/list` never returning one, a cancelled parent's foreground children confirming
+  with a `cancelled` idle, pending child requests withdrawn when the parent is closed or the child is stopped, and
   children in resume replay (`ACP-SUBAGENT-*`; they SKIP when the agent exposes no child)
 - Agent -> client method rules (including the `_`/`$/`-prefix extensibility rule)
-- stdio transport and the JSON-RPC envelope (request ids, no batching: JSON arrays are rejected)
+- Client-capability negatives: the agent must never request `elicitation/create` in a mode the client didn't
+  advertise, or send a prompt suggestion, a `skill` command entry, `session_rewound` or a cursor advertising
+  `capabilities.rewind` when the client didn't advertise the matching `session.*` capability (`ACP-CLIENTCAP-*`)
+- stdio transport and the JSON-RPC envelope (request ids, `id: null` requests rejected with `-32600`, no batching: JSON
+  arrays are rejected)
 - Session management: `session/resume` (including replay ordering and `replay_complete`), session cursors,
-  `session/list`, `session/set_title`, `session/close`/`delete`, `session/fork`, `session/archive`/`unarchive`,
-  `session/set_config_option`/`configOptions`, `session/options` and initial `configOptions` values, slash commands
-- Authentication: `authMethods`, `auth/login`/`auth/logout`, `auth/status`
-- Keyed upsert/patch semantics (messages, tool calls, terminals), diff and `git_patch` paths, markdown plan paths,
-  open-enum emitter rules (custom values must be `_`
-  -prefixed)
-- Error codes (unknown sessions, unadvertised methods, reserved ranges), extensibility/`_meta` (including trace
+  `session/list` (most recent first, absolute `additionalDirectories`), `session/set_title` (unknown-session and empty-title errors, stored and listed titles, a rename during a
+  turn, a repeated rename), `session/close`/`delete`, `session/fork` (with or without a cursor, `"cursorId": null`
+  included; the source session stays unchanged, a fork at a cursor keeps its fork point, and the agent should announce
+  a fork cursor at the end of each turn and replay; `session/fork` also rejects a cursor that only advertises
+  `rewind`), `session/archive`/`unarchive`,
+  `session/set_config_option` (retries, changes during a turn, a `boolean` set with a string)/`configOptions` (unique ids,
+  `_`-prefixed custom types), `session/options` (including for an inactive session) and initial `configOptions` values,
+  slash commands (custom command and input types must be `_`-prefixed)
+- Session rewind (unstable): `session/rewind` has no agent capability, so an agent that announces a cursor
+  advertising `capabilities.rewind` to a client that advertised `session.rewind` is held to it: a cursor it never
+  issued, or one that lacks `rewind`, gets `-32602`; a successful rewind is preceded by `session_rewound` naming the
+  cursor; repeating it gets `-32602`; and no update follows for a removed entity (`ACP-REWIND-*`, which SKIP when
+  the agent announces no such cursor)
+- Authentication: `authMethods`, `auth/login` (also sent again after a successful one) and `auth/logout`, `auth/status`
+  and `auth/status_update` (sent after a login that changes the status, never repeated, `not_required` and
+  `authenticated` consistent with `session/new` and `accounts`)
+- Quota (unstable): an agent that advertises `quota` must answer `quota/status` after `initialize` with a valid
+  snapshot, not `-32601` (`ACP-QUOTA-001`), and should not send a `quota/status_update` equal to the previous update
+  (`ACP-QUOTA-003`, which SKIPs with fewer than two updates; a `quota/status` response is not an update)
+- Keyed upsert/patch semantics (messages, tool calls, terminals), diff and `git_patch` paths and operations (a patch's
+  Git headers must agree with its `changes`), tool-call location paths, markdown plan paths, open-enum emitter rules
+  (custom values must be `_`-prefixed, including content block types, `Role` and `IconTheme`), and content hints
+  (an icon's `sizes`, `annotations.lastModified`; `ADVISORY`)
+- Error codes (unknown sessions, `session/status` of an unknown session included, unadvertised methods such as
+  `auth/status`, `session/set_title`, `quota/status` and `session/status`, reserved ranges), extensibility/`_meta` (including trace
   context keys), schema hygiene, error shape, shutdown promptness
-- `INFORMATIONAL` probes: malformed JSON, structurally-invalid requests, stderr volume, whether stdio/http MCP servers
-  are accepted, how a prompt sent during active work is handled, and `session/cancel` with no foreground work
+- `INFORMATIONAL` probes: malformed JSON, structurally-invalid requests, stderr volume, how a prompt sent during active
+  work is handled, `session/cancel` with no foreground work, and how `background` lists name process-backed work and
+  fare under `session/cancel`
 
 ## Contributing / docs
 

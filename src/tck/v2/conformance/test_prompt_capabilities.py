@@ -10,9 +10,9 @@ A non-error `session/prompt` result is sufficient for 001..003: `run_prompt`'s t
 receipt, `ACP-PROMPT-201`).
 
 `ACP-PROMPTCAP-201` is the inverse: an agent MUST reject a content type that is neither baseline
-nor advertised with `-32602`, without inserting it (prompt-lifecycle.mdx:323). It is a runtime
+nor advertised with `-32602`, without inserting it (prompt-lifecycle.mdx:332). It is a runtime
 negative gate -- each block type is probed only when its capability is *not* advertised. That
-includes an unstable `skill` block (slash-commands.mdx:255).
+includes an unstable `skill` block (slash-commands.mdx:257).
 
 `ACP-PROMPTCAP-202` is the advertised side of `skill`: a block naming no invocable skill is
 rejected with `-32602` and not inserted. Skills are the one prompt capability with no accepting
@@ -171,7 +171,7 @@ async def test_unadvertised_content_block_is_rejected_without_insertion(
 ):
     """ACP-PROMPTCAP-201. A well-formed `image`/`audio`/`resource`/`skill` block the agent did not
     advertise under `capabilities.session.prompt` is answered `-32602` and not inserted
-    (prompt-lifecycle.mdx:323; content.mdx:24). The gate is inverted -- the case runs only for a
+    (prompt-lifecycle.mdx:332; content.mdx:38). The gate is inverted -- the case runs only for a
     capability that is *absent* -- so it is computed here from the cached `initialize` result
     (`_advertised`) instead of by a capability marker, which only gates on presence; the marker
     above is the baseline `session` one. Only an object value counts as advertised: `true` is
@@ -200,7 +200,7 @@ async def test_skill_block_naming_no_skill_is_rejected_without_insertion(agent_l
     """ACP-PROMPTCAP-202. The agent advertises `session.prompt.skill`, so a `skill` block as the
     first block is allowed whatever the capability's `inline`; only its `name` can make the
     prompt invalid. A `name` that is not a skill the user can invoke is answered `-32602` and
-    the prompt is not inserted (slash-commands.mdx:253,255). Safe: nothing resolves, so no skill
+    the prompt is not inserted (slash-commands.mdx:255,257). Safe: nothing resolves, so no skill
     runs."""
     timeout = agent_launch.default_timeout
     async with connected_agent(agent_launch) as agent:

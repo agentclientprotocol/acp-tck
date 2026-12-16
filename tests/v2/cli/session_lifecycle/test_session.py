@@ -65,3 +65,58 @@ def test_config_notified_before_new_response_fails_session_207_only():
 def test_commands_only_in_early_notification_fails_session_207_and_208():
     fails, _statuses, out = _fails_for("commands_only_in_early_notification.py", _SETUP_K)
     assert fails == {"ACP-SESSION-207", "ACP-SESSION-208"}, out
+
+
+def test_new_session_running_without_update_after_fails_session_210_only():
+    """The fixture reports `running` before the response and nothing after it, so
+    `ACP-SESSION-210` FAILs. It sends no list notification, so `ACP-SESSION-207` is not tripped."""
+    fails, statuses, out = _fails_for("new_session_running_no_update_after.py", _SETUP_K)
+    assert fails == {"ACP-SESSION-210"}, out
+    assert statuses.get("ACP-SESSION-207") == "PASS", out
+    assert "VERDICT: NOT CONFORMANT" in out, out
+
+
+def test_new_session_running_then_update_passes_session_210():
+    """The positive control: the same pre-response `running`, then a `state_update` after the
+    response."""
+    fails, statuses, out = _fails_for("new_session_running_then_update.py", _SETUP_K)
+    assert fails == set(), out
+    assert statuses.get("ACP-SESSION-210") == "PASS", out
+
+
+def test_new_session_late_state_update_passes_session_210():
+    """The `idle` update arrives about 2 s after the response, later than the quiet period but
+    within the run's 4 s timeout: the spec sets no deadline, so `ACP-SESSION-210` PASSes."""
+    result = _run_cli(
+        FIXTURES_DIR_V2,
+        "new_session_running_then_late_update.py",
+        protocol_version=2,
+        k=_SETUP_K,
+        timeout="4",
+    )
+    statuses = _table_statuses(result.stdout)
+    fails = {req_id for req_id, status in statuses.items() if status == "FAIL"}
+    assert fails == set(), result.stdout
+    assert statuses.get("ACP-SESSION-210") == "PASS", result.stdout
+
+
+def test_new_session_state_update_after_the_timeout_fails_session_210():
+    """The same fixture with a 1 s timeout: the update arrives after it, so `ACP-SESSION-210`
+    FAILs, naming the timeout it waited."""
+    result = _run_cli(
+        FIXTURES_DIR_V2,
+        "new_session_running_then_late_update.py",
+        protocol_version=2,
+        k=_SETUP_K,
+        timeout="1",
+    )
+    statuses = _table_statuses(result.stdout)
+    assert statuses.get("ACP-SESSION-210") == "FAIL", result.stdout
+    assert "within 1" in result.stdout, result.stdout
+
+
+def test_conforming_agent_skips_session_210():
+    """A conforming fixture reports nothing before the response, so there is nothing to judge."""
+    fails, statuses, out = _fails_for("conforming.py", _SETUP_K)
+    assert fails == set(), out
+    assert statuses.get("ACP-SESSION-210") == "SKIPPED", out

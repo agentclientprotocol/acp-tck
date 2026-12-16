@@ -21,6 +21,7 @@ import pytest
 
 from tck.common.harness import Direction
 from tck.common.plugin import capability_is_supported
+from tck.v2.protocol import AVAILABLE_COMMAND_INPUT_TYPE, AVAILABLE_COMMAND_TYPE, is_valid_open_enum_value
 from tck.v2.validation import validate_def_value
 
 from ._helpers import drain_quiet, iter_messages, new_session_result, quiet_period, v2_only_agent
@@ -73,8 +74,10 @@ async def _command_lists(
 async def test_advertised_commands_are_typed_unique_and_whitespace_free(agent_launch, tmp_path):
     """ACP-COMMANDS-201. Judges the lists of two connections: the default one and one that
     advertises `session.commands.skill: {}`, the only one where a `skill` entry may appear and so
-    the only one that exercises "unique across commands and skills". A leading `/` in a name is
-    not judged: the spec says "without the leading `/`" with no RFC keyword."""
+    the only one that exercises "unique across commands and skills". Each entry's `type` is a
+    defined one or `_`-prefixed, and so is a non-null `input`'s `type` (`text` is the defined one):
+    custom types MUST begin with `_` (slash-commands.mdx:113,124). A leading `/` in a name is not
+    judged: the spec says "without the leading `/`" with no RFC keyword."""
     observed: list[tuple[str, list[Any]]] = []
     for label, capabilities in (("default connection", None), ("commands.skill connection", _SKILL_CLIENT)):
         _, lists = await _command_lists(agent_launch, tmp_path, capabilities)
@@ -90,6 +93,18 @@ async def test_advertised_commands_are_typed_unique_and_whitespace_free(agent_la
             if issues:
                 problems.append(f"{label}: command {command!r} is not a valid AvailableCommand: {issues!r}")
                 continue
+            if not is_valid_open_enum_value(command["type"], AVAILABLE_COMMAND_TYPE):
+                problems.append(
+                    f"{label}: command type {command['type']!r} is neither defined nor `_`-prefixed"
+                )
+            command_input = command.get("input") if command["type"] == "command" else None
+            if isinstance(command_input, dict) and not is_valid_open_enum_value(
+                command_input.get("type"), AVAILABLE_COMMAND_INPUT_TYPE
+            ):
+                problems.append(
+                    f"{label}: command {command['name']!r} input type {command_input.get('type')!r} "
+                    "is neither `text` nor `_`-prefixed"
+                )
             name = command["name"]
             if re.search(r"\s", name):
                 problems.append(f"{label}: command name {name!r} contains whitespace")
@@ -103,7 +118,7 @@ async def test_advertised_commands_are_typed_unique_and_whitespace_free(agent_la
 async def test_an_agent_listing_skills_advertises_prompt_skill(agent_launch, tmp_path):
     """ACP-COMMANDS-202. On a connection that advertises `session.commands.skill: {}`, an agent
     that lists a `skill` entry carries `capabilities.session.prompt.skill` as an object
-    (slash-commands.mdx:173; initialization.mdx:417-418). The row checks the agent's own marker,
+    (slash-commands.mdx:174; initialization.mdx:437-438). The row checks the agent's own marker,
     so it cannot be gated on it: `inferred:skills` is documentation-only and the test SKIPs when no
     skill entry is seen."""
     init_result, lists = await _command_lists(agent_launch, tmp_path, _SKILL_CLIENT)

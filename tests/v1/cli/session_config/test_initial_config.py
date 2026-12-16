@@ -9,11 +9,14 @@ from .._runner import _output_fail_ids, _run_cli, _table_statuses
 def test_initial_config_defect_fixtures_fail_only_their_own_rows():
     """Each fixture advertises `sessionCapabilities.options` with a select and a boolean option and
     breaks one initial-`configOptions` rule. The `options_fork_*` ones also advertise `fork` and
-    break the rule only on `session/fork`. Everything else PASSes or SKIPs. The run is scoped with
+    break the rule only on `session/fork`. `options_accepts_boolean_string.py` rejects every malformed
+    entry except a `boolean` one with a string value, which only the third ACP-OPTIONS-004 probe
+    sends. Everything else PASSes or SKIPs. The run is scoped with
     `-k`, so its verdict is not asserted."""
     ids = [f"ACP-OPTIONS-{n:03}" for n in (4, 5, 6, 7, 8, 10, 11)]
     for fixture, expected in (
         ("options_accepts_malformed.py", {"ACP-OPTIONS-004"}),
+        ("options_accepts_boolean_string.py", {"ACP-OPTIONS-004"}),
         ("options_accepts_duplicate.py", {"ACP-OPTIONS-005"}),
         ("options_rejects_unknown_entry.py", {"ACP-OPTIONS-006"}),
         ("options_notifies_initial.py", {"ACP-OPTIONS-007"}),

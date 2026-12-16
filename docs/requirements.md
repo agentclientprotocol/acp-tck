@@ -15,7 +15,8 @@ tests, so the same id can exist in both.
 - An id that exists in both v1 and v2 means the **same protocol rule**. Tier and capability gate are per version
   (v2's `capabilities.*` object markers differ from v1's `agentCapabilities.*` flags), so one id can carry a
   different tier or gate in each registry.
-- A `2xx` number is a v2 rule with no v1 counterpart.
+- A `2xx` number is a v2 rule with no v1 registry row. It stays `2xx` even if the v1 spec text states the same
+  rule, until a v1 row exists to share the id with.
 - A changed tier does not need a fresh id. Change the tier in place; the rule is the same.
 - Whether an id is shared depends on the rule (what the agent must do), not on how strictly or how fully each
   version's test checks it. A narrower or stricter v2 assertion keeps the shared id. A separate `2xx` id is for
@@ -53,9 +54,13 @@ There is no retirement mechanism and no list of retired ids.
 **Docs take precedence.** When a [tracked RFD](spec-updates.md#tracked-rfds) and the version's draft docs or
 schema document the same behaviour or component, the draft docs govern, in both versions: cite them as the primary
 source, take the row text and tier from them, and cite the RFD only as secondary context. On a conflict follow the
-docs and record the discrepancy (in the row text, or in the research report). For example `ACP-CLIENTCAP-007` is
-`MANDATORY` because `docs/protocol/v1/draft/prompt-turn.mdx:19-21 @ 3961af94` states it, even though the subagents
-RFD does too.
+docs and record the discrepancy (in the row text, or in the research report). For example `ACP-OPTIONS-013` is
+`ADVISORY` because `docs/protocol/v1/draft/error.mdx:53` has only a SHOULD for `-32002` on an unknown `sessionId`,
+even though the Preview RFD `docs/rfds/session-options.mdx:87` says the agent MUST return it.
+
+**Keywords.** RFC 2119 keywords count only in all caps (RFC 8174), schema descriptions included: a lowercase
+"must" or "should" states no requirement. A statement without a keyword is tiered case by case, with the reason in
+the row text.
 
 **Tier cap for RFD-only rules.** A rule stated *only* in an RFD (any stage) is never `MANDATORY`:
 
@@ -69,7 +74,7 @@ Some features have no `initialize` marker; an agent opts in by behaviour (it ret
 session, it lists commands). A `CAPABILITY` row for such a feature uses a documentation-only `capability` string,
 `inferred:<feature>` (`inferred:modes`, `inferred:configOptions`, `inferred:authMethods`,
 `inferred:availableCommands`, `inferred:skills`, `inferred:promptSuggestions`, `inferred:subagents`,
-`inferred:subagentCancel`, `inferred:toolCallCancel`, `inferred:terminalCancel`).
+`inferred:subagentCancel`, `inferred:toolCallCancel`, `inferred:terminalCancel`, `inferred:cursorRewind`).
 
 - The plugin never parses it: `@pytest.mark.capability(...)` and `_tck_capability_gate` only understand real
   `initialize`-result paths, so an `inferred:` row carries no `capability` marker. Never pass an `inferred:` path to
@@ -79,6 +84,8 @@ session, it lists commands). A `CAPABILITY` row for such a feature uses a docume
   feature. An agent that never opts in SKIPs; one that does is held to the rule.
 - It is also the right gate for a MUST stated only in an RFD about such a feature, such as the subagents RFD's
   rules (`inferred:subagents`), which keeps the row out of `MANDATORY` (see the cap above).
+- `inferred:cursorRewind` is judged only after a cursor advertising `capabilities.rewind` is announced. No agent
+  `initialize` marker exists for it: `session.rewind` is the client's capability.
 
 ## Statuses
 
@@ -105,6 +112,10 @@ The two block flags exist so that a run that never exercised its requirements ca
 
 - `blocked_by_auth` is set when any test SKIPs with a message containing `AUTH-GATED:`: the agent requires
   authentication before `session/new` and no `--auth-method` was given, or an embedded login never answered.
+  A `-32000` answer to a later session-method request (such as `session/list`) sets it too, when no `--auth-method`
+  was given and `initialize` advertised `authMethods`.
+  A test that binds only `ADVISORY` or `INFORMATIONAL` rows (rows that never affect the verdict) never carries the
+  marker, so it cannot set the flag.
 - `blocked_by_version_mismatch` is set when any test SKIPs with a message containing `VERSION-MISMATCH:`: the
   agent negotiated a different protocol version than the run targets, or rejected `initialize` with `-32022`.
   It fires in both directions (a v1-only agent under `--protocol-version 2`, a v2-only agent under v1).
@@ -132,7 +143,7 @@ helper from its `SCHEMA_REVISION`). Take the rule from the spec text, not from m
   stage at the pinned revision, e.g. `(Preview RFD)`, in the row text and in any failure message that relies on it,
   because an RFD is not yet part of the protocol docs. The stage is the nearest enclosing sidebar group in the spec
   repo's `docs/docs.json` whose name is a stage (Draft, Preview, Completed); an RFD nested under a stage, such as
-  `rfds/v2/*` in "Draft > v2", takes that stage. A Completed RFD is labelled `(Completed RFD)`; prefer the docs
+  `rfds/v2/*` in "Preview > v2", takes that stage. A Completed RFD is labelled `(Completed RFD)`; prefer the docs
   that absorbed it and keep the RFD only as secondary context. A rule stated only in an RFD is capped below
   `MANDATORY` ([Tiers](#tiers)). A spec update refreshes these labels when the pin moves
   ([spec-updates.md](spec-updates.md#re-vendor)).

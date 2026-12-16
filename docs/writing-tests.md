@@ -95,6 +95,27 @@ A SKIP says "nothing was judged", so it must be honest.
   (`skip_if_auth_gated`, and `skip_if_login_times_out` for a login that never answers). It sets
   `blocked_by_auth`, which forces the run NOT CONFORMANT. A failed login inside an authentication row does not
   carry the marker and does not block the verdict.
+  **An `ADVISORY` or `INFORMATIONAL` row never adds the marker**, since it must not decide the verdict. Every
+  auth-caused SKIP in a test whose rows are all ADVISORY or INFORMATIONAL (a `-32000` to its own probe, a setup
+  `session/new` or other request answered `-32000`, the `--auth-method` login in `connected_agent`/`login_if_needed`,
+  a login that fails or never answers) SKIPs with the same reason, minus the `AUTH-GATED:` prefix. Tests do not
+  choose: the plugin derives it from the test's `requirement` markers (`tck.common.plugin.auth_gate_prefix`), and the
+  shared helpers (`skip_if_auth_gated`, `skip_if_auth_required`, `new_session`, `connected_agent`, `login_if_needed`,
+  `skip_if_login_times_out`) raise through `tck.common.plugin.auth_skip`. A per-run connection shared by several tests
+  re-raises the SKIP that ended it with `reraise_cached`, which rebuilds the message for each test, so a row's marker
+  follows its own tiers and not those of the test that opened the connection. A test bound to any `MANDATORY` or
+  `CAPABILITY` row keeps the marker for all of its SKIPs, so a test must not mix an ADVISORY or INFORMATIONAL row with
+  a verdict-deciding one if the ADVISORY row's SKIPs should stay unmarked. Use the shared helpers (`skip_if_auth_required`
+  with the method that answered `-32000`) in every test rather than a private `-32000` SKIP; the one exception is a
+  failed login inside an authentication row.
+  Any request except `initialize` and the `auth/*` ones may fail with `-32000` (v2 `authentication.mdx:197`), so a
+  row that asserts on the reply to a session method (`session/list`, `session/close`, `session/delete`,
+  `session/archive`, `session/resume`, `session/set_config_option`, `session/rewind`, `tool_call/cancel`, ...) or
+  to `session/prompt` routes that reply through `skip_if_auth_required` first, never straight into its assertion. In
+  v2 the helpers do it (`list_sessions`, `close_session`, `delete_session`, `set_config_option`, `resume_session`,
+  `run_prompt` for the prompt and for a non-prompt `on_action` request); a caller that judges the rest of its row without
+  that reply passes `skip_on_auth=False`. A call that runs inside a per-run shared connection must not SKIP there, so its
+  rows call `skip_if_auth_required` on the stored reply instead.
 - **`VERSION-MISMATCH:`** marks a test whose judgement depends on the agent speaking the targeted protocol version
   when it negotiated a different one (or rejected `initialize` with `-32022`). It sets
   `blocked_by_version_mismatch`, also forcing NOT CONFORMANT. Rows that judge only the negotiation outcome are
@@ -119,6 +140,9 @@ A SKIP says "nothing was judged", so it must be honest.
   docstring says its FAIL set holds "within its `-k` scope".
 - Cover both sides: `conforming.py` (or a fixture that advertises the capability) PASSes the row, and the defect
   fixture FAILs it.
+- A conforming fixture that answers some methods with `-32000` (`session_methods_require_auth.py`,
+  `methods_require_auth_full.py`, which gates the methods named in `TCK_FIXTURE_GATED_METHODS`) has no FAIL: the rows
+  that need a gated method SKIP. The marked SKIPs set `blocked_by_auth`, so its verdict is still NOT CONFORMANT.
 
 ### CLI test layout
 
@@ -127,10 +151,10 @@ versions have the same domains, and CI runs each domain as its own job:
 
 | Domain | Conformance modules |
 |---|---|
-| `connection_setup` | `transport`, `initialize`, `authentication` |
-| `wire_format` | `jsonrpc`, `batch`, `errors`, `extensibility`, `enums`, `diagnostics`, `informational` |
-| `session_lifecycle` | `session`, `session_capabilities` (except replay) |
-| `session_replay` | `session/load` and `session/resume` replay (`test_load.py`, `test_resume.py`), `cursors` |
+| `connection_setup` | `transport`, `initialize`, `authentication`, `quota` |
+| `wire_format` | `jsonrpc`, `batch`, `errors`, `extensibility`, `enums`, `content` (v2 only), `diagnostics`, `informational` |
+| `session_lifecycle` | `session`, `session_capabilities` (except replay), `session_titles` |
+| `session_replay` | `session/load` and `session/resume` replay (`test_load.py`, `test_resume.py`), `cursors`, `rewind`, `session_fork` (v1 only) |
 | `session_config` | `session_config`, `initial_config`, `session_options`, `slash_commands` |
 | `prompt_turn` | `prompt`, `prompt_capabilities`, `prompt_suggestions`, `idempotency`, `background`, `plan`, `cancel` |
 | `tool_calls` | `permission(s)`, `patches`, `item_controls` |

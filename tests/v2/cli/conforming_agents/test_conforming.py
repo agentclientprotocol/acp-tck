@@ -14,6 +14,7 @@ from .._expectations import (
     _CHILD_REPLAY_WITHDRAWAL_IDS,
     _CONFORMING_EXPECTED_SKIPS,
     _MANDATORY_IDS,
+    _NO_SUBAGENT_SKIP_IDS,
     _RESUME_BACKGROUND_SKIP_IDS,
     _STALE_CANCEL_IDS,
     _V2_ONLY_SKIP_IDS,
@@ -27,9 +28,9 @@ def test_v2_conforming_agent_passes_everything():
     `configOptions`, no
     `authMethods`, and it never asks for permission or opts into `_send_rich_turn_updates`. So
     every capability row that needs more than that SKIPs rather than PASSes:
-    `ACP-PROMPTCAP-001/002/003` ("not advertised"), `ACP-PERM-201..204`/`ACP-PERM-002` ("no
+    `ACP-PROMPTCAP-001/002/003` ("not advertised"), `ACP-PERM-201..206`/`ACP-PERM-001`/`ACP-PERM-002` ("no
     permission request observed"), `ACP-DELETE-001..003/204/205`/`ACP-ARCHIVE-002..006,201`/`ACP-ADDDIRS-001/202`/`ACP-MCP-201/202`/
-    `ACP-FORK-201..205`/`ACP-SYSPROMPT-001/202`/`ACP-CONFIG-001/002/201/203/206` (session-management
+    `ACP-FORK-001..205`/`ACP-SYSPROMPT-001/202`/`ACP-CONFIG-001/002/201/203/206` (session-management
     extras absent), `ACP-AUTH-003/004/006` (no
     `authMethods`, no `--auth-method`/`--allow-logout`), and `ACP-ENUM-203`/
     `ACP-PATCH-204..212` (no rich turn updates, no permission request). `ACP-PATCH-201/203` and
@@ -53,10 +54,11 @@ def test_v2_conforming_agent_passes_everything():
 
 
 # What `conforming_full.py` still SKIPs besides `_ALWAYS_SKIPPED_IDS`: `ACP-AUTH-005` (only
-# concerns the empty-`authMethods` case), `ACP-PROMPT-207` (it never rejects a prompt), and
+# concerns the empty-`authMethods` case), `ACP-AUTH-009`/`010`/`012` (commented below),
+# `ACP-PROMPT-207` (it never rejects a prompt), and
 # `ACP-CANCEL-209`/`213` and `ACP-CLOSE-205` (`__hang__` preempts its permission request, so none
 # is pending at cancel or close; `asks_permission.py`'s self-test exercises them instead), and
-# `ACP-META-203/204` (it emits no
+# `ACP-META-002/204` (it emits no
 # `_meta` at all; `emits_w3c_meta.py` exercises them), and `_BACKGROUND_SKIP_IDS` (it reports
 # no background work; `reports_background_work.py` exercises them).
 # `ACP-ERROR-204` SKIPs for every `_base.py` fixture that stays silent on a non-JSON line.
@@ -64,38 +66,26 @@ def test_v2_conforming_agent_passes_everything():
 # and so do `_CHILD_CONTROL_IDS` (`cancellable_subagent.py` exercises them).
 _FULL_EXPECTED_SKIPS = {
     "ACP-ADDDIRS-204",  # advertises additionalDirectories
-    "ACP-SUBAGENT-001",
-    "ACP-SUBAGENT-002",
-    "ACP-SUBAGENT-003",
-    "ACP-SUBAGENT-004",
-    "ACP-SUBAGENT-005",
-    "ACP-SUBAGENT-006",
-    "ACP-SUBAGENT-007",
-    "ACP-SUBAGENT-008",
-    "ACP-SUBAGENT-009",
-    "ACP-SUBAGENT-011",
-    "ACP-SUBAGENT-012",
-    "ACP-SUBAGENT-013",
-    "ACP-SUBAGENT-014",
-    "ACP-SUBAGENT-201",
-    "ACP-SUBAGENT-205",
-    "ACP-SUBAGENT-206",
-    "ACP-SUBAGENT-207",
-    "ACP-SUBAGENT-018",
-    "ACP-SUBAGENT-019",
-    "ACP-LIST-004",
     "ACP-AUTH-005",
+    "ACP-AUTH-009",  # it reports `not_required`, so a login does not start from `unauthenticated`
+    "ACP-AUTH-010",  # one update only (after the login), nothing to compare
+    "ACP-AUTH-012",  # never `authenticated` on a fresh connection
+    "ACP-QUOTA-003",  # it advertises `quota` but sends no update to compare (`quota_updates_distinct.py` does)
     "ACP-PROMPT-207",
     "ACP-PROMPTCAP-201",  # every prompt capability is advertised, so no negative case applies
     "ACP-CANCEL-209",
     "ACP-CANCEL-213",
     "ACP-CLOSE-205",
     "ACP-ERROR-204",
-    "ACP-META-203",
+    "ACP-META-002",
     "ACP-META-204",
+    "ACP-CONTENT-201",  # it sends no content hint (`emits_content_hints.py` does)
+    "ACP-CONTENT-202",
     "ACP-FORK-206",  # no listed work at fork time
     "ACP-RESUME-222",  # no agent request during a resume (`requests_before_replay_complete.py` sends one)
-} | _STALE_CANCEL_IDS | _BACKGROUND_SKIP_IDS | _RESUME_BACKGROUND_SKIP_IDS | _BACKGROUND_OTHER_SKIP_IDS | _CHILD_CONTROL_IDS | _CHILD_REPLAY_WITHDRAWAL_IDS
+    "ACP-STATE-211",  # no turn ends in `error` (`error_idle_with_error.py` exercises it)
+    "ACP-LIST-005",  # it reports no `additionalDirectories` in `session/list` (`list_reports_additional_directories.py` does)
+} | _NO_SUBAGENT_SKIP_IDS | _STALE_CANCEL_IDS | _BACKGROUND_SKIP_IDS | _RESUME_BACKGROUND_SKIP_IDS | _BACKGROUND_OTHER_SKIP_IDS | _CHILD_CONTROL_IDS | _CHILD_REPLAY_WITHDRAWAL_IDS
 
 
 def test_v2_conforming_full_agent_passes_everything():
@@ -116,7 +106,7 @@ def test_v2_conforming_full_agent_passes_everything():
     advertises `capabilities.auth.terminal` (`ACP-AUTH-002` still PASSes since that descriptor
     never appears on the default connection this fixture also answers), and emits one
     `terminal_update` + one `terminal_output_chunk` per turn under the same
-    `emit_rich_turn_updates` flag -- so `ACP-AUTH-006`/`ACP-PATCH-206`/`ACP-PATCH-207` all PASS
+    `emit_rich_turn_updates` flag -- so `ACP-AUTH-006`/`213`/`ACP-PATCH-206`/`ACP-PATCH-207` all PASS
     too, instead of SKIPping "nothing to check"/"no <variant> observed". Its `__hang__` turn also
     leaves a tool call and a terminal open that advertise `capabilities.cancel` and implements
     `tool_call/cancel`/`terminal/cancel` for them (`cancellable_work`), so

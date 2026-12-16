@@ -2,7 +2,7 @@
 """Non-conforming fixture: `cancellable_subagent.py`, except that on `session/cancel` for a child the
 `idle` with `stopReason: "cancelled"` is reported only as the mirror on the parent's
 `subagent_update.state`, never as a `state_update` on the child's own session. The docs name the
-child's own `state_update` as the confirmation (`subagents.mdx:400`) and make the mirror only a
+child's own `state_update` as the confirmation (`subagents.mdx:404`) and make the mirror only a
 SHOULD, so FAILs exactly `ACP-SUBAGENT-016`; the parent and the other child are untouched
 (`ACP-SUBAGENT-017` PASSes). Within the `-k` scope of the `test_subagent_controls.py` module, with
 `--cancel-prompt __hang__`.

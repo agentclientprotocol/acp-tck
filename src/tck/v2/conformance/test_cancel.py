@@ -1,4 +1,4 @@
-"""Cancellation conformance: ACP-CANCEL-001/002/203..209/211/213/214, ACP-JSONRPC-006/007,
+"""Cancellation conformance: ACP-CANCEL-001/002/203..209/211/213..216, ACP-JSONRPC-006/007,
 ACP-INFO-CANCEL-201, ACP-CLOSE-205.
 
 `ACP-CLOSE-002` is also bound to `test_close_cancels_foreground_work` below, alongside its own
@@ -7,9 +7,9 @@ a duplicate probe. `ACP-CLOSE-205` lives here because it uses the same held-perm
 as `ACP-CANCEL-209`/`213`.
 
 v2 confirms cancellation with a `state_update {state: "idle", stopReason: "cancelled"}`, not
-the `session/prompt` response (only an acceptance receipt; prompt-lifecycle.mdx:1460-1464,1474).
+the `session/prompt` response (only an acceptance receipt; prompt-lifecycle.mdx:1485,1496).
 A prompt cancelled before insertion is instead answered `-32800`, and then owes an idle only if
-foreground work was active (:1446,1466-1467). `ACP-CANCEL-204` is INFORMATIONAL (promptness has
+foreground work was active (prompt-lifecycle.mdx:1471,1489). `ACP-CANCEL-204` is INFORMATIONAL (promptness has
 no wire signal) and always SKIPs after recording what it saw; `ACP-INFO-CANCEL-201` records
 behaviour without asserting. `ACP-JSONRPC-006` and `ACP-CANCEL-211` (`$/cancel_request` for an
 unknown or answered id) are MANDATORY and need no session. Everything else is CAPABILITY on
@@ -26,7 +26,7 @@ unknown or answered id) are MANDATORY and need no session. Everything else is CA
    `refusal`, a `_`-prefixed one, or none at all (stopReason is only SHOULD).
 
 `error` is never excused: reporting an abort as `error` is exactly the defect the spec singles
-out (:1474). Reserved non-`_` values and late plausible ones are judged too.
+out (prompt-lifecycle.mdx:1496). Reserved non-`_` values and late plausible ones are judged too.
 
 `ACP-CANCEL-001`/`207` share one test: a single `stopReason == "cancelled"` check evidences both
 the "MUST send a cancelled idle" rule and the "no illegal substitute value" rule.
@@ -39,6 +39,13 @@ strict hold mode): after `session/cancel` the agent must stop waiting for it.
 `ACP-CANCEL-214` judges how `session/cancel` answers a prompt held during active work, using
 `ACP-PROMPT-209`'s scenario (`_helpers.prompt_during_active_work`). A success within the race
 window after the cancel SKIPs: the agent may have inserted the prompt just before reading it.
+
+`ACP-CANCEL-215`/`216` write `session/cancel` and a second prompt B back to back while the first
+prompt's work is active (`_helpers.prompt_after_cancel`). The race gate is applied to the first
+prompt's turn, except that a `cancelled` idle after the cancel shows the cancel landed even when
+the first idle read was a plausible self-reached one: B is not covered by the cancel
+(docs/protocol/v2/draft/prompt-lifecycle.mdx:1471), so that cancelled idle can only be the first
+prompt's.
 
 Probe ids for `$/cancel_request` and the never-created session are `_tck`-prefixed, so they
 cannot collide with anything the agent knows.
@@ -61,10 +68,12 @@ from ._helpers import (
     iter_messages,
     new_session,
     probe_behaviour,
+    prompt_after_cancel,
     prompt_during_active_work,
     quiet_period,
     response_error,
     run_prompt,
+    session_state_update,
     skip_if_turn_end_race_not_exercised,
 )
 
@@ -105,7 +114,7 @@ def _skip_if_cancel_not_exercised(agent, turn, record_property, *, race_window: 
 
 def _skip_if_no_cancelled_idle_owed(turn) -> None:
     """After the race gate: an error response with no turn-ending idle owes no cancelled idle
-    itself. `-32800` with no active state is a pre-insertion cancel (:1446,1466-1467); any other
+    itself. `-32800` with no active state is a pre-insertion cancel (prompt-lifecycle.mdx:1471,1489); any other
     error is `ACP-CANCEL-203`'s finding."""
     error = response_error(turn)
     if error is None or turn.idle_update is not None:
@@ -313,7 +322,7 @@ async def test_close_cancels_foreground_work(
     """ACP-CANCEL-208 / ACP-CLOSE-002. `session/close` on a session with an in-flight turn
     cancels that work as `session/cancel` would: the idle ending it carries `cancelled`. If the
     close kept the prompt from being inserted, the prompt is answered `-32800`
-    (session-setup.mdx:480) -- any other error FAILs. `ACP-CLOSE-002` reuses this exact
+    (session-setup.mdx:481) -- any other error FAILs. `ACP-CLOSE-002` reuses this exact
     evidence; `ACP-CLOSE-001` covers `session/close`'s own result on an idle session."""
     async with connected_agent(agent_launch) as agent:
         session_id = await new_session(agent, tmp_path, timeout=agent_launch.default_timeout)
@@ -370,8 +379,8 @@ async def _run_held_permission_turn(agent, session_id, cancel_prompt_text, timeo
 def _skip_unless_cancelled_while_blocked(turn, record_property) -> None:
     """`ACP-CANCEL-209`/`213` precondition: a foreground permission request was held when cancel
     was sent (`run_prompt` never holds one for listed background work). No state gate: the
-    spec's own diagram sends the request before `requires_action` (prompt-lifecycle.mdx:256-257),
-    and reporting `requires_action` is only SHOULD (:163)."""
+    spec's own diagram sends the request before `requires_action` (prompt-lifecycle.mdx:260-261),
+    and reporting `requires_action` is only SHOULD (prompt-lifecycle.mdx:167)."""
     record_property("acp_tck_state_at_cancel", turn.state_at_cancel)
     record_property("acp_tck_held_permission_answered_on", turn.held_answered_on)
     if turn.held_permission is None:
@@ -404,9 +413,9 @@ async def test_cancel_while_blocked_on_permission(
     """ACP-CANCEL-209. Cancelling while the turn is blocked on the agent's own permission
     request for foreground work (the request still unanswered) ends the work with an
     idle carrying `stopReason: "cancelled"`, without the TCK answering that request: the agent
-    must stop waiting for it (prompt-lifecycle.mdx:1452,1463-1464). The TCK answers it
+    must stop waiting for it (prompt-lifecycle.mdx:1477,1485). The TCK answers it
     `cancelled` only once the agent withdraws it with `$/cancel_request` (it may then wait for
-    that answer, cancellation.mdx:33), or once the turn has ended. If the turn has not ended by
+    that answer, cancellation.mdx:43), or once the turn has ended. If the turn has not ended by
     the deadline, the TCK answers it anyway and FAILs either way, saying whether the agent ended
     the turn only once answered. SKIPs if no foreground permission request was pending when
     cancel was sent."""
@@ -436,8 +445,8 @@ async def test_cancel_withdraws_the_pending_permission_request(
     agent_launch, tmp_path, cancel_prompt_text, record_property
 ):
     """ACP-CANCEL-213. The `ACP-CANCEL-209` scenario: after `session/cancel`, the agent MUST
-    send `$/cancel_request` naming its held permission request (prompt-lifecycle.mdx:1452,
-    cancellation.mdx:42). The MUST has no deadline, so the TCK accepts it before the cancelled
+    send `$/cancel_request` naming its held permission request (prompt-lifecycle.mdx:1477,
+    cancellation.mdx:52). The MUST has no deadline, so the TCK accepts it before the cancelled
     idle or within `quiet_period` after it (`run_prompt` waits that long before answering the
     request). The Agent decides which requests belong to the cancelled work; a request it
     treats as unlisted background work would be a false FAIL (narrow). Same SKIPs as
@@ -464,7 +473,7 @@ async def test_close_withdraws_the_pending_permission_request(
 ):
     """ACP-CLOSE-205. Holds the agent's own permission request unanswered and sends
     `session/close` instead of `session/cancel`: a `$/cancel_request` naming that request must
-    arrive before the successful close response (session-setup.mdx:476). No state gate: the
+    arrive before the successful close response (session-setup.mdx:477). No state gate: the
     request is pending whatever the session reported. SKIPs if no permission request was
     pending when close was sent, if the close did not succeed, or if the turn never ended (the
     close-cancels-work rows judge that)."""
@@ -564,12 +573,12 @@ async def test_withdrawn_prompt_is_still_answered_exactly_once(
     agent_launch, tmp_path, cancel_prompt_text, record_property
 ):
     """ACP-JSONRPC-007. `session/prompt` (the cancel prompt) immediately followed by
-    `$/cancel_request` naming it still gets exactly one response (cancellation.mdx:20,24): a
+    `$/cancel_request` naming it still gets exactly one response (cancellation.mdx:30,34): a
     success, or an error that is `-32800` only if no user-message update was emitted for it
-    (prompt-lifecycle.mdx:341,413). Other error codes are recorded only: an agent may decline the
-    cancel and send its normal response (cancellation.mdx:22). Cancellation is optional, so a
+    (prompt-lifecycle.mdx:350,432). Other error codes are recorded only: an agent may decline the
+    cancel and send its normal response (cancellation.mdx:32). Cancellation is optional, so a
     prompt still unanswered after `--timeout` is not failed yet: the TCK sends `session/cancel`,
-    which also covers a prompt not yet inserted (prompt-lifecycle.mdx:404), and FAILs only if it
+    which also covers a prompt not yet inserted (prompt-lifecycle.mdx:423), and FAILs only if it
     stays unanswered after that. Either way no race SKIP is needed: every outcome is judged."""
     timeout = agent_launch.default_timeout
     async with connected_agent(agent_launch) as agent:
@@ -630,12 +639,13 @@ async def test_cancel_answers_a_held_prompt_request_cancelled(
 ):
     """ACP-CANCEL-214. `ACP-PROMPT-209`'s scenario: a second prompt still unanswered when
     `session/cancel` is sent was received before the cancel and not inserted, so the cancel
-    covers it and the agent MUST answer it `-32800` (prompt-lifecycle.mdx:404,1446). A held
+    covers it and the agent MUST answer it `-32800` (prompt-lifecycle.mdx:423,1471). A held
     prompt must also never be inserted later: after the `-32800`, no user-message update for a
     new message (one other than the first prompt's) may follow within `quiet_period`. A success
     after the race window FAILs; one within it, or a user-message update with its `messageId`
-    before the cancel, SKIPs. SKIPs too when the second prompt was answered before the cancel
-    (inserted right away, or rejected: `ACP-PROMPT-209`'s finding)."""
+    before the cancel, SKIPs. SKIPs too when the second prompt was inserted right away (a success
+    or its user message while the first work was active, even with the response after that
+    work's idle, prompt-lifecycle.mdx:371,407) or rejected (`ACP-PROMPT-209`'s finding)."""
     timeout = agent_launch.default_timeout
     race_window = quiet_period(timeout)
     async with connected_agent(agent_launch) as agent:
@@ -649,9 +659,15 @@ async def test_cancel_answers_a_held_prompt_request_cancelled(
         record_property("acp_tck_second_prompt_outcome", scenario.outcome)
         if scenario.not_exercised is not None:
             pytest.skip(f"held prompt not exercised: {scenario.not_exercised}")
-        if scenario.outcome != "held":
+        if scenario.outcome == "inserted":
             pytest.skip(
-                f"the second prompt was {scenario.outcome} before session/cancel, not held"
+                "the second prompt was inserted right away while the first prompt's work was "
+                "active, not held"
+            )
+        if scenario.outcome == "rejected":
+            pytest.skip(
+                "the second prompt was rejected while the first prompt's work was active, not "
+                "held -- see ACP-PROMPT-209"
             )
         response = scenario.second_response
         assert response is not None, (
@@ -661,17 +677,6 @@ async def test_cancel_answers_a_held_prompt_request_cancelled(
         cancel_entry = agent.transcript[scenario.turn.cancelled_at_index]
         msg = response.parsed if isinstance(response.parsed, dict) else {}
         if "result" in msg:
-            result = msg["result"]
-            message_id = result.get("messageId") if isinstance(result, dict) else None
-            echoed_before_cancel = isinstance(message_id, str) and any(
-                isinstance(update := _session_update(entry, session_id), dict)
-                and update.get("sessionUpdate") in ("user_message", "user_message_chunk")
-                and update.get("messageId") == message_id
-                for entry in agent.transcript[: scenario.turn.cancelled_at_index]
-                if entry.direction is Direction.RECEIVED
-            )
-            if echoed_before_cancel:
-                pytest.skip("the second prompt was inserted before session/cancel, not held")
             elapsed_ms = (response.timestamp - cancel_entry.timestamp) * 1000
             record_property("acp_tck_held_prompt_success_ms", f"{elapsed_ms:.0f}")
             if elapsed_ms < race_window * 1000:
@@ -706,6 +711,136 @@ async def test_cancel_answers_a_held_prompt_request_cancelled(
     )
 
 
+async def _prompt_after_cancel(agent_launch, tmp_path, cancel_prompt_text, record_property):
+    """Run `prompt_after_cancel` and SKIP unless the cancel landed on active work. Returns the
+    agent (closed) and the scenario."""
+    timeout = agent_launch.default_timeout
+    async with connected_agent(agent_launch) as agent:
+        session_id = await new_session(agent, tmp_path, timeout=timeout)
+        try:
+            scenario = await prompt_after_cancel(agent, session_id, cancel_prompt_text, timeout=timeout)
+        except AgentTimeout:
+            pytest.skip("the first prompt's turn never ended -- see ACP-CANCEL-001")
+    record_property("acp_tck_cancel_idle_before_prompt_sent", scenario.idle_before_b_sent)
+    if scenario.not_exercised is not None:
+        pytest.skip(f"cancellation not exercised: {scenario.not_exercised}")
+    if scenario.cancelled_idle_index is None:
+        skip_if_turn_end_race_not_exercised(
+            agent,
+            scenario.turn,
+            record_property,
+            race_window=quiet_period(timeout),
+            trigger_at_index=scenario.cancel_index,
+            trigger_method="session/cancel",
+            verb="cancellation",
+            property_prefix="cancel",
+        )
+    return agent, scenario
+
+
+def _idles_between(agent, session_id, start: int, end: int) -> list[tuple[int, dict]]:
+    """`(index, update)` of every idle `state_update` for `session_id` read strictly between
+    transcript indices `start` and `end`."""
+    found = []
+    for index in range(start + 1, end):
+        entry = agent.transcript[index]
+        if entry.direction is not Direction.RECEIVED:
+            continue
+        for msg in iter_messages(entry):
+            update = session_state_update(msg, session_id)
+            if update is not None and update.get("state") == "idle":
+                found.append((index, update))
+    return found
+
+
+@pytest.mark.requirement("ACP-CANCEL-216")
+@pytest.mark.capability("capabilities.session")
+async def test_prompt_after_cancel_is_neither_cancelled_nor_rejected(
+    agent_launch, tmp_path, cancel_prompt_text, record_property
+):
+    """ACP-CANCEL-216. `session/cancel` and a second prompt B are written back to back while the
+    first prompt's work is active. A prompt received after `session/cancel` is not cancelled by it,
+    and the agent MUST NOT reject it only because cancellation is in progress; it may hold B with
+    its response pending (prompt-lifecycle.mdx:1471,1487). So B gets a success: `-32800` or any
+    other error FAILs, and so does no answer within `--timeout` once the cancelled idle came. With
+    no cancelled idle, an unanswered B SKIPs: it may still be held. Whether the cancelled idle was
+    read before B was written (then "in progress" was not exercised) is recorded."""
+    _, scenario = await _prompt_after_cancel(agent_launch, tmp_path, cancel_prompt_text, record_property)
+    response = scenario.b_response
+    if response is None:
+        if scenario.cancelled_idle_index is None:
+            pytest.skip(
+                "the prompt sent after session/cancel was not answered, and no cancelled idle "
+                "arrived: it may still be held while cancellation is in progress -- see "
+                "ACP-CANCEL-001"
+            )
+        pytest.fail(
+            "the prompt sent right after session/cancel was never answered, although the "
+            "cancelled idle had arrived; it is not covered by the cancel and must succeed"
+        )
+    error = scenario.b_error
+    if error is not None:
+        if error.get("code") == REQUEST_CANCELLED:
+            pytest.fail(
+                "the prompt sent right after session/cancel was answered -32800: a prompt "
+                f"received after session/cancel is not cancelled by it: {response.text!r}"
+            )
+        pytest.fail(
+            "the prompt sent right after session/cancel was rejected; it must not be rejected "
+            f"because cancellation is in progress: {response.text!r}"
+        )
+    msg = response.parsed if isinstance(response.parsed, dict) else {}
+    assert "result" in msg, (
+        f"the prompt sent right after session/cancel got no success result: {response.text!r}"
+    )
+
+
+@pytest.mark.requirement("ACP-CANCEL-215")
+@pytest.mark.capability("capabilities.session")
+async def test_prompt_after_cancel_does_not_end_before_the_cancelled_idle(
+    agent_launch, tmp_path, cancel_prompt_text, record_property
+):
+    """ACP-CANCEL-215. The `ACP-CANCEL-216` scenario: the agent MUST send the cancelled idle before
+    starting new foreground work (prompt-lifecycle.mdx:1487; cancellation.mdx:53-54), so B's turn
+    cannot end first. FAILs on an idle that is not `cancelled`, read after B's write and before
+    the first cancelled idle. Such an idle followed by a cancelled one is a defect either way: B's
+    turn ended first, or the first prompt ended on its own and the cancel was then applied to B,
+    which it does not cover (prompt-lifecycle.mdx:1471). With no cancelled idle at all, B's turn ending after the
+    first prompt's own idle FAILs too (`ACP-CANCEL-001` judges that idle). Messages and states
+    between B's insertion and the cancelled idle are not judged. SKIPs unless B was accepted, or
+    when B's turn did not end and no cancelled idle came."""
+    agent, scenario = await _prompt_after_cancel(
+        agent_launch, tmp_path, cancel_prompt_text, record_property
+    )
+    if scenario.b_response is None or scenario.b_error is not None:
+        pytest.skip("the prompt sent after session/cancel was not accepted -- see ACP-CANCEL-216")
+    session_id = scenario.turn.session_id
+    cancelled_index = scenario.cancelled_idle_index
+    if cancelled_index is not None:
+        early = [
+            (index, update)
+            for index, update in _idles_between(agent, session_id, scenario.b_sent_index, cancelled_index)
+            if update.get("stopReason") != "cancelled"
+        ]
+        assert not early, (
+            f"an idle with stopReason {early[0][1].get('stopReason')!r} arrived after the prompt "
+            "sent right after session/cancel and before the cancelled idle: foreground work ended "
+            "before cancellation was confirmed. The cancelled idle must come before new "
+            f"foreground work starts: {agent.transcript[early[0][0]].text!r}"
+        )
+        return
+    if scenario.turn.idle_update is None or scenario.b_end_index is None:
+        pytest.skip(
+            "no cancelled idle arrived and the prompt sent after session/cancel did not end a "
+            "turn of its own -- see ACP-CANCEL-001"
+        )
+    pytest.fail(
+        "the turn of the prompt sent right after session/cancel ended, and no cancelled idle "
+        f"came first (the first prompt ended with stopReason {scenario.turn.stop_reason!r}): "
+        f"{agent.transcript[scenario.b_end_index].text!r}"
+    )
+
+
 def _session_update(entry, session_id):
     """The `update` of a `session/update` for `session_id` carried by `entry`, else `None`."""
     for msg in iter_messages(entry):
@@ -724,7 +859,7 @@ def _session_update(entry, session_id):
 @pytest.mark.capability("capabilities.session")
 async def test_cancel_with_no_foreground_work_behaviour(agent_launch, tmp_path, record_property):
     """ACP-INFO-CANCEL-201 (INFORMATIONAL). `session/cancel` for an active session with no prompt
-    in flight (no completion update is required), then for a session closed on this connection
+    in flight (no additional idle update is required), then for a session closed on this connection
     and for a never-created `_tck_never_created_session` (the agent ignores both,
     session-setup.mdx:52): records whether the agent replies, stays silent, or exits. Never
     asserts."""
@@ -746,7 +881,7 @@ async def test_cancel_with_no_foreground_work_behaviour(agent_launch, tmp_path, 
             return
         closed_id = await new_session(agent, tmp_path, timeout=timeout)
         try:
-            closed = await close_session(agent, closed_id, timeout=timeout)
+            closed = await close_session(agent, closed_id, timeout=timeout, skip_on_auth=False)
         except AgentTimeout:
             closed = None
         if closed is not None and isinstance(closed.parsed, dict) and "result" in closed.parsed:

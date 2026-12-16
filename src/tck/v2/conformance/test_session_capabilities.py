@@ -1,25 +1,25 @@
 """Session management: `session/resume` (ACP-SESSION-203, ACP-RESUME-001/002/202/204..210/
-212..214/216..226, and ACP-ERROR-004's resume probe), `session/list` (ACP-LIST-001..003/203..205),
+212..214/216..226, and ACP-ERROR-004's resume probe), `session/list` (ACP-LIST-001..003/005/203..205/210),
 the `session_info_update` after `session/set_title` (ACP-LIST-208),
 `session/close`'s own contract (ACP-CLOSE-001/003/203/204/206 -- `ACP-CLOSE-002` is covered by
 `test_cancel.py`'s `test_close_cancels_foreground_work`, see its row text), `session/delete`
 (ACP-DELETE-001..003/204/205), `session/archive`/`session/unarchive` (ACP-ARCHIVE-002..006,
 201), the `additionalDirectories` carrier on `session/new`/`session/resume`
-(ACP-ADDDIRS-001/202/203/204), the MCP-server rows (ACP-MCP-201..204 and ACP-SESSION-006), and the
-`session/fork` (ACP-FORK-201..206) and `systemPrompt` (ACP-SYSPROMPT-001/202, and the error paths
+(ACP-ADDDIRS-001/202/203/204), the MCP-server rows (ACP-MCP-201..205 and ACP-SESSION-006), and the
+`session/fork` (ACP-FORK-001/002/003/006/007/204..206) and `systemPrompt` (ACP-SYSPROMPT-001/202, and the error paths
 ACP-SYSPROMPT-002/003) surfaces.
 
 Every id here except `ACP-RESUME-214`/`216`/`222`, `ACP-CLOSE-003`/`204`, `ACP-DELETE-002`,
-`ACP-LIST-207`/`208`, `ACP-ADDDIRS-204`, `ACP-MCP-201`/`202`/`204` and `ACP-SESSION-006` is
+`ACP-LIST-207`/`208`/`210`, `ACP-ADDDIRS-204`, `ACP-MCP-201`/`202`/`204`/`205` and `ACP-SESSION-006` is
 `Tier.CAPABILITY`; see the requirements module for the exact capability path each uses. Those
 still carry a `@pytest.mark.capability(...)` marker purely for the SKIP gate even though
 `Requirement.capability` is `None` (ADVISORY/INFORMATIONAL tier) -- the same independence used
 throughout this registry (e.g. `ACP-CANCEL-204`).
 
 `ACP-SYSPROMPT-002`/`003`, `ACP-ADDDIRS-203`/`204`, `ACP-LIST-003`/`205`/`207`, `ACP-ARCHIVE-004`/`005` and
-`ACP-MCP-203`/`204` send input a client MUST NOT (an unsupported `systemPrompt` mode or non-text
+`ACP-MCP-203`..`205` send input a client MUST NOT (an unsupported `systemPrompt` mode or non-text
 block, a relative entry, `additionalDirectories` without the capability, a relative `cwd` filter, a never-issued cursor, an unsupported `archived` filter
-value, a never-created session, an unsupported transport, duplicate names) on purpose: the
+value, a never-created session, an unsupported transport, duplicate names, a relative stdio `command`) on purpose: the
 spec defines the agent's answer to exactly those inputs, and the probes are `_`-prefixed or
 otherwise unmistakably the TCK's.
 """
@@ -31,6 +31,8 @@ import contextlib
 import json
 import os
 import uuid
+from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -40,11 +42,13 @@ from tck.common.harness import AgentExited, AgentTimeout, Direction, TranscriptE
 from tck.common.plugin import capability_is_supported
 from tck.v2.validation import validate_agent_message, validate_agent_response
 
-from ..protocol import AUTHENTICATION_REQUIRED, INVALID_PARAMS, REQUEST_CANCELLED, RESOURCE_NOT_FOUND
+from ..protocol import INVALID_PARAMS, REQUEST_CANCELLED, RESOURCE_NOT_FOUND
 from ._helpers import (
     BACKGROUND_ID_FIELDS,
     JSON_NULL,
+    OMITTED,
     announced_children,
+    announced_cursors,
     child_replay_complete_problems,
     assert_unknown_session_error,
     close_session,
@@ -52,6 +56,9 @@ from ._helpers import (
     delete_session,
     drain_quiet,
     exchange_received,
+    fork_session,
+    fork_then_resume,
+    is_absolute_path,
     is_active_state,
     iter_messages,
     last_known_background,
@@ -61,25 +68,30 @@ from ._helpers import (
     new_session_result,
     obtain_resumable_session,
     quiet_period,
+    replay_user_text,
     replayed_child_history_problems,
+    request_reply,
     response_error,
     resume_reaction_start,
     resume_session,
     run_prompt,
     same_dir,
     session_state_update,
+    set_title_on_fresh_session,
     skip_if_auth_gated,
+    skip_if_auth_required,
     skip_if_turn_end_race_not_exercised,
     stdio_mcp_server,
     unannounced_resumed_child_traffic,
 )
+from .test_cursors import end_cursors
 
 _HISTORY_KINDS = {"user_message", "agent_message", "agent_thought"}
 _MESSAGE_CHUNK_KINDS = {"user_message_chunk", "agent_message_chunk", "agent_thought_chunk"}
 _REPLAYED_HISTORY_KINDS = _HISTORY_KINDS | _MESSAGE_CHUNK_KINDS
 
 # Each replayed chunk kind -> (the whole-entity update that opens it, the entity's id field, the
-# field the chunks fill, that field's JSON type), session-setup.mdx:303-321.
+# field the chunks fill, that field's JSON type), session-setup.mdx:302-320.
 _CHUNK_PRIMERS: dict[str, tuple[str, str, str, type]] = {
     "user_message_chunk": ("user_message", "messageId", "content", list),
     "agent_message_chunk": ("agent_message", "messageId", "content", list),
@@ -211,30 +223,42 @@ async def test_resume_with_replay_from_start_replays_before_responding(
 @pytest.mark.requirement("ACP-RESUME-002")
 @pytest.mark.capability("capabilities.session")
 async def test_resume_without_replay_from_replays_no_history(agent_launch, tmp_path, record_property):
-    """ACP-RESUME-002. Vacuous -- and recorded, never FAILed on that account -- for an agent
-    that retains no history to replay. The mandatory current-state snapshot is not history.
-    Filtered to the resumed session: live child-session traffic may legally arrive before a
-    no-replay resume response (`subagents.mdx:462`)."""
-    async with obtain_resumable_session(
-        agent_launch, tmp_path, timeout=agent_launch.default_timeout
-    ) as (agent, session_id, _entry, resume_cwd):
-        await _add_history(agent, session_id, timeout=agent_launch.default_timeout)
-        response_entry, updates = await resume_session(
-            agent, session_id, resume_cwd, timeout=agent_launch.default_timeout
-        )
-        _assert_resume_succeeded(response_entry, "session/resume with replayFrom omitted")
-        history_updates = [
-            update
-            for _, entry in updates
-            for msg in iter_messages(entry)
-            if msg.get("method") == "session/update"
-            and (update := _update_for(msg, session_id)) is not None
-            and update.get("sessionUpdate") in _REPLAYED_HISTORY_KINDS
-        ]
-        record_property("acp_tck_resume_no_replay_history_update_count", len(history_updates))
-        assert not history_updates, (
-            "session/resume with replayFrom omitted MUST NOT replay conversation history "
-            f"before responding, but observed: {history_updates!r}"
+    """ACP-RESUME-002. Resumes twice after a turn, once with `replayFrom` omitted and once with
+    an explicit `null` (session-setup.mdx:181-182: the two are equivalent). Vacuous -- and
+    recorded, never FAILed on that account -- for an agent that retains no history to replay. The
+    mandatory current-state snapshot is not history. Filtered to the resumed session: live
+    child-session traffic may legally arrive before a no-replay resume response
+    (`subagents.mdx:466`)."""
+    timeout = agent_launch.default_timeout
+    async with obtain_resumable_session(agent_launch, tmp_path, timeout=timeout) as (
+        agent,
+        session_id,
+        _entry,
+        resume_cwd,
+    ):
+        await _add_history(agent, session_id, timeout=timeout)
+        problems = []
+        observed = 0
+        for label, replay_from in (("omitted", None), ("null", JSON_NULL)):
+            response_entry, updates = await resume_session(
+                agent, session_id, resume_cwd, replay_from=replay_from, timeout=timeout
+            )
+            _assert_resume_succeeded(response_entry, f"session/resume with replayFrom {label}")
+            history_updates = [
+                update
+                for _, entry in updates
+                for msg in iter_messages(entry)
+                if msg.get("method") == "session/update"
+                and (update := _update_for(msg, session_id)) is not None
+                and update.get("sessionUpdate") in _REPLAYED_HISTORY_KINDS
+            ]
+            observed += len(history_updates)
+            if history_updates:
+                problems.append(f"replayFrom {label}: {history_updates!r}")
+        record_property("acp_tck_resume_no_replay_history_update_count", observed)
+        assert not problems, (
+            "session/resume with replayFrom omitted or null MUST NOT replay conversation history "
+            "before responding, but observed: " + "; ".join(problems)
         )
 
 
@@ -453,7 +477,7 @@ async def test_resume_replay_updates_are_schema_valid(agent_launch, tmp_path, re
         agent_launch, tmp_path, timeout=agent_launch.default_timeout
     ) as (agent, session_id, _entry, resume_cwd):
         await _add_history(agent, session_id, timeout=agent_launch.default_timeout)
-        # Child output may trail the turn just run (`subagents.mdx:356`: child work outlives the parent's
+        # Child output may trail the turn just run (`subagents.mdx:360`: child work outlives the parent's
         # turn); settle it first so it is not read as part of the resume exchange.
         await drain_quiet(agent, quiet_period(agent_launch.default_timeout))
         response_entry, updates = await resume_session(
@@ -650,7 +674,7 @@ async def test_resume_snapshot_keeps_the_background_list(agent_launch, tmp_path)
     """ACP-RESUME-217. An agent that reported a `background` list for the session on the test's
     connection before the resume (the turn the test runs first and any earlier snapshot) carries
     one on the resume's current-state snapshot too: an omitted or `null` list means "not reported"
-    (prompt-lifecycle.mdx:214; session-setup.mdx:431). SKIPs when no list was reported."""
+    (prompt-lifecycle.mdx:218; session-setup.mdx:432). SKIPs when no list was reported."""
     async with obtain_resumable_session(
         agent_launch, tmp_path, timeout=agent_launch.default_timeout
     ) as (agent, session_id, _entry, resume_cwd):
@@ -765,10 +789,12 @@ async def _resume_replay_after_turn(agent, session_id, resume_cwd, *, timeout, t
 async def test_replay_resume_sends_exactly_one_replay_complete_before_the_response(
     agent_launch, tmp_path
 ):
-    """ACP-RESUME-218. The first resume runs before any prompt (an empty history, where
-    `replay_complete` is required too), the second after a turn that reached idle. A replayed
-    message update after `replay_complete` is judged on the second only: its turn is over, so no
-    foreground work is left to split at a cut point."""
+    """ACP-RESUME-218. The first resume runs before any prompt, after a quiet drain of what the
+    session's creation and the earlier resume left in flight: an empty replay, where
+    `replay_complete` is required too and is the first update for the session after the request
+    (session-setup.mdx:379), so any other update before it FAILs. The second runs after a turn
+    that reached idle. A replayed message update after `replay_complete` is judged on the second
+    only: its turn is over, so no foreground work is left to split at a cut point."""
     timeout = agent_launch.default_timeout
     async with obtain_resumable_session(agent_launch, tmp_path, timeout=timeout) as (
         agent,
@@ -776,15 +802,22 @@ async def test_replay_resume_sends_exactly_one_replay_complete_before_the_respon
         _entry,
         resume_cwd,
     ):
+        await drain_quiet(agent, quiet_period(timeout))
         response_entry, updates = await resume_session(
             agent, session_id, resume_cwd, replay_from={"type": "start"}, timeout=timeout
         )
         _assert_resume_succeeded(response_entry, "session/resume with replayFrom: start")
         ordered = _resume_updates_for(updates, session_id)
-        assert len(_replay_complete_orders(ordered)) == 1, (
+        positions = _replay_complete_orders(ordered)
+        assert len(positions) == 1, (
             "session/resume with replayFrom: start of a session with no history must send "
             "exactly one replay_complete for the session before its response, got: "
             f"{[update for _, update in ordered]!r}"
+        )
+        before_marker = [update for _, update in ordered[: positions[0]]]
+        assert not before_marker, (
+            "the replay of a session with no history is empty, so replay_complete must be the "
+            f"first session/update for the session, but it was preceded by: {before_marker!r}"
         )
 
         response_entry, ordered = await _resume_replay_after_turn(
@@ -861,17 +894,21 @@ _STATE_SYNC_KINDS = (
     "config_option_update",
     "available_commands_update",
 )
+# Every kind that is not replayed history: none precedes `replay_complete` (session-setup.mdx:383).
+_NOT_HISTORY_KINDS = ("state_update", "notice", "prompt_suggestions_update", *_STATE_SYNC_KINDS)
 
 
 @pytest.mark.requirement("ACP-RESUME-220")
 @pytest.mark.capability("capabilities.session")
-async def test_only_replayed_history_precedes_replay_complete(
-    agent_launch, tmp_path, record_property
-):
-    """ACP-RESUME-220. Judges `state_update`, `notice` and `prompt_suggestions_update` before
-    `replay_complete`. `session_info_update`, `usage_update`, `config_option_update` and
-    `available_commands_update` before it are only recorded: session-setup.mdx:239 says an agent
-    need not replay them, :384 that every update that is not history waits for `replay_complete`."""
+async def test_only_replayed_history_precedes_replay_complete(agent_launch, tmp_path):
+    """ACP-RESUME-220. Judges every `_NOT_HISTORY_KINDS` update before `replay_complete`, after a
+    turn and a quiet period (`_resume_replay_after_turn`). For `session_info_update`,
+    `usage_update`, `config_option_update` and `available_commands_update` the docs hold two
+    rules a client cannot tell apart: `docs/protocol/v2/draft/session-setup.mdx:235` says their historical updates SHOULD
+    NOT be replayed, `docs/protocol/v2/draft/session-setup.mdx:383` that every update before `replay_complete` MUST be replayed history and
+    that the agent holds `available_commands_update`, `config_option_update` and the
+    current-state synchronization until after it. One of those before the marker is a replayed
+    update (breaking `docs/protocol/v2/draft/session-setup.mdx:235`) or a current one (breaking `docs/protocol/v2/draft/session-setup.mdx:383`), so the MUST is what is judged."""
     timeout = agent_launch.default_timeout
     async with obtain_resumable_session(agent_launch, tmp_path, timeout=timeout) as (
         agent,
@@ -885,15 +922,10 @@ async def test_only_replayed_history_precedes_replay_complete(
         positions = _replay_complete_orders(ordered)
         if not positions:
             pytest.skip("no replay_complete observed (ACP-RESUME-218 judges that)")
-        before = [update for _, update in ordered[: positions[0]]]
-        record_property(
-            "acp_tck_resume_state_sync_kinds_before_replay_complete",
-            sorted({u["sessionUpdate"] for u in before if u.get("sessionUpdate") in _STATE_SYNC_KINDS}),
-        )
         misplaced = [
             update
-            for update in before
-            if update.get("sessionUpdate") in ("state_update", "notice", "prompt_suggestions_update")
+            for _, update in ordered[: positions[0]]
+            if update.get("sessionUpdate") in _NOT_HISTORY_KINDS
         ]
         assert not misplaced, (
             "updates that are not replayed history arrived before replay_complete instead of "
@@ -949,11 +981,66 @@ async def test_rejected_replay_cursor_sends_no_replay_complete(agent_launch, tmp
         )
 
 
+@dataclass(frozen=True)
+class _ChildMarkerTraffic:
+    """What a replay resume exchange held for the children it announced: `children` in
+    announcement order, the live `updates` of the judged kinds sent for a child before that
+    child's `replay_complete`, and the agent `requests` naming a child whose marker arrived, as
+    `(sent before the marker, request)`."""
+
+    children: list[str]
+    updates: list[dict[str, Any]]
+    requests: list[tuple[bool, dict[str, Any]]]
+
+
+def _child_marker_traffic(
+    messages: list[dict[str, Any]], session_id: str, kinds: tuple[str, ...]
+) -> _ChildMarkerTraffic:
+    """Walk one replay resume exchange (request to response, wire order). A child is announced by
+    a `subagent_update` on `session_id` or on a child already announced; the agent holds each
+    announced child's live updates and requests until that child's own `replay_complete`
+    (session-setup.mdx:416). Traffic for a child before its announcement is not judged
+    (`ACP-RESUME-209`)."""
+    known = {session_id}
+    children: list[str] = []
+    completed: set[str] = set()
+    updates: list[dict[str, Any]] = []
+    requests: list[tuple[str, bool, dict[str, Any]]] = []
+    for msg in messages:
+        method = msg.get("method")
+        params = msg.get("params") if isinstance(msg.get("params"), dict) else {}
+        target = params.get("sessionId")
+        update = params.get("update") if isinstance(params.get("update"), dict) else {}
+        if target in children:
+            if method == "session/update":
+                if update.get("sessionUpdate") == "replay_complete":
+                    completed.add(target)
+                elif target not in completed and update.get("sessionUpdate") in kinds:
+                    updates.append(msg)
+            elif isinstance(method, str) and "id" in msg:
+                requests.append((target, target not in completed, msg))
+        if method == "session/update" and update.get("sessionUpdate") == "subagent_update":
+            child = update.get("sessionId")
+            if target in known and isinstance(child, str) and child != target and child not in known:
+                known.add(child)
+                children.append(child)
+    return _ChildMarkerTraffic(
+        children,
+        updates,
+        [(early, msg) for target, early, msg in requests if target in completed],
+    )
+
+
 @pytest.mark.requirement("ACP-RESUME-222")
 @pytest.mark.capability("capabilities.session")
-async def test_agent_requests_wait_for_replay_complete(agent_launch, tmp_path):
-    """ACP-RESUME-222. Passive: reads the agent requests for the resumed session in the replay
-    resume exchange. The TCK leaves them unanswered, as `resume_session` does."""
+async def test_agent_requests_wait_for_replay_complete(
+    agent_launch, tmp_path, subagent_prompt_text, record_property
+):
+    """ACP-RESUME-222. Passive: reads the agent requests in the replay resume exchange, after a
+    turn of the `--subagent-prompt` text (else an ordinary one). A request for the resumed
+    session is judged against that session's `replay_complete`, one for a child the exchange
+    announced against the child's own (session-setup.mdx:389,416; subagents.mdx:492). The TCK
+    leaves them unanswered, as `resume_session` does."""
     timeout = agent_launch.default_timeout
     async with obtain_resumable_session(agent_launch, tmp_path, timeout=timeout) as (
         agent,
@@ -962,33 +1049,41 @@ async def test_agent_requests_wait_for_replay_complete(agent_launch, tmp_path):
         resume_cwd,
     ):
         response_entry, _ordered = await _resume_replay_after_turn(
-            agent, session_id, resume_cwd, timeout=timeout
+            agent, session_id, resume_cwd, timeout=timeout, text=subagent_prompt_text
         )
         messages = exchange_received(agent, response_entry)
-        complete_at = next(
-            (
-                i
-                for i, msg in enumerate(messages)
-                if (update := _update_for(msg, session_id)) is not None
-                and msg.get("method") == "session/update"
-                and update.get("sessionUpdate") == "replay_complete"
-            ),
-            None,
+    complete_at = next(
+        (
+            i
+            for i, msg in enumerate(messages)
+            if (update := _update_for(msg, session_id)) is not None
+            and msg.get("method") == "session/update"
+            and update.get("sessionUpdate") == "replay_complete"
+        ),
+        None,
+    )
+    requests = [
+        index
+        for index, msg in enumerate(messages)
+        if "id" in msg
+        and isinstance(msg.get("method"), str)
+        and isinstance(msg.get("params"), dict)
+        and msg["params"].get("sessionId") == session_id
+    ]
+    early = (
+        [messages[index] for index in requests if index < complete_at] if complete_at is not None else []
+    )
+    judged = len(requests) if complete_at is not None else 0
+    child = _child_marker_traffic(messages[resume_reaction_start(messages, session_id) :], session_id, ())
+    judged += len(child.requests)
+    early += [msg for before_marker, msg in child.requests if before_marker]
+    record_property("acp_tck_resume_judged_requests", judged)
+    if not judged:
+        pytest.skip(
+            "the agent sent no request for the session or an announced child that had a "
+            "replay_complete during the resume (ACP-RESUME-218/223 judge a missing one)"
         )
-        if complete_at is None:
-            pytest.skip("no replay_complete observed (ACP-RESUME-218 judges that)")
-        requests = [
-            index
-            for index, msg in enumerate(messages)
-            if "id" in msg
-            and isinstance(msg.get("method"), str)
-            and isinstance(msg.get("params"), dict)
-            and msg["params"].get("sessionId") == session_id
-        ]
-        if not requests:
-            pytest.skip("the agent sent no request for the session during the resume")
-        early = [messages[index] for index in requests if index < complete_at]
-        assert not early, f"agent request(s) arrived before replay_complete: {early!r}"
+    assert not early, f"agent request(s) arrived before the replay_complete of their session: {early!r}"
 
 
 # --- child sessions on resume (ACP-RESUME-223..226) ---
@@ -1002,7 +1097,8 @@ async def test_each_child_announced_in_a_replay_gets_its_own_replay_complete(
     """ACP-RESUME-223. After a turn of the `--subagent-prompt` text (else an ordinary one), a
     `replayFrom: start` resume: every child announced in the exchange gets one `replay_complete`
     of its own before the response, after its announcement, with no `state_update` of its own
-    before it (`child_replay_complete_problems`). Judged from the agent's first message for the
+    before it (`child_replay_complete_problems`) and no other update that is not replayed history
+    (`_NOT_HISTORY_KINDS`; `_child_marker_traffic`; session-setup.mdx:413,416). Judged from the agent's first message for the
     resumed session (`resume_reaction_start`): earlier child traffic of the turn may have been in
     flight when the TCK sent the request."""
     timeout = agent_launch.default_timeout
@@ -1019,12 +1115,22 @@ async def test_each_child_announced_in_a_replay_gets_its_own_replay_complete(
         )
         _assert_resume_succeeded(response_entry, "session/resume with replayFrom: start")
         exchange = exchange_received(agent, response_entry)
-        children, problems = child_replay_complete_problems(
-            exchange[resume_reaction_start(exchange, session_id) :], session_id
-        )
+        judged_exchange = exchange[resume_reaction_start(exchange, session_id) :]
+        children, problems = child_replay_complete_problems(judged_exchange, session_id)
+        # `child_replay_complete_problems` judges the child's `state_update`; the other kinds
+        # that are not history are judged here.
+        early = _child_marker_traffic(
+            judged_exchange, session_id, tuple(k for k in _NOT_HISTORY_KINDS if k != "state_update")
+        ).updates
     record_property("acp_tck_replayed_children", children)
     if not children:
         pytest.skip("no child session was announced during the replay resume")
+    problems += [
+        f"child {msg['params']['sessionId']!r} sent a {msg['params']['update']['sessionUpdate']} "
+        f"before its replay_complete (the agent holds a child's live updates until after it): "
+        f"{msg['params']['update']!r}"
+        for msg in early
+    ]
     assert not problems, f"child replay_complete rule broken: {problems}"
 
 
@@ -1036,7 +1142,7 @@ async def test_listed_background_child_gets_a_current_update_after_replay_comple
     """ACP-RESUME-224. A `replayFrom: start` resume after a turn of the `--subagent-prompt` text
     (else an ordinary one): each `subagent` item of the
     snapshot's `background` list needs a `subagent_update` for that child on the resumed session
-    between the session's `replay_complete` and the snapshot (session-setup.mdx:431)."""
+    between the session's `replay_complete` and the snapshot (session-setup.mdx:432)."""
     timeout = agent_launch.default_timeout
     async with obtain_resumable_session(agent_launch, tmp_path, timeout=timeout) as (
         agent,
@@ -1231,7 +1337,7 @@ async def _relative_cwd_filter_error(agent_launch) -> tuple[Any, dict[str, Any] 
 @pytest.mark.capability("capabilities.session")
 async def test_list_sessions_rejects_relative_cwd_filter(agent_launch):
     """ACP-LIST-205. The `cwd` filter must be absolute and the spec says agents reject a relative
-    one (`session-list.mdx:64-65`), so the probe sends a relative path on purpose. Only
+    one (`session-list.mdx:66-67`), so the probe sends a relative path on purpose. Only
     error-vs-result is asserted: the sentence naming `-32602` carries no RFC keyword, so the
     code is ACP-LIST-207's (ADVISORY) concern."""
     entry, error = await _relative_cwd_filter_error(agent_launch)
@@ -1245,7 +1351,7 @@ async def test_list_sessions_rejects_relative_cwd_filter(agent_launch):
 @pytest.mark.capability("capabilities.session")
 async def test_list_relative_cwd_filter_rejection_is_invalid_params(agent_launch):
     """ACP-LIST-207 (ADVISORY). The rejection of a relative `cwd` filter is `-32602`
-    (`session-list.mdx:64-65`; no RFC keyword, hence ADVISORY). SKIPs when the probe was not
+    (`session-list.mdx:66-67`; no RFC keyword, hence ADVISORY). SKIPs when the probe was not
     rejected: that is ACP-LIST-205's failure, not a second one."""
     entry, error = await _relative_cwd_filter_error(agent_launch)
     if error is None:
@@ -1260,7 +1366,7 @@ async def test_list_relative_cwd_filter_rejection_is_invalid_params(agent_launch
 @pytest.mark.capability("capabilities.session")
 async def test_list_sessions_rejects_never_issued_cursor(agent_launch, tmp_path):
     """ACP-LIST-003. Cursors are opaque, so the probe is a fabricated `_tck`-prefixed token no
-    agent can have issued; never `""`, which is a valid cursor (session-list.mdx:154). A session
+    agent can have issued; never `""`, which is a valid cursor (session-list.mdx:156). A session
     exists first, so an agent that ignores the cursor has a first page to return."""
     async with connected_agent(agent_launch) as agent:
         await new_session(agent, tmp_path, timeout=agent_launch.default_timeout)
@@ -1302,43 +1408,122 @@ async def test_list_sessions_cwds_are_absolute(agent_launch, tmp_path, record_pr
             )
 
 
-# --- session metadata (ACP-LIST-208, unstable `session/set_title`) ---
+def _instant(value: Any) -> datetime | None:
+    """`value` as an aware instant if it is an RFC 3339 timestamp (it needs an offset, or `Z`);
+    `None` for anything else, which `ACP-LIST-210` does not judge: the schema lets an agent that
+    sends an invalid `updatedAt` have it read as absent."""
+    if not isinstance(value, str):
+        return None
+    try:
+        moment = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return moment if moment.tzinfo is not None else None
 
 
-async def _set_title(agent_launch, tmp_path):
-    """`session/set_title` with a nonce title on a session just created on this connection (so it
-    is active there), after a quiet period. Returns `(stored, early, late)`: the title the response
-    reports, and the `session_info_update`s for the session that arrived before the response, or in
-    the quiet drain after it. SKIPs when the call does not succeed: no row judges that."""
+@pytest.mark.requirement("ACP-LIST-210")
+@pytest.mark.capability("capabilities.session")
+async def test_list_sessions_most_recent_activity_first(agent_launch, tmp_path, record_property):
+    """ACP-LIST-210 (ADVISORY). Agents SHOULD return the sessions with the most recent activity
+    first (`docs/protocol/v2/draft/session-list.mdx:114`), judged through `updatedAt`, the last
+    activity (`session-list.mdx:134-136`): reading `session/list` with `params: {}` through at most
+    ten pages, no entry with an `updatedAt` is preceded by one with a strictly older one. Instants
+    are compared, not strings, and ties pass. Two sessions are created first so the list has
+    something to order, without relying on them being listed. SKIPs with fewer than two entries
+    carrying a parseable `updatedAt` (recorded in the report) and on a `-32000` `session/list`
+    reply, never marked `AUTH-GATED:` since an ADVISORY row must not block the verdict. The setup
+    `session/new` is the shared helper: its `-32000` SKIP is not marked either (`auth_gate_prefix`),
+    and any other error there FAILs the row (WARN, as for every ADVISORY test that creates a session)."""
     timeout = agent_launch.default_timeout
     async with connected_agent(agent_launch) as agent:
-        session_id = await new_session(agent, tmp_path, timeout=timeout)
-        await drain_quiet(agent, quiet_period(timeout))
-        start = len(agent.transcript)
-        req_id = await agent.send_request(
-            "session/set_title", {"sessionId": session_id, "title": f"TCK title {uuid.uuid4().hex[:8]}"}
+        await new_session(agent, tmp_path, timeout=timeout)
+        await new_session(agent, tmp_path, timeout=timeout)
+        stamped: list[tuple[Any, datetime]] = []
+        cursor = None
+        for _ in range(_MAX_LIST_PAGES):
+            page = await request_reply(
+                agent, "session/list", {} if cursor is None else {"cursor": cursor}, timeout=timeout
+            )
+            skip_if_auth_required(page.entry, "session/list")
+            sessions = page.result.get("sessions") if page.result is not None else None
+            if not isinstance(sessions, list):
+                pytest.skip(
+                    f"prerequisite not met: session/list did not succeed (see ACP-LIST-001): {page.entry.text!r}"
+                )
+            for info in sessions:
+                moment = _instant(info.get("updatedAt")) if isinstance(info, dict) else None
+                if moment is not None:
+                    stamped.append((info.get("sessionId"), moment))
+            cursor = page.result.get("nextCursor")
+            if not isinstance(cursor, str):
+                break
+    record_property("acp_tck_list_order_judged_entry_count", len(stamped))
+    if len(stamped) < 2:
+        pytest.skip(f"fewer than two listed sessions carry a parseable updatedAt ({len(stamped)})")
+    for (earlier_id, earlier), (later_id, later) in zip(stamped, stamped[1:]):
+        assert not earlier < later, (
+            f"session/list is not ordered with the most recent activity first: session {earlier_id!r} "
+            f"(updatedAt {earlier.isoformat()}) is listed before session {later_id!r} "
+            f"(updatedAt {later.isoformat()}), which is more recent"
         )
-        entry = await agent.wait_for_response(req_id, timeout=timeout)
-        result = entry.parsed.get("result") if isinstance(entry.parsed, dict) else None
-        stored = result.get("title") if isinstance(result, dict) else None
-        if not isinstance(stored, str):
-            pytest.skip(f"session/set_title did not succeed: {entry.text!r}")
-        await drain_quiet(agent, quiet_period(timeout))
-        transcript = agent.transcript
-        end = next((i for i in range(start, len(transcript)) if transcript[i] is entry), len(transcript))
 
-        def infos(entries):
-            return [
-                update
-                for received in entries
-                if received.direction is Direction.RECEIVED
-                for msg in iter_messages(received)
-                if msg.get("method") == "session/update"
-                and (update := _update_for(msg, session_id)) is not None
-                and update.get("sessionUpdate") == "session_info_update"
-            ]
 
-        return stored, infos(transcript[start:end]), infos(transcript[end + 1 :])
+@pytest.mark.requirement("ACP-LIST-005")
+@pytest.mark.capability("capabilities.session.additionalDirectories")
+async def test_listed_additional_directories_are_absolute(agent_launch, tmp_path, record_property):
+    """ACP-LIST-005. A session is created with an absolute additional directory, then `session/list`
+    for its `cwd` is read through at most ten pages: every `additionalDirectories` entry of every
+    listed session MUST be an absolute path (`docs/protocol/v2/draft/session-list.mdx:123-129`,
+    `docs/protocol/v2/draft/overview.mdx:324`). SKIPs when no listed session reports the field (the
+    agent MAY omit it) or when the session cannot be created or listed (ACP-ADDDIRS-001,
+    ACP-LIST-001 judge that). Records how many entries reported it."""
+    timeout = agent_launch.default_timeout
+    extra_dir = tmp_path / "extra"
+    extra_dir.mkdir()
+    reported: list[tuple[str, list[Any]]] = []
+    async with connected_agent(agent_launch) as agent:
+        created = await request_reply(
+            agent,
+            "session/new",
+            {"cwd": str(tmp_path), "additionalDirectories": [str(extra_dir)]},
+            timeout=timeout,
+        )
+        skip_if_auth_gated(created.entry)
+        if created.result is None:
+            pytest.skip(
+                "prerequisite not met: session/new with an additionalDirectories entry did not succeed "
+                f"(see ACP-ADDDIRS-001): {created.entry.text!r}"
+            )
+        cursor = None
+        for _ in range(_MAX_LIST_PAGES):
+            entry = await list_sessions(agent, cwd=tmp_path, cursor=cursor, timeout=timeout)
+            skip_if_auth_required(entry, "session/list")
+            page = entry.parsed.get("result") if isinstance(entry.parsed, dict) else None
+            sessions = page.get("sessions") if isinstance(page, dict) else None
+            if not isinstance(sessions, list):
+                pytest.skip(f"prerequisite not met: session/list did not succeed (see ACP-LIST-001): {entry.text!r}")
+            for info in sessions:
+                directories = info.get("additionalDirectories") if isinstance(info, dict) else None
+                if isinstance(directories, list) and directories:
+                    reported.append((str(info.get("sessionId")), directories))
+            cursor = page.get("nextCursor")
+            if not isinstance(cursor, str):
+                break
+    record_property("acp_tck_list_additional_directories_entry_count", len(reported))
+    if not reported:
+        pytest.skip("no listed session reports additionalDirectories (the agent MAY omit the field)")
+    relative = [
+        f"{session_id}: {directory!r}"
+        for session_id, directories in reported
+        for directory in directories
+        if not is_absolute_path(directory)
+    ]
+    assert not relative, (
+        "session/list reported additionalDirectories entries that are not absolute paths: " + "; ".join(relative)
+    )
+
+
+# --- session metadata (ACP-LIST-208, `session/set_title`) ---
 
 
 @pytest.mark.requirement("ACP-LIST-208")
@@ -1347,7 +1532,7 @@ async def test_set_title_is_followed_by_a_session_info_update(agent_launch, tmp_
     """ACP-LIST-208 (ADVISORY). `session/set_title`: a `session_info_update` for the session
     carrying the title the response reports must arrive before the response or within the quiet
     drain after it. Whether it precedes the response is `ACP-LIST-209`'s."""
-    stored, early, late = await _set_title(agent_launch, tmp_path)
+    stored, early, late = await set_title_on_fresh_session(agent_launch, tmp_path)
     assert any(update.get("title") == stored for update in early + late), (
         f"no session_info_update with the stored title {stored!r} followed session/set_title "
         f"(session_info_update(s) seen: {early + late!r})"
@@ -1360,7 +1545,7 @@ async def test_set_title_info_update_precedes_the_response(agent_launch, tmp_pat
     """ACP-LIST-209 (ADVISORY). Judged on `session_info_update`s carrying the response's title: a
     later update with another title may be a legitimate subsequent change. SKIPs when none
     matches (`ACP-LIST-208` judges that one arrives)."""
-    stored, early, late = await _set_title(agent_launch, tmp_path)
+    stored, early, late = await set_title_on_fresh_session(agent_launch, tmp_path)
     if not any(update.get("title") == stored for update in early + late):
         pytest.skip("no session_info_update carrying the response's title was observed")
     assert any(update.get("title") == stored for update in early), (
@@ -1464,9 +1649,9 @@ async def test_close_sends_cancelled_idle_before_responding(
 
 
 def _assert_no_session_messages_after(agent, close_entry: TranscriptEntry, session_id: str) -> None:
-    """Fail if the agent sent a `session/update` or an agent -> client request carrying
-    `session_id` after the successful `session/close` response `close_entry`. Responses
-    (earlier prompts') are not messages with a `method`, so they are exempt."""
+    """Fail if the agent sent a notification or an agent -> client request carrying `session_id`
+    after the successful `session/close` response `close_entry` (session-setup.mdx:481).
+    Responses (earlier prompts') are not messages with a `method`, so they are exempt."""
     close_index = _transcript_index(agent, close_entry)
     late = []
     for entry in agent.transcript[close_index + 1 :]:
@@ -1575,12 +1760,12 @@ async def test_close_already_closed_session_succeeds(agent_launch, tmp_path):
 @pytest.mark.capability("capabilities.session")
 async def test_close_unknown_session_succeeds(agent_launch):
     """ACP-CLOSE-003 (ADVISORY). No `session/new` is sent: this id was never created on this
-    connection (`session-setup.mdx:492` covers a session that does not exist)."""
+    connection (`session-setup.mdx:493` covers a session that does not exist)."""
     async with connected_agent(agent_launch) as agent:
         entry = await close_session(
             agent, f"tck-never-created-{uuid.uuid4().hex}", timeout=agent_launch.default_timeout
         )
-        skip_if_auth_gated(entry)
+        skip_if_auth_gated(entry, "session/close")
         _assert_close_succeeded_idempotently(entry, "a never-created session")
 
 
@@ -1603,6 +1788,7 @@ async def test_prompt_pending_at_close_is_answered(
         )
         await agent.send_request("session/close", {"sessionId": session_id})
         entry = await agent.wait_for_response(prompt_id, timeout=agent_launch.default_timeout)
+        skip_if_auth_required(entry, "session/prompt")
         msg = entry.parsed
         result = msg.get("result") if isinstance(msg, dict) else None
         error = msg.get("error") if isinstance(msg, dict) else None
@@ -1644,7 +1830,7 @@ def _is_not_found(entry: TranscriptEntry) -> bool:
 
 def _delete_succeeded_or_gone(entry: TranscriptEntry) -> bool:
     """A delete result, or a `-32002` answer, which clients SHOULD treat as a successful delete
-    (session-delete.mdx:92; error.mdx:56). `ACP-DELETE-002` is what judges the agent for it."""
+    (session-delete.mdx:92; error.mdx:58). `ACP-DELETE-002` is what judges the agent for it."""
     msg = entry.parsed
     return (isinstance(msg, dict) and isinstance(msg.get("result"), dict)) or _is_not_found(entry)
 
@@ -1706,7 +1892,7 @@ async def test_delete_unknown_session_succeeds_silently(agent_launch, tmp_path):
             pytest.fail(
                 "session/delete of an unknown sessionId answered -32002; clients treat that as a "
                 "successful delete, but the agent SHOULD succeed silently "
-                f"(session-delete.mdx:91, error.mdx:56): {entry.text!r}"
+                f"(session-delete.mdx:91, error.mdx:58): {entry.text!r}"
             )
         assert isinstance(msg, dict) and isinstance(msg.get("result"), dict), (
             f"session/delete of an unknown sessionId should succeed silently, but answered with "
@@ -1723,7 +1909,7 @@ async def test_delete_cancels_foreground_work(
     `session/delete` as the mid-turn trigger: deleting an active session cancels its work as if
     `session/close` had been called (session-delete.mdx:95), so the turn ends with a `cancelled`
     idle that arrives before the delete response. If the delete kept the prompt from being
-    inserted, the prompt is answered `-32800` (session-setup.mdx:480); any other error FAILs. A
+    inserted, the prompt is answered `-32800` (session-setup.mdx:481); any other error FAILs. A
     turn that never ends FAILs through the harness timeout, so a delete rejected without
     cancelling the work FAILs here (the cancel-then-delete MUST, session-delete.mdx:95). The
     ordering is judged only against a delete that succeeded (or answered `-32002`); the one
@@ -1789,7 +1975,7 @@ async def test_delete_cancels_foreground_work(
 @pytest.mark.capability("capabilities.session.delete")
 async def test_resume_of_deleted_session_is_not_found(agent_launch, tmp_path):
     """ACP-DELETE-205. A deleted session is gone: `session/resume` of it gets `-32002` with
-    `data.sessionId` (session-delete.mdx:94, error.mdx:54,56). A `-32002` answer to the delete
+    `data.sessionId` (session-delete.mdx:94, error.mdx:56,58). A `-32002` answer to the delete
     itself counts as a successful delete (session-delete.mdx:92), so the resume is still judged;
     any other delete error SKIPs (that is `ACP-DELETE-001`'s finding)."""
     timeout = agent_launch.default_timeout
@@ -1848,7 +2034,9 @@ def _view_ids(sessions: list[dict[str, Any]]) -> list[Any]:
 
 async def _archive_call(agent, method: str, session_id: str, *, timeout: float) -> TranscriptEntry:
     req_id = await agent.send_request(method, {"sessionId": session_id})
-    return await agent.wait_for_response(req_id, timeout=timeout)
+    entry = await agent.wait_for_response(req_id, timeout=timeout)
+    skip_if_auth_required(entry, method)
+    return entry
 
 
 def _has_result(entry: TranscriptEntry) -> bool:
@@ -1867,7 +2055,7 @@ async def _delete_quietly(agent, session_id: str, init_result, *, timeout: float
     outcome is ignored: `ACP-DELETE-*` judge `session/delete`."""
     if init_result is None or not capability_is_supported(init_result, "capabilities.session.delete"):
         return
-    with contextlib.suppress(AgentTimeout, AgentExited):
+    with contextlib.suppress(AgentTimeout, AgentExited, pytest.skip.Exception):
         await delete_session(agent, session_id, timeout=timeout)
 
 
@@ -1958,8 +2146,7 @@ async def test_unsupported_archived_filter_gets_invalid_params(agent_launch):
         )
         msg = entry.parsed
         error = msg.get("error") if isinstance(msg, dict) else None
-        if isinstance(error, dict) and error.get("code") == AUTHENTICATION_REQUIRED:
-            pytest.skip("session/list returned -32000 (authentication required)")
+        skip_if_auth_required(entry, "session/list")
         assert isinstance(error, dict), (
             f"session/list with an unsupported archived filter must fail with -32602, but did not "
             f"return an error: {entry.text!r}"
@@ -2000,7 +2187,7 @@ async def test_archive_and_unarchive_are_idempotent(agent_launch, agent_initiali
 @pytest.mark.capability(_ARCHIVE_PATH)
 async def test_archive_unknown_session_is_not_found(agent_launch, tmp_path):
     """ACP-ARCHIVE-005. Unlike `session/delete`, these do not succeed silently for a session that
-    does not exist: `-32002` with `data.sessionId` (session-list.mdx:251, error.mdx:54,68). A
+    does not exist: `-32002` with `data.sessionId` (session-list.mdx:253, error.mdx:56,73). A
     session is created first, so an auth-gated agent SKIPs `AUTH-GATED:` instead of failing on
     `-32000`; the probed id is still one no agent can have created."""
     async with connected_agent(agent_launch) as agent:
@@ -2053,11 +2240,11 @@ async def test_archive_cancels_foreground_work(
 ):
     """ACP-ARCHIVE-201. Same scenario and race rules as `ACP-DELETE-204`, with `session/archive`
     as the mid-turn trigger: archiving an active session cancels its work as if `session/close`
-    had been called (session-list.mdx:247), so the turn ends with a `cancelled` idle that arrives
+    had been called (session-list.mdx:249), so the turn ends with a `cancelled` idle that arrives
     before the archive response. If the archive kept the prompt from being inserted, the prompt is
-    answered `-32800` (session-setup.mdx:480); any other error FAILs. A turn that never ends
+    answered `-32800` (session-setup.mdx:481); any other error FAILs. A turn that never ends
     FAILs through the harness timeout, so an archive rejected without cancelling the work FAILs
-    here (an active session is archivable, session-list.mdx:247). The ordering is judged only
+    here (an active session is archivable, session-list.mdx:249). The ordering is judged only
     against an archive that succeeded; the one case it SKIPs is an archive error after the work
     was cancelled anyway (`ACP-ARCHIVE-003` owns the archive's own success)."""
     init_result = agent_initialize_result.result
@@ -2168,7 +2355,7 @@ async def test_resume_session_with_additional_directory_accepted(agent_launch, t
 @pytest.mark.capability("capabilities.session.additionalDirectories")
 async def test_new_session_with_relative_additional_directory_rejected(agent_launch, tmp_path):
     """ACP-ADDDIRS-203. Sends a relative entry on purpose, since the capability is advertised
-    and the spec defines the agent's answer to it (`session-setup.mdx:528`): `-32602`."""
+    and the spec defines the agent's answer to it (`session-setup.mdx:531`): `-32602`."""
     async with connected_agent(agent_launch) as agent:
         req_id = await agent.send_request(
             "session/new",
@@ -2190,9 +2377,9 @@ async def test_new_session_with_unadvertised_additional_directory_accepted(
     agent_launch, agent_initialize_result, tmp_path
 ):
     """ACP-ADDDIRS-204 (ADVISORY). An agent that does not advertise
-    `session.additionalDirectories` ignores the field (`session-setup.mdx:528`), so `session/new`
+    `session.additionalDirectories` ignores the field (`session-setup.mdx:531`), so `session/new`
     carrying an existing absolute entry succeeds. Breaks the client MUST to send it only when
-    advertised (:526) on purpose, because the spec defines the agent's answer to exactly that
+    advertised (`docs/protocol/v2/draft/session-setup.mdx:529`) on purpose, because the spec defines the agent's answer to exactly that
     input. SKIPs without `capabilities.session` (no `session/new`) and when
     `additionalDirectories` is advertised (`ACP-ADDDIRS-001`/`203` judge that)."""
     init_result = agent_initialize_result.result
@@ -2214,7 +2401,7 @@ async def test_new_session_with_unadvertised_additional_directory_accepted(
         )
 
 
-# --- MCP servers (ACP-MCP-201/202 INFORMATIONAL, ACP-MCP-203/204, ACP-SESSION-006) ---
+# --- MCP servers (ACP-MCP-201..205, ACP-SESSION-006) ---
 
 
 def _notice_seen(agent, session_id: Any) -> bool:
@@ -2237,15 +2424,19 @@ def _notice_seen(agent, session_id: Any) -> bool:
 
 @pytest.mark.requirement("ACP-MCP-201")
 @pytest.mark.capability("capabilities.session.mcp.stdio")
-async def test_new_session_with_stdio_mcp_server_recorded(agent_launch, tmp_path, record_property):
-    """ACP-MCP-201 (INFORMATIONAL). Never asserts on the outcome -- see the requirements module
-    docstring's judgment-call note. Also records whether a `notice` for the new session was seen
-    after an accepted request (`session-setup.mdx:774`: an agent that continues without a failed
-    server SHOULD tell the user, for example with a notice).
+async def test_new_session_with_unlaunchable_stdio_mcp_server_succeeds(
+    agent_launch, tmp_path, record_property
+):
+    """ACP-MCP-201 (ADVISORY). A stdio server whose absolute `command` names nothing runnable
+    must not fail `session/new`: an agent that cannot launch a server SHOULD continue without it
+    (`session-setup.mdx:778`). Any `notice` for the new session after the response is recorded,
+    never judged: the same sentence says the agent SHOULD tell the user, "for example with a
+    notice", so the channel is not fixed and no notice is no evidence of a violation. SKIPs on an
+    auth-gated `session/new` (`-32000`).
 
     Includes the `type: "stdio"` discriminator `$defs/McpServer`'s `anyOf` requires: without it,
-    a conforming agent answers `-32602` for a request the TCK itself malformed, recording a
-    misleading `accepted=False` that looks like a finding about the agent under test."""
+    a conforming agent answers `-32602` for a request the TCK itself malformed, a misleading
+    finding about the agent under test."""
     async with connected_agent(agent_launch) as agent:
         req_id = await agent.send_request(
             "session/new",
@@ -2262,24 +2453,26 @@ async def test_new_session_with_stdio_mcp_server_recorded(agent_launch, tmp_path
             },
         )
         entry = await agent.wait_for_response(req_id, timeout=agent_launch.default_timeout)
+        skip_if_auth_required(entry, "session/new")
         msg = entry.parsed
-        accepted = isinstance(msg, dict) and isinstance(msg.get("result"), dict)
-        record_property("acp_tck_mcp_stdio_session_new_accepted", accepted)
-        if accepted:
-            session_id = msg["result"].get("sessionId")
-            await drain_quiet(agent, quiet_period(agent_launch.default_timeout))
-            record_property(
-                "acp_tck_mcp_stdio_notice_after_accepted", _notice_seen(agent, session_id)
-            )
+        assert isinstance(msg, dict) and isinstance(msg.get("result"), dict), (
+            "session/new with a stdio MCP server that cannot launch must succeed, the agent "
+            f"continues without that server: {entry.text!r}"
+        )
+        session_id = msg["result"].get("sessionId")
+        await drain_quiet(agent, quiet_period(agent_launch.default_timeout))
+        record_property("acp_tck_mcp_stdio_notice_after_accepted", _notice_seen(agent, session_id))
 
 
 @pytest.mark.requirement("ACP-MCP-202")
 @pytest.mark.capability("capabilities.session.mcp.http")
-async def test_new_session_with_http_mcp_server_recorded(agent_launch, tmp_path, record_property):
-    """ACP-MCP-202 (INFORMATIONAL). Never asserts on the outcome.
+async def test_new_session_with_unreachable_http_mcp_server_succeeds(agent_launch, tmp_path):
+    """ACP-MCP-202 (ADVISORY). An http server whose `url` cannot be reached must not fail
+    `session/new`, same reasoning as `test_new_session_with_unlaunchable_stdio_mcp_server_succeeds`.
+    SKIPs on an auth-gated `session/new` (`-32000`).
 
-    Includes the `type: "http"` discriminator `$defs/McpServer`'s `anyOf` requires -- see
-    `test_new_session_with_stdio_mcp_server_recorded`'s docstring for why this matters."""
+    Includes the `type: "http"` discriminator `$defs/McpServer`'s `anyOf` requires -- see that
+    test's docstring for why this matters."""
     async with connected_agent(agent_launch) as agent:
         req_id = await agent.send_request(
             "session/new",
@@ -2295,9 +2488,12 @@ async def test_new_session_with_http_mcp_server_recorded(agent_launch, tmp_path,
             },
         )
         entry = await agent.wait_for_response(req_id, timeout=agent_launch.default_timeout)
+        skip_if_auth_required(entry, "session/new")
         msg = entry.parsed
-        accepted = isinstance(msg, dict) and isinstance(msg.get("result"), dict)
-        record_property("acp_tck_mcp_http_session_new_accepted", accepted)
+        assert isinstance(msg, dict) and isinstance(msg.get("result"), dict), (
+            "session/new with an unreachable http MCP server must succeed, the agent continues "
+            f"without that server: {entry.text!r}"
+        )
 
 
 def _stdio_server(name: str = "tck-stdio", **extra: Any) -> dict[str, Any]:
@@ -2316,9 +2512,9 @@ async def test_new_session_with_unsupported_mcp_transport_is_rejected(
     agent_launch, agent_initialize_result, tmp_path
 ):
     """ACP-MCP-203. Up to three probes on one connection, each must get `-32602`: v1's `sse`,
-    which the spec names (`session-setup.mdx:634`), `_tck_unsupported_transport`, which no agent
-    supports (`_`-prefixed types are implementation-specific, `:642`), and `acp`, the real but
-    unstable transport a draft-aware agent may parse without advertising it (`:634` covers "a
+    which the spec names as undefined in this protocol version (`docs/protocol/v2/draft/session-setup.mdx:637`),
+    `_tck_unsupported_transport`, which no agent supports (`_`-prefixed types are
+    implementation-specific, `docs/protocol/v2/draft/session-setup.mdx:645`), and `acp`, the real but unstable transport a draft-aware agent may parse without advertising it (`docs/protocol/v2/draft/session-setup.mdx:637` covers "a
     transport they did not advertise"). The `acp` probe is not sent when the agent advertises
     `capabilities.session.mcp.acp`: it supports the transport then. All break the client rule
     to send only advertised transports on purpose: the spec defines the agent's answer to
@@ -2358,7 +2554,7 @@ async def test_new_session_with_unsupported_mcp_transport_is_rejected(
 @pytest.mark.requirement("ACP-MCP-204")
 @pytest.mark.capability("capabilities.session.mcp.stdio")
 async def test_new_session_with_duplicate_mcp_server_names_is_rejected(agent_launch, tmp_path):
-    """ACP-MCP-204 (ADVISORY). Two stdio servers sharing a `name` (`session-setup.mdx:636`), which
+    """ACP-MCP-204 (ADVISORY). Two stdio servers sharing a `name` (`session-setup.mdx:639`), which
     breaks the client rule that names be unique on purpose. The command does not exist, so an
     agent that does not reject the request has nothing real to launch."""
     async with connected_agent(agent_launch) as agent:
@@ -2379,6 +2575,40 @@ async def test_new_session_with_duplicate_mcp_server_names_is_rejected(agent_lau
         )
 
 
+@pytest.mark.requirement("ACP-MCP-205")
+@pytest.mark.capability("capabilities.session.mcp.stdio")
+async def test_new_session_with_relative_mcp_command_is_rejected(agent_launch, tmp_path):
+    """ACP-MCP-205 (ADVISORY). A stdio server whose `command` is a relative path
+    (`session-setup.mdx:660-661`), which breaks the client rule that it be absolute on purpose.
+    The `./` prefix stops a `PATH` lookup and resolves inside the TCK's temporary `cwd`, where
+    nothing exists, so an agent that does not reject the request has nothing real to launch. The
+    rejecting sentence has no RFC 2119 keyword and an agent that does not validate paths may
+    continue past a server it cannot launch (`session-setup.mdx:778`), so this is ADVISORY."""
+    async with connected_agent(agent_launch) as agent:
+        req_id = await agent.send_request(
+            "session/new",
+            {
+                "cwd": str(tmp_path),
+                "mcpServers": [
+                    {
+                        "type": "stdio",
+                        "name": "tck-relative",
+                        "command": "./nonexistent-tck-mcp-server",
+                        "args": [],
+                    }
+                ],
+            },
+        )
+        entry = await agent.wait_for_response(req_id, timeout=agent_launch.default_timeout)
+        skip_if_auth_required(entry, "session/new")
+        msg = entry.parsed
+        error = msg.get("error") if isinstance(msg, dict) else None
+        assert isinstance(error, dict) and error.get("code") == INVALID_PARAMS, (
+            "session/new with a stdio MCP server whose command is a relative path must be "
+            f"rejected with -32602, got: {entry.text!r}"
+        )
+
+
 _CANARY_ENV_NAME = "ACP_TCK_CANARY"
 _STUB_GRACE_SECONDS = 3.0
 
@@ -2388,7 +2618,7 @@ async def _best_effort(awaitable) -> None:
     only wants the traffic they produce."""
     try:
         await awaitable
-    except AgentTimeout:
+    except (AgentTimeout, pytest.skip.Exception):  # a `-32000` reply SKIPs in the helpers, not here
         pass
 
 
@@ -2458,7 +2688,7 @@ async def test_mcp_env_value_is_never_echoed(agent_launch, tmp_path):
     """ACP-SESSION-006 (ADVISORY). A random canary in a stdio MCP server's `env` (the server is the
     TCK's stub, which records its command line) must appear in none of the agent's stdout lines
     or its stderr, nor in the stub's command line, across a prompt turn, `session/list` and a
-    `session/resume` with the same server (`session-setup.mdx:784`). The stub is only checked if
+    `session/resume` with the same server (`session-setup.mdx:788`). The stub is only checked if
     the agent launched it within a short grace period. Model context, logging beyond stderr and
     persistence are not observable and not covered."""
     canary = f"tck-canary-{uuid.uuid4().hex}"
@@ -2484,47 +2714,50 @@ async def test_mcp_header_value_is_never_echoed(agent_launch, tmp_path):
     assert not leaks, f"the MCP header value {canary!r} leaked into: {'; '.join(leaks)}"
 
 
-# --- session/fork (ACP-FORK-201..205, unstable) ---
+# --- session/fork (ACP-FORK-001..003, 204, 205, unstable) ---
 
 
-async def _fork_session(agent, session_id: str, cwd: Any, *, timeout: float) -> TranscriptEntry:
-    req_id = await agent.send_request("session/fork", {"sessionId": session_id, "cwd": str(cwd)})
-    return await agent.wait_for_response(req_id, timeout=timeout)
-
-
-@pytest.mark.requirement("ACP-FORK-201")
+@pytest.mark.requirement("ACP-FORK-001")
 @pytest.mark.capability("capabilities.session.fork")
 async def test_fork_session_returns_a_new_session(agent_launch, tmp_path):
-    """ACP-FORK-201."""
+    """ACP-FORK-001. An idle session is forked twice, once with `cursorId` omitted and once with
+    `cursorId: null` (equivalent, `session-fork.mdx:115`): the agent MUST NOT reject a fork only
+    because it has no `cursorId` (`session-fork.mdx:129`), so any error FAILs, except `-32000`,
+    which SKIPs. Each result must be schema-valid with a new `sessionId`."""
+    timeout = agent_launch.default_timeout
     async with connected_agent(agent_launch) as agent:
-        source_id = await new_session(agent, tmp_path, timeout=agent_launch.default_timeout)
-        entry = await _fork_session(agent, source_id, tmp_path, timeout=agent_launch.default_timeout)
-        msg = entry.parsed
-        assert isinstance(msg, dict) and isinstance(msg.get("result"), dict), (
-            f"session/fork of an existing session did not succeed: {entry.text!r}"
-        )
-        issues = validate_agent_response("session/fork", msg)
-        assert not issues, f"session/fork result failed schema validation: {issues!r}"
-        forked_id = msg["result"].get("sessionId")
-        assert isinstance(forked_id, str) and forked_id and forked_id != source_id, (
-            f"session/fork must return a new sessionId distinct from the source {source_id!r}, "
-            f"got {forked_id!r}"
-        )
+        source_id = await new_session(agent, tmp_path, timeout=timeout)
+        taken = {source_id}
+        for label, cursor_id in (("omitted", OMITTED), ("null", None)):
+            reply = await fork_session(agent, source_id, tmp_path, timeout=timeout, cursor_id=cursor_id)
+            skip_if_auth_required(reply.entry, "session/fork")
+            assert reply.result is not None, (
+                f"session/fork of an existing session with `cursorId` {label} did not succeed: {reply.entry.text!r}"
+            )
+            issues = validate_agent_response("session/fork", reply.entry.parsed)
+            assert not issues, (
+                f"session/fork result (`cursorId` {label}) failed schema validation: {issues!r}"
+            )
+            forked_id = reply.result.get("sessionId")
+            assert isinstance(forked_id, str) and forked_id and forked_id not in taken, (
+                f"session/fork (`cursorId` {label}) must return a new sessionId, distinct from the source "
+                f"{source_id!r} and any earlier fork {sorted(taken - {source_id})!r}, got {forked_id!r}"
+            )
+            taken.add(forked_id)
 
 
-@pytest.mark.requirement("ACP-FORK-202")
+@pytest.mark.requirement("ACP-FORK-002")
 @pytest.mark.capability("capabilities.session.fork")
 async def test_forked_session_can_be_prompted_without_resume(agent_launch, tmp_path):
-    """ACP-FORK-202. SKIPs when the fork itself did not produce a usable new id -- that is
-    `ACP-FORK-201`'s finding."""
+    """ACP-FORK-002. SKIPs when the fork itself did not produce a usable new id -- that is
+    `ACP-FORK-001`'s finding."""
     async with connected_agent(agent_launch) as agent:
         source_id = await new_session(agent, tmp_path, timeout=agent_launch.default_timeout)
-        entry = await _fork_session(agent, source_id, tmp_path, timeout=agent_launch.default_timeout)
-        msg = entry.parsed
-        result = msg.get("result") if isinstance(msg, dict) else None
-        forked_id = result.get("sessionId") if isinstance(result, dict) else None
+        reply = await fork_session(agent, source_id, tmp_path, timeout=agent_launch.default_timeout)
+        skip_if_auth_required(reply.entry, "session/fork")
+        forked_id = reply.result.get("sessionId") if reply.result is not None else None
         if not isinstance(forked_id, str) or not forked_id or forked_id == source_id:
-            pytest.skip("prerequisite not met: session/fork gave no new sessionId -- see ACP-FORK-201")
+            pytest.skip("prerequisite not met: session/fork gave no new sessionId -- see ACP-FORK-001")
         turn = await run_prompt(
             agent,
             forked_id,
@@ -2542,25 +2775,25 @@ async def test_forked_session_can_be_prompted_without_resume(agent_launch, tmp_p
         assert turn.idle_update is not None, "the forked session's turn never reached idle"
 
 
-@pytest.mark.requirement("ACP-FORK-203")
+@pytest.mark.requirement("ACP-FORK-003")
 @pytest.mark.capability("capabilities.session.fork")
 async def test_fork_of_unknown_session_is_not_found(agent_launch, tmp_path):
-    """ACP-FORK-203. A source the agent never created gets `-32002` with `data.sessionId`
-    (error.mdx:54,66). The id is `_tck`-prefixed so it cannot collide with a stored session."""
+    """ACP-FORK-003. A source the agent never created gets `-32002` with `data.sessionId`
+    (`session-fork.mdx:134`, `error.mdx:56,70`). The id is `_tck`-prefixed so it cannot collide
+    with a stored session."""
     unknown_id = "_tck_never_created_session"
     async with connected_agent(agent_launch) as agent:
-        entry = await _fork_session(
-            agent, unknown_id, tmp_path, timeout=agent_launch.default_timeout
-        )
-        assert_unknown_session_error(entry, "session/fork", unknown_id)
+        reply = await fork_session(agent, unknown_id, tmp_path, timeout=agent_launch.default_timeout)
+        skip_if_auth_required(reply.entry, "session/fork")
+        assert_unknown_session_error(reply.entry, "session/fork", unknown_id)
 
 
 @pytest.mark.requirement("ACP-FORK-204")
 @pytest.mark.capability("capabilities.session.fork")
 async def test_fork_of_closed_listed_session_succeeds(agent_launch, tmp_path):
-    """ACP-FORK-204. The fork source only has to exist, not be active (error.mdx:66). SKIPs
-    when `session/list` does not report the closed session: whether it still exists is then up to
-    the agent (session-setup.mdx:54)."""
+    """ACP-FORK-204. The fork source only has to exist, not be active (`session-fork.mdx:134`,
+    `error.mdx:70`). SKIPs when `session/list` does not report the closed session: whether it
+    still exists is then up to the agent (`session-setup.mdx:54`)."""
     timeout = agent_launch.default_timeout
     async with connected_agent(agent_launch) as agent:
         source_id = await new_session(agent, tmp_path, timeout=timeout)
@@ -2571,12 +2804,12 @@ async def test_fork_of_closed_listed_session_succeeds(agent_launch, tmp_path):
         listing = await list_sessions(agent, cwd=tmp_path, timeout=timeout)
         if source_id not in _listed_ids(listing):
             pytest.skip("session/list does not report the closed session in the first place")
-        entry = await _fork_session(agent, source_id, tmp_path, timeout=timeout)
-        msg = entry.parsed
-        assert isinstance(msg, dict) and isinstance(msg.get("result"), dict), (
-            f"session/fork of a closed, still-listed session did not succeed: {entry.text!r}"
+        reply = await fork_session(agent, source_id, tmp_path, timeout=timeout)
+        skip_if_auth_required(reply.entry, "session/fork")
+        assert reply.result is not None, (
+            f"session/fork of a closed, still-listed session did not succeed: {reply.entry.text!r}"
         )
-        forked_id = msg["result"].get("sessionId")
+        forked_id = reply.result.get("sessionId")
         assert isinstance(forked_id, str) and forked_id and forked_id != source_id, (
             f"session/fork must return a new sessionId distinct from the source {source_id!r}, "
             f"got {forked_id!r}"
@@ -2589,20 +2822,137 @@ async def test_fork_carries_the_config_options_session_new_carried(agent_launch,
     """ACP-FORK-205. Forks on the connection that created the source, so `session/new`'s own
     response is the evidence the session has options. Only presence and non-emptiness are
     judged. `availableCommands` is not: a fork's commands are the new session's own
-    (`session-setup.mdx:142`). A fork that errors SKIPs here; `ACP-FORK-201`/`202` judge that."""
+    (`session-setup.mdx:142`). A fork that errors SKIPs here; `ACP-FORK-001`/`002` judge that."""
     timeout = agent_launch.default_timeout
     async with connected_agent(agent_launch) as agent:
         created = await new_session_result(agent, tmp_path, timeout=timeout)
         if not (isinstance(created.get("configOptions"), list) and created["configOptions"]):
             pytest.skip("session/new carried no configOptions")
-        entry = await _fork_session(agent, created["sessionId"], tmp_path, timeout=timeout)
-        msg = entry.parsed
-        if not (isinstance(msg, dict) and isinstance(msg.get("result"), dict)):
-            pytest.skip(f"session/fork of the just-created session did not succeed: {entry.text!r}")
-        options = msg["result"].get("configOptions")
+        reply = await fork_session(agent, created["sessionId"], tmp_path, timeout=timeout)
+        skip_if_auth_required(reply.entry, "session/fork")
+        if reply.result is None:
+            pytest.skip(f"session/fork of the just-created session did not succeed: {reply.entry.text!r}")
+        options = reply.result.get("configOptions")
         assert isinstance(options, list) and options, (
             f"session/new carried configOptions but session/fork's result omits or empties "
-            f"them: {entry.text!r}"
+            f"them: {reply.entry.text!r}"
+        )
+
+
+# --- ACP-FORK-006, ACP-FORK-007: what a fork leaves unchanged and what it copies ---
+
+
+def _unique_text(label: str) -> str:
+    return f"tck fork probe {label} {uuid.uuid4().hex[:12]}"
+
+
+async def _completed_turn(agent, session_id: str, text: str, *, timeout: float, judged_by: str):
+    """Run one prompt turn with `text`, returning its `PromptTurn`. SKIPs when the prompt is not
+    accepted or its turn reaches no idle (`judged_by` names the row that judges that)."""
+    try:
+        turn = await run_prompt(agent, session_id, [{"type": "text", "text": text}], timeout=timeout)
+    except AgentTimeout:
+        pytest.skip(f"prerequisite not met: the prompt turn on session {session_id!r} never ended -- see {judged_by}")
+    skip_if_auth_required(turn.response_entry, "session/prompt")
+    if turn.message_id is None or turn.idle_update is None:
+        pytest.skip(
+            f"prerequisite not met: the prompt turn on session {session_id!r} was not accepted or reached no "
+            f"idle -- see {judged_by}: {turn.response_entry.text!r}"
+        )
+    return turn
+
+
+def _forked_or_skip(reply, source_id: str) -> str:
+    """The new `sessionId` of a successful `session/fork` reply, else SKIP (ACP-FORK-001 judges a
+    failing fork, or one that returns no new id)."""
+    skip_if_auth_required(reply.entry, "session/fork")
+    forked = reply.result.get("sessionId") if reply.result is not None else None
+    if not isinstance(forked, str) or not forked or forked == source_id:
+        pytest.skip(f"prerequisite not met: session/fork gave no new sessionId -- see ACP-FORK-001: {reply.entry.text!r}")
+    return forked
+
+
+@pytest.mark.requirement("ACP-FORK-006")
+@pytest.mark.capability("capabilities.session.fork")
+async def test_fork_leaves_the_source_session_unchanged(agent_launch, tmp_path):
+    """ACP-FORK-006. After one turn on the source (text A), a fork without a cursor takes a prompt
+    of its own (text B); a full `session/resume` of the source then replays A and B appears nowhere
+    in it (`session-fork.mdx:6,107`). SKIPs when the fork, its prompt turn or the resume does not
+    succeed, and when the replay lacks A (the agent need not retain a prompt, `session-setup.mdx:240-243`,
+    so there is no control that a replay shows prompts). A `-32000` answer SKIPs with `AUTH-GATED:`."""
+    timeout = agent_launch.default_timeout
+    source_text, fork_text = _unique_text("source"), _unique_text("fork")
+    async with connected_agent(agent_launch) as agent:
+        source = await new_session(agent, tmp_path, timeout=timeout)
+        await _completed_turn(agent, source, source_text, timeout=timeout, judged_by="ACP-PROMPT-001")
+        forked = _forked_or_skip(await fork_session(agent, source, tmp_path, timeout=timeout), source)
+        await _completed_turn(agent, forked, fork_text, timeout=timeout, judged_by="ACP-FORK-002")
+        resume, updates = await resume_session(
+            agent, source, tmp_path, replay_from={"type": "start"}, timeout=timeout
+        )
+        skip_if_auth_required(resume, "session/resume")
+        resume_msg = resume.parsed
+        if not (isinstance(resume_msg, dict) and isinstance(resume_msg.get("result"), dict)):
+            pytest.skip(f"prerequisite not met: session/resume of the source did not succeed: {resume.text!r}")
+        replayed = replay_user_text(updates, source)
+        if not any(source_text in text for text in replayed):
+            pytest.skip(
+                "the source's replay does not contain its own prompt (the agent need not retain a prompt): "
+                f"nothing to compare, replayed user messages {replayed!r}"
+            )
+        leaked = any(fork_text in text for text in replayed) or any(
+            fork_text in json.dumps(msg)
+            for _, entry in updates
+            for msg in iter_messages(entry)
+            if isinstance(msg.get("params"), dict) and msg["params"].get("sessionId") == source
+        )
+        assert not leaked, (
+            f"the prompt {fork_text!r} was sent to the fork {forked!r} only, but the replay of the source "
+            f"session {source!r} contains it: session/fork changed the source session "
+            f"(replayed user messages {replayed!r})"
+        )
+
+
+@pytest.mark.requirement("ACP-FORK-007")
+@pytest.mark.capability("capabilities.session.fork")
+async def test_fork_at_a_cursor_keeps_its_fork_point(agent_launch, tmp_path):
+    """ACP-FORK-007. Two turns on the source (texts A and B): a fork at the cursor announced at the
+    end of turn 1 (`end_cursors`) then replayed from the start holds A and not B
+    (`session-fork.mdx:119,125`). SKIPs without a fork-capable end cursor after turn 1 (or one that
+    no longer advertises `fork` when used), when a prompt turn, the fork or the resume does not
+    succeed, and when the fork's replay lacks A (the agent need not retain a prompt,
+    `session-setup.mdx:240-243`). A `-32000` answer SKIPs with `AUTH-GATED:`."""
+    timeout = agent_launch.default_timeout
+    first_text, second_text = _unique_text("first"), _unique_text("second")
+    async with connected_agent(agent_launch) as agent:
+        source = await new_session(agent, tmp_path, timeout=timeout)
+        first = await _completed_turn(agent, source, first_text, timeout=timeout, judged_by="ACP-PROMPT-001")
+        cursors = end_cursors(agent.transcript, source, (0, first.idle_index))
+        if not cursors:
+            pytest.skip(
+                "the agent announced no fork-capable cursor `after` the last entity before the first turn's idle"
+            )
+        await _completed_turn(agent, source, second_text, timeout=timeout, judged_by="ACP-PROMPT-001")
+        cursor = cursors[0]
+        current = {known.cursor_id: known for known in announced_cursors(agent.transcript, source)}
+        if not current[cursor.cursor_id].can_fork:
+            pytest.skip(f"cursor {cursor.cursor_id!r} no longer advertises `capabilities.fork`")
+        forked = await fork_then_resume(agent, source, tmp_path, timeout=timeout, cursor_id=cursor.cursor_id)
+        _forked_or_skip(forked.fork, source)
+        assert forked.resume is not None
+        skip_if_auth_required(forked.resume.entry, "session/resume")
+        if not forked.replayed:
+            pytest.skip(f"prerequisite not met: session/resume of the fork did not succeed: {forked.resume.entry.text!r}")
+        replayed = forked.user_text
+        if not any(first_text in text for text in replayed):
+            pytest.skip(
+                "the fork's replay does not contain the first prompt (the agent need not retain a prompt): "
+                f"nothing to compare, replayed user messages {replayed!r}"
+            )
+        assert not any(second_text in text for text in replayed), (
+            f"the fork {forked.fork_id!r} was made at cursor {cursor.cursor_id!r}, announced at the end of the "
+            f"first turn, but its replay contains the second turn's prompt {second_text!r}: the fork point "
+            f"moved (replayed user messages {replayed!r})"
         )
 
 
@@ -2636,8 +2986,8 @@ async def test_fork_does_not_inherit_background_work(agent_launch, tmp_path):
     time, no state snapshot of the fork lists one of those items: a fork starts with no
     background work and reports `background: []` until it starts its own
     (session-setup.mdx:50). The fork is prompted once so that it reports its state. Definitional
-    (no RFC keyword), like `ACP-FORK-202`. SKIPs when the source has no listed work, or the fork
-    fails or its turn never ends and no snapshot shows a copied item (`ACP-FORK-201`/`202` judge
+    (no RFC keyword), like `ACP-FORK-002`. SKIPs when the source has no listed work, or the fork
+    fails or its turn never ends and no snapshot shows a copied item (`ACP-FORK-001`/`002` judge
     those)."""
     timeout = agent_launch.default_timeout
     async with connected_agent(agent_launch) as agent:
@@ -2647,12 +2997,11 @@ async def test_fork_does_not_inherit_background_work(agent_launch, tmp_path):
         inherited = last_known_background(agent, source_id)
         if not inherited:
             pytest.skip("the source session had no listed background work at fork time")
-        entry = await _fork_session(agent, source_id, tmp_path, timeout=timeout)
-        msg = entry.parsed
-        result = msg.get("result") if isinstance(msg, dict) else None
-        forked_id = result.get("sessionId") if isinstance(result, dict) else None
+        reply = await fork_session(agent, source_id, tmp_path, timeout=timeout)
+        skip_if_auth_required(reply.entry, "session/fork")
+        forked_id = reply.result.get("sessionId") if reply.result is not None else None
         if not isinstance(forked_id, str) or not forked_id or forked_id == source_id:
-            pytest.skip("prerequisite not met: session/fork gave no new sessionId -- see ACP-FORK-201")
+            pytest.skip("prerequisite not met: session/fork gave no new sessionId -- see ACP-FORK-001")
         turn_ended = True
         try:
             await run_prompt(agent, forked_id, [{"type": "text", "text": "hi"}], timeout=timeout)
@@ -2674,7 +3023,7 @@ async def test_fork_does_not_inherit_background_work(agent_launch, tmp_path):
             f"source session had running at fork time (source list {sorted(inherited)})"
         )
         if not turn_ended:
-            pytest.skip("the forked session's turn never ended -- see ACP-FORK-202")
+            pytest.skip("the forked session's turn never ended -- see ACP-FORK-002")
 
 
 @pytest.mark.requirement("ACP-SYSPROMPT-001")
@@ -2699,7 +3048,7 @@ async def test_new_session_with_override_system_prompt_accepted(agent_launch, tm
 
 # ACP-SYSPROMPT-002/003 deliberately send what a client MUST NOT (an unadvertised mode, a
 # non-text block): the spec defines the agent's answer to exactly those inputs, so they are
-# legitimate probes (session-setup.mdx:559,562,566). For `session/new`, "MUST NOT create the
+# legitimate probes (session-setup.mdx:562,565,569). For `session/new`, "MUST NOT create the
 # session" is only observable as the error itself; for `session/resume` the session already
 # exists, so the tests also check that it was not resumed: a `session/prompt` on that id must
 # not succeed.
@@ -2742,6 +3091,10 @@ async def _assert_new_session_refused(
             f"session/new with {what} must return an error, got: {entry.text!r}"
         )
         record_property(f"acp_tck_sysprompt_{kind}_new_error_code", msg["error"].get("code"))
+        assert msg["error"].get("code") == INVALID_PARAMS, (
+            f"session/new with {what} must return -32602 (the cause is the value itself), "
+            f"got: {entry.text!r}"
+        )
         # An error carries no session; if the agent returned an id anyway, it must not be live.
         result = msg.get("result")
         session_id = result.get("sessionId") if isinstance(result, dict) else None
@@ -2755,9 +3108,9 @@ async def _assert_resume_refused(
     agent_launch, tmp_path, record_property, *, system_prompt, what: str, kind: str
 ) -> None:
     """Create a session on one connection, then resume it on a fresh one with a `systemPrompt`
-    the agent cannot apply (session-setup.mdx:566). The reply must be an error (its code is
-    recorded, not asserted: `-32602` is only RECOMMENDED), and a `session/prompt` on that id must
-    then not succeed.
+    the agent cannot apply (session-setup.mdx:569). The reply must be a `-32602` error (the cause
+    is the value itself, session-setup.mdx:569), and a `session/prompt` on that id must then not
+    succeed.
 
     A control step comes first, on its own connection that is closed before the probe's: the
     same resume without a `systemPrompt` must succeed. An agent that cannot restore a session
@@ -2768,7 +3121,7 @@ async def _assert_resume_refused(
         session_id = await new_session(agent, tmp_path, timeout=timeout)
     async with connected_agent(agent_launch) as agent:
         control, _updates = await resume_session(agent, session_id, tmp_path, timeout=timeout)
-        skip_if_auth_gated(control)
+        skip_if_auth_gated(control, "session/resume")
         control_msg = control.parsed
         if not (isinstance(control_msg, dict) and "result" in control_msg):
             pytest.skip(
@@ -2779,12 +3132,16 @@ async def _assert_resume_refused(
         entry, _updates = await resume_session(
             agent, session_id, tmp_path, system_prompt=system_prompt, timeout=timeout
         )
-        skip_if_auth_gated(entry)
+        skip_if_auth_gated(entry, "session/resume")
         msg = entry.parsed
         assert isinstance(msg, dict) and isinstance(msg.get("error"), dict), (
             f"session/resume with {what} must return an error, got: {entry.text!r}"
         )
         record_property(f"acp_tck_sysprompt_{kind}_resume_error_code", msg["error"].get("code"))
+        assert msg["error"].get("code") == INVALID_PARAMS, (
+            f"session/resume with {what} must return -32602 (the cause is the value itself), "
+            f"got: {entry.text!r}"
+        )
         await _assert_prompt_not_accepted(
             agent, session_id, f"session/resume with {what}", timeout=timeout
         )

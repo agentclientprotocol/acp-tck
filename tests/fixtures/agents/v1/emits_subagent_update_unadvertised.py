@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Non-conforming fixture: sends an (unstable) `subagent_update` on every prompt turn although
+"""Non-conforming fixture: sends a `subagent_update` on every prompt turn although
 the client never advertised `clientCapabilities.subagents`. Violates ACP-CLIENTCAP-007 only.
 """
 

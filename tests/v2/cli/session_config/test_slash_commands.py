@@ -27,6 +27,18 @@ def test_commands_untyped_in_update_fails_commands_201():
     assert "AvailableCommand" in out, out
 
 
+def test_commands_custom_type_without_underscore_fails_commands_201_only():
+    fails, _statuses, out = _fails_for("commands_custom_type_unprefixed.py", _COMMANDS_K)
+    assert fails == {"ACP-COMMANDS-201"}, out
+    assert "command type 'macro'" in out, out
+
+
+def test_commands_input_type_without_underscore_fails_commands_201_only():
+    fails, _statuses, out = _fails_for("commands_input_type_unprefixed.py", _COMMANDS_K)
+    assert fails == {"ACP-COMMANDS-201"}, out
+    assert "input type 'voice'" in out, out
+
+
 def test_conforming_full_passes_commands_201_and_202():
     """`conforming_full.py` lists one skill, but only to a client advertising `session.commands.skill`
     (and advertises `session.prompt.skill`), so COMMANDS-201 and -202 both PASS non-vacuously."""

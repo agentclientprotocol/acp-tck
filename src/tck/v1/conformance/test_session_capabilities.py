@@ -1,11 +1,11 @@
 """Capability-conditional session-method conformance: `session/load`, `session/resume`,
 `session/list`, `session/delete`, `session/archive`/`session/unarchive`, `session/close`,
 `additionalDirectories`, and `systemPrompt` (ACP-LOAD-001..003, ACP-RESUME-001/002,
-ACP-LIST-001..003, ACP-DELETE-001..003, ACP-ARCHIVE-001..006, ACP-CLOSE-001..003,
-ACP-ADDDIRS-001, ACP-SYSPROMPT-001..003).
+ACP-LIST-001..003 and -005, ACP-DELETE-001..003, ACP-ARCHIVE-001..006, ACP-CLOSE-001..003,
+ACP-ADDDIRS-001, ACP-SYSPROMPT-001..004).
 
 Every test here is gated by `@pytest.mark.capability(...)`, including the ADVISORY-tier ones
-(`ACP-LOAD-003`, `ACP-LIST-003`, `ACP-DELETE-002`, `ACP-CLOSE-003`): per `tck.common.plugin._tck_capability_gate`,
+(`ACP-LOAD-003`, `ACP-LIST-003`, `ACP-DELETE-002`, `ACP-CLOSE-003`, `ACP-SYSPROMPT-004`): per `tck.common.plugin._tck_capability_gate`,
 the marker's SKIP-if-unadvertised effect is independent of the bound `Requirement`'s tier, so gating an
 ADVISORY requirement this way doesn't violate `Requirement.capability`'s "must be `None` for
 non-CAPABILITY tiers" invariant (checked in `tck.v1.requirements`).
@@ -19,17 +19,20 @@ import pytest
 
 from tck.common.harness import AgentExited, AgentTimeout
 from tck.common.plugin import capability_is_supported
-from tck.v1.protocol import AUTHENTICATION_REQUIRED, INVALID_PARAMS, RESOURCE_NOT_FOUND, STOP_REASONS
+from tck.v1.protocol import INVALID_PARAMS, RESOURCE_NOT_FOUND, STOP_REASONS
 from tck.v1.validation import validate_agent_response
 
 from ._helpers import (
     HISTORY_KINDS,
     connected_agent,
+    is_absolute_path,
     new_session,
     quiet_period,
+    request_reply,
     run_prompt,
     session_update_kind,
     skip_if_auth_gated,
+    skip_if_auth_required,
     skip_if_version_mismatch,
 )
 
@@ -54,6 +57,7 @@ async def test_load_succeeds_and_validates(agent_launch, tmp_path):
         # A load may legitimately replay history before its response -- drain it like
         # `run_prompt` does, rather than assuming the very next line is the response.
         entry = await agent.wait_for_response(req_id, timeout=agent_launch.default_timeout)
+        skip_if_auth_required(entry, "session/load")
         msg = entry.parsed
         assert isinstance(msg, dict) and "result" in msg, (
             f"session/load did not succeed: {entry.text!r}"
@@ -81,6 +85,7 @@ async def test_load_replays_before_responding_and_nothing_after(agent_launch, tm
             {"sessionId": session_id, "cwd": str(tmp_path), "mcpServers": []},
         )
         entry = await agent.wait_for_response(req_id, timeout=agent_launch.default_timeout)
+        skip_if_auth_required(entry, "session/load")
         msg = entry.parsed
         assert isinstance(msg, dict) and "result" in msg, (
             f"session/load did not succeed: {entry.text!r}"
@@ -113,6 +118,7 @@ async def test_load_empty_result_is_object_not_null(agent_launch, tmp_path):
             {"sessionId": session_id, "cwd": str(tmp_path), "mcpServers": []},
         )
         entry = await agent.wait_for_response(req_id, timeout=agent_launch.default_timeout)
+        skip_if_auth_required(entry, "session/load")
         msg = entry.parsed
         assert isinstance(msg, dict) and "result" in msg, (
             f"session/load did not succeed: {entry.text!r}"
@@ -136,6 +142,7 @@ async def test_resume_succeeds_and_validates(agent_launch, tmp_path):
             "session/resume", {"sessionId": session_id, "cwd": str(tmp_path), "mcpServers": []}
         )
         entry = await agent.wait_for_response(req_id, timeout=agent_launch.default_timeout)
+        skip_if_auth_required(entry, "session/resume")
         msg = entry.parsed
         assert isinstance(msg, dict) and "result" in msg, (
             f"session/resume did not succeed: {entry.text!r}"
@@ -161,6 +168,7 @@ async def test_resume_sends_no_history_before_responding(agent_launch, tmp_path)
             "session/resume", {"sessionId": session_id, "cwd": str(tmp_path), "mcpServers": []}
         )
         entry = await agent.wait_for_response(req_id, timeout=agent_launch.default_timeout)
+        skip_if_auth_required(entry, "session/resume")
         msg = entry.parsed
         assert isinstance(msg, dict) and "result" in msg, (
             f"session/resume did not succeed: {entry.text!r}"
@@ -189,6 +197,7 @@ async def test_list_succeeds_and_validates(agent_launch, tmp_path):
 
         req_id = await agent.send_request("session/list", {})
         entry = await agent.wait_for_response(req_id, timeout=agent_launch.default_timeout)
+        skip_if_auth_required(entry, "session/list")
         msg = entry.parsed
         assert isinstance(msg, dict) and "result" in msg, (
             f"session/list did not succeed: {entry.text!r}"
@@ -212,6 +221,7 @@ async def test_list_with_unmatched_cwd_filter_returns_empty_array(agent_launch, 
 
         req_id = await agent.send_request("session/list", {"cwd": str(empty_dir)})
         entry = await agent.wait_for_response(req_id, timeout=agent_launch.default_timeout)
+        skip_if_auth_required(entry, "session/list")
         msg = entry.parsed
         assert isinstance(msg, dict) and "result" in msg, (
             f"session/list did not succeed: {entry.text!r}"
@@ -237,8 +247,7 @@ async def test_list_invalid_cursor_gets_invalid_params(agent_launch, agent_initi
         entry = await agent.wait_for_response(req_id, timeout=agent_launch.default_timeout)
         msg = entry.parsed
         error = msg.get("error") if isinstance(msg, dict) else None
-        if isinstance(error, dict) and error.get("code") == AUTHENTICATION_REQUIRED:
-            pytest.skip("session/list returned -32000 (authentication required)")
+        skip_if_auth_required(entry, "session/list")
         assert isinstance(error, dict), (
             f"session/list with a never-issued cursor should fail with -32602, but did not "
             f"return an error: {entry.text!r}"
@@ -247,6 +256,67 @@ async def test_list_invalid_cursor_gets_invalid_params(agent_launch, agent_initi
             f"session/list with a never-issued cursor should fail with -32602, got "
             f"{error.get('code')!r}: {entry.text!r}"
         )
+
+
+_MAX_LIST_PAGES = 10
+
+
+@pytest.mark.requirement("ACP-LIST-005")
+@pytest.mark.capability("agentCapabilities.sessionCapabilities.additionalDirectories")
+async def test_listed_additional_directories_are_absolute(agent_launch, agent_initialize_result, tmp_path):
+    """ACP-LIST-005. A session is created with an absolute additional directory, then `session/list`
+    for its `cwd` is read through at most ten pages: every `additionalDirectories` entry of every
+    listed session must be an absolute path (`session-list.mdx:141-147`). Also needs `list`. SKIPs
+    when no listed session reports the field (the agent MAY omit it) or when the session cannot be
+    created or listed (ACP-ADDDIRS-001, ACP-LIST-001 judge that)."""
+    init_result = agent_initialize_result.result
+    if init_result is None or not capability_is_supported(
+        init_result, "agentCapabilities.sessionCapabilities.list"
+    ):
+        pytest.skip("capability 'agentCapabilities.sessionCapabilities.list' not advertised by the agent under test")
+    timeout = agent_launch.default_timeout
+    extra_dir = tmp_path / "extra"
+    extra_dir.mkdir()
+    reported: list[tuple[str, list[str]]] = []
+    async with connected_agent(agent_launch) as agent:
+        created = await request_reply(
+            agent,
+            "session/new",
+            {"cwd": str(tmp_path), "mcpServers": [], "additionalDirectories": [str(extra_dir)]},
+            timeout=timeout,
+        )
+        skip_if_auth_gated(created.entry)
+        if created.result is None:
+            pytest.skip(
+                "prerequisite not met: session/new with an additionalDirectories entry did not succeed "
+                f"(see ACP-ADDDIRS-001): {created.entry.text!r}"
+            )
+        cursor = None
+        for _ in range(_MAX_LIST_PAGES):
+            params = {"cwd": str(tmp_path)}
+            if cursor is not None:
+                params["cursor"] = cursor
+            page = await request_reply(agent, "session/list", params, timeout=timeout)
+            skip_if_auth_required(page.entry, "session/list")
+            sessions = page.result.get("sessions") if page.result is not None else None
+            if not isinstance(sessions, list):
+                pytest.skip(f"prerequisite not met: session/list did not succeed (see ACP-LIST-001): {page.entry.text!r}")
+            for info in sessions:
+                directories = info.get("additionalDirectories") if isinstance(info, dict) else None
+                if isinstance(directories, list) and directories:
+                    reported.append((str(info.get("sessionId")), directories))
+            cursor = page.result.get("nextCursor")
+            if not isinstance(cursor, str):
+                break
+    if not reported:
+        pytest.skip("no listed session reports additionalDirectories (the agent MAY omit the field)")
+    relative = [
+        f"{session_id}: {entry!r}"
+        for session_id, directories in reported
+        for entry in directories
+        if not is_absolute_path(entry)
+    ]
+    assert not relative, "session/list reported additionalDirectories entries that are not absolute paths: " + "; ".join(relative)
 
 
 # --- session/delete ---
@@ -267,6 +337,7 @@ async def _close_then_delete(
     if can_close:
         close_id = await agent.send_request("session/close", {"sessionId": session_id})
         close_entry = await agent.wait_for_response(close_id, timeout=timeout)
+        skip_if_auth_required(close_entry, "session/close")
         close_msg = close_entry.parsed
         if not (isinstance(close_msg, dict) and "result" in close_msg):
             pytest.skip(
@@ -275,6 +346,7 @@ async def _close_then_delete(
             )
     req_id = await agent.send_request("session/delete", {"sessionId": session_id})
     entry = await agent.wait_for_response(req_id, timeout=timeout)
+    skip_if_auth_required(entry, "session/delete")
     msg = entry.parsed
     error = msg.get("error") if isinstance(msg, dict) else None
     refused = isinstance(error, dict) and "result" not in msg
@@ -329,6 +401,7 @@ async def test_delete_unknown_session_succeeds_silently(agent_launch):
             "session/delete", {"sessionId": "tck-never-created-session"}
         )
         entry = await agent.wait_for_response(req_id, timeout=agent_launch.default_timeout)
+        skip_if_auth_required(entry, "session/delete")
         msg = entry.parsed
         assert isinstance(msg, dict) and "result" in msg, (
             f"deleting an unknown sessionId should succeed silently, got: {entry.text!r}"
@@ -376,6 +449,7 @@ async def test_deleted_session_is_absent_from_list(agent_launch, agent_initializ
                 params["cursor"] = cursor
             req_id = await agent.send_request("session/list", params)
             entry = await agent.wait_for_response(req_id, timeout=agent_launch.default_timeout)
+            skip_if_auth_required(entry, "session/list")
             msg = entry.parsed
             assert isinstance(msg, dict) and isinstance(msg.get("result"), dict), (
                 f"session/list did not succeed: {entry.text!r}"
@@ -431,6 +505,7 @@ async def _list_sessions(agent, cwd, archived, *, timeout: float) -> list[dict]:
             params["cursor"] = cursor
         req_id = await agent.send_request("session/list", params)
         entry = await agent.wait_for_response(req_id, timeout=timeout)
+        skip_if_auth_required(entry, "session/list")
         msg = entry.parsed
         assert isinstance(msg, dict) and isinstance(msg.get("result"), dict), (
             f"session/list (archived={archived!r}) did not succeed: {entry.text!r}"
@@ -451,7 +526,9 @@ def _ids(sessions: list[dict]) -> list:
 
 async def _archive_call(agent, method: str, session_id: str, *, timeout: float):
     req_id = await agent.send_request(method, {"sessionId": session_id})
-    return await agent.wait_for_response(req_id, timeout=timeout)
+    entry = await agent.wait_for_response(req_id, timeout=timeout)
+    skip_if_auth_required(entry, method)
+    return entry
 
 
 def _assert_archive_succeeded(entry, method: str, what: str) -> None:
@@ -572,8 +649,7 @@ async def test_unsupported_archived_filter_gets_invalid_params(agent_launch, age
         entry = await agent.wait_for_response(req_id, timeout=agent_launch.default_timeout)
         msg = entry.parsed
         error = msg.get("error") if isinstance(msg, dict) else None
-        if isinstance(error, dict) and error.get("code") == AUTHENTICATION_REQUIRED:
-            pytest.skip("session/list returned -32000 (authentication required)")
+        skip_if_auth_required(entry, "session/list")
         assert isinstance(error, dict), (
             f"session/list with an unsupported archived filter must fail with -32602, but did not "
             f"return an error: {entry.text!r}"
@@ -614,7 +690,7 @@ async def test_archive_and_unarchive_are_idempotent(agent_launch, agent_initiali
 @pytest.mark.capability(_ARCHIVE_PATH)
 async def test_archive_unknown_session_is_an_error(agent_launch):
     """ACP-ARCHIVE-005. Unlike `session/delete`, these do not succeed silently for a session
-    that does not exist (`error.mdx:69`). The doc gives the code (`-32002`) without a
+    that does not exist (`error.mdx:72`). The doc gives the code (`-32002`) without a
     requirement keyword, so only error-vs-success is asserted. No `session/new` is ever sent."""
     async with connected_agent(agent_launch) as agent:
         for method in ("session/archive", "session/unarchive"):
@@ -679,6 +755,7 @@ async def test_close_idle_session_succeeds(agent_launch, tmp_path):
 
         req_id = await agent.send_request("session/close", {"sessionId": session_id})
         entry = await agent.wait_for_response(req_id, timeout=agent_launch.default_timeout)
+        skip_if_auth_required(entry, "session/close")
         msg = entry.parsed
         assert isinstance(msg, dict) and "result" in msg, (
             f"session/close did not succeed: {entry.text!r}"
@@ -689,7 +766,9 @@ async def test_close_idle_session_succeeds(agent_launch, tmp_path):
 
 async def _close(agent, session_id: str, *, timeout: float):
     req_id = await agent.send_request("session/close", {"sessionId": session_id})
-    return await agent.wait_for_response(req_id, timeout=timeout)
+    entry = await agent.wait_for_response(req_id, timeout=timeout)
+    skip_if_auth_required(entry, "session/close")
+    return entry
 
 
 def _assert_close_succeeded_idempotently(entry, what: str) -> None:
@@ -774,6 +853,7 @@ async def test_close_in_flight_prompt_resolves_cancelled(
                 "close-cancellation not exercised: prompt turn completed before session/close "
                 "could be sent"
             )
+        skip_if_auth_required(close_response_entry, "session/close")
         close_msg = close_response_entry.parsed
         if not (isinstance(close_msg, dict) and "result" in close_msg):
             # An error-shaped session/close response is ACP-CLOSE-001's finding to make, not
@@ -952,7 +1032,7 @@ async def _assert_existing_session_refused_with_system_prompt(
     async with connected_agent(agent_launch) as agent:
         req_id = await agent.send_request(method, {"sessionId": session_id, **base_params})
         control = await agent.wait_for_response(req_id, timeout=timeout)
-        skip_if_auth_gated(control)
+        skip_if_auth_gated(control, method)
         control_msg = control.parsed
         if not (isinstance(control_msg, dict) and "result" in control_msg):
             pytest.skip(
@@ -964,7 +1044,7 @@ async def _assert_existing_session_refused_with_system_prompt(
             method, {"sessionId": session_id, **base_params, "systemPrompt": system_prompt}
         )
         entry = await agent.wait_for_response(req_id, timeout=timeout)
-        skip_if_auth_gated(entry)
+        skip_if_auth_gated(entry, method)
         msg = entry.parsed
         assert isinstance(msg, dict) and isinstance(msg.get("error"), dict), (
             f"{method} with {what} must return an error, got: {entry.text!r}"
@@ -1070,3 +1150,83 @@ async def test_resume_with_non_text_system_prompt_content_errors(
         what="a non-text systemPrompt content block",
         kind="content",
     )
+
+
+async def _reply_unless_auth_required(agent, method: str, params, *, timeout: float):
+    """`request_reply`, SKIPping on `-32000` (`skip_if_auth_required`)."""
+    reply = await request_reply(agent, method, params, timeout=timeout)
+    skip_if_auth_required(reply.entry, method)
+    return reply
+
+
+async def _restore_refusals(agent_launch, session_id, tmp_path, method, probes, *, timeout):
+    """`(what, error code)` for each of `probes` that `method` (`session/load` or `session/resume`)
+    of `session_id` refuses. The control (`method` without a `systemPrompt`) and each probe run on a
+    connection of their own: an agent that cannot restore the session across connections would
+    refuse the probes for the wrong reason, so a failed control leaves the method unjudged, and an
+    accepted probe leaves the session loaded on its connection, which could make a later load of it
+    fail for that reason instead."""
+    params = {"sessionId": session_id, "cwd": str(tmp_path), "mcpServers": []}
+    async with connected_agent(agent_launch) as agent:
+        control = await _reply_unless_auth_required(agent, method, params, timeout=timeout)
+        if control.result is None:
+            return []
+    refusals = []
+    for what, system_prompt in probes:
+        async with connected_agent(agent_launch) as agent:
+            reply = await _reply_unless_auth_required(
+                agent, method, {**params, "systemPrompt": system_prompt}, timeout=timeout
+            )
+        if reply.error is not None:
+            refusals.append((f"{method} with {what}", reply.error_code))
+    return refusals
+
+
+@pytest.mark.requirement("ACP-SYSPROMPT-004")
+@pytest.mark.capability(_SYSTEM_PROMPT_PATH)
+async def test_system_prompt_refusals_use_invalid_params(agent_launch, agent_initialize_result, tmp_path):
+    """ACP-SYSPROMPT-004 (ADVISORY). The refusals ACP-SYSPROMPT-002 and -003 look for (an unsupported
+    mode, a non-text content block) on `session/new`, and on `session/load`/`session/resume` of an
+    existing session when advertised, use `-32602`, which `session-setup.mdx:431` RECOMMENDS. A
+    probe that is not refused is those rows' finding and is not judged here; the load/resume
+    probes keep their control step (`_restore_refusals`). SKIPs when nothing was refused."""
+    init_result = agent_initialize_result.result
+    if init_result is not None:
+        skip_if_version_mismatch(init_result)
+    timeout = agent_launch.default_timeout
+    probes = (
+        ("an unsupported systemPrompt mode", _UNSUPPORTED_MODE_PROMPT),
+        ("a non-text systemPrompt content block", _non_text_content_prompt(tmp_path)),
+    )
+    refusals: list[tuple[str, object]] = []
+    async with connected_agent(agent_launch) as agent:
+        for what, system_prompt in probes:
+            reply = await _reply_unless_auth_required(
+                agent,
+                "session/new",
+                {"cwd": str(tmp_path), "mcpServers": [], "systemPrompt": system_prompt},
+                timeout=timeout,
+            )
+            if reply.error is not None:
+                refusals.append((f"session/new with {what}", reply.error_code))
+        restorable = [
+            method
+            for method, path, boolean in (
+                ("session/load", "agentCapabilities.loadSession", True),
+                ("session/resume", "agentCapabilities.sessionCapabilities.resume", False),
+            )
+            if init_result is not None and capability_is_supported(init_result, path, boolean=boolean)
+        ]
+        session_id = None
+        if restorable:
+            created = await _reply_unless_auth_required(
+                agent, "session/new", {"cwd": str(tmp_path), "mcpServers": []}, timeout=timeout
+            )
+            session_id = (created.result or {}).get("sessionId")
+    if isinstance(session_id, str):
+        for method in restorable:
+            refusals += await _restore_refusals(agent_launch, session_id, tmp_path, method, probes, timeout=timeout)
+    if not refusals:
+        pytest.skip("the agent refused no probe (see ACP-SYSPROMPT-002 and ACP-SYSPROMPT-003)")
+    wrong = [f"{what}: {code!r}" for what, code in refusals if code != INVALID_PARAMS]
+    assert not wrong, "a systemPrompt the agent cannot apply should be refused with -32602, got " + "; ".join(wrong)

@@ -1,4 +1,4 @@
-"""`tck.v2.plugin`: the pytest plugin for the ACP v2 (Draft) conformance suite.
+"""`tck.v2.plugin`: the pytest plugin for the ACP v2 conformance suite.
 
 A thin shim over `tck.common.plugin` (see that module's docstring): it copies every hook and
 fixture from `tck.common.plugin`'s namespace into its own -- including underscore-named autouse

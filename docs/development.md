@@ -12,7 +12,8 @@ The codebase is a version-agnostic core plus one package per protocol version:
   version-agnostic core, and the `VersionSpec` glue that connects a version package to that core.
 - `src/tck/v1/` -- ACP v1's protocol constants, vendored schema, requirement registry, schema validation,
   pytest plugin shim, and conformance suite. v1 is the default.
-- `src/tck/v2/` -- the same shape for ACP v2 (Draft), behind `--protocol-version 2`.
+- `src/tck/v2/` -- the same shape for ACP v2, behind `--protocol-version 2`. v2 is in Preview upstream
+  (schema `2.0.0-beta.N`); the TCK checks the v2 *draft* pages and the unstable schema, which may still change.
 
 Nothing under `v2/` imports from `v1/` or the other way round. Each version package is self-contained and
 deliberately duplicated, sharing only `common/`, so a new protocol version needs no fork of the harness, report

@@ -2,7 +2,7 @@
 """Non-conforming fixture: `tool_call/cancel` and `terminal/cancel` for its advertised, running
 items are answered with an empty result, and the agent stops advertising `cancel` at once
 (`capabilities: null`), but the items get no final status or `exitStatus` until the turn ends.
-The Agent confirms an accepted cancel with a final update (tool-calls.mdx:458,604): FAILs exactly
+The Agent confirms an accepted cancel with a final update (tool-calls.mdx:464,620): FAILs exactly
 `ACP-TOOLCANCEL-202` and `ACP-TERMCANCEL-202`. A repeated request for an item it is already
 cancelling is accepted again, but the TCK does not send one: the item it already cancelled is not
 a not-cancellable target, so `-208/209` SKIP rather than repeat the `-202` defect. Within the

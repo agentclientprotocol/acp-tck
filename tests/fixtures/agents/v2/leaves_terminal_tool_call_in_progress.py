@@ -2,7 +2,7 @@
 """Non-conforming fixture: reports a command's tool call `in_progress` with a `terminal` content
 item and ends the turn without giving it a final status, but no `background` list names the
 terminal (the agent reports none), so the tool call is not live work. When foreground work ends,
-its unfinished tool calls SHOULD get a final status (tool-calls.mdx:423): FAILs exactly
+its unfinished tool calls SHOULD get a final status (tool-calls.mdx:429): FAILs exactly
 `ACP-PATCH-211`. The negative control for the terminal-reference exemption that
 `references_background_terminal.py` exercises.
 """

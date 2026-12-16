@@ -1,4 +1,4 @@
-"""Extensibility conformance: ACP-EXT-001, ACP-EXT-002, ACP-META-001, ACP-SCHEMA-002."""
+"""Extensibility conformance: ACP-EXT-001, ACP-EXT-002, ACP-META-001, ACP-META-002, ACP-SCHEMA-002."""
 
 from __future__ import annotations
 
@@ -10,16 +10,23 @@ import pytest
 from tck.v1 import validation
 from tck.common.harness import AgentExited, AgentTimeout, Direction
 from tck.common.plugin import capability_is_supported
-from tck.v1.protocol import STOP_REASONS
+from tck.v1.protocol import STOP_REASONS, judge_w3c_meta
 
-from ._helpers import connected_agent, new_session, quiet_period, run_prompt, skip_if_version_mismatch
+from ._helpers import (
+    connected_agent,
+    new_session,
+    quiet_period,
+    run_prompt,
+    skip_if_auth_required,
+    skip_if_version_mismatch,
+)
 
 
 @pytest.mark.requirement("ACP-EXT-001")
 async def test_unknown_custom_method_receives_a_response(agent_launch):
     """ACP-EXT-001 (MANDATORY). Custom requests must get a response
     (extensibility.mdx:69, and JSON-RPC 2.0's request/response rule), separate from the
-    "should" on which error *code* an unrecognised method gets (ACP-JSONRPC-004). Only asserts
+    "SHOULD" on which error *code* an unrecognised method gets (ACP-JSONRPC-004). Only asserts
     *some* response arrives for a `_`-prefixed method.
 
     Catches `AgentTimeout`/`AgentExited` explicitly so a non-responding agent fails with a
@@ -113,6 +120,67 @@ async def test_prompt_meta_field_is_accepted(agent_launch, agent_initialize_resu
     )
     stop_reason = msg["result"].get("stopReason")
     assert stop_reason in STOP_REASONS, f"unexpected stopReason with _meta present: {stop_reason!r}"
+
+
+def _meta_objects(node: Any) -> list[dict[str, Any]]:
+    """Every `_meta` object anywhere under `node`, not looking inside one: keys nested in a
+    `_meta` are custom data, not root keys of it."""
+    found: list[dict[str, Any]] = []
+    if isinstance(node, dict):
+        meta = node.get("_meta")
+        if isinstance(meta, dict):
+            found.append(meta)
+        for key, value in node.items():
+            if key != "_meta":
+                found.extend(_meta_objects(value))
+    elif isinstance(node, list):
+        for item in node:
+            found.extend(_meta_objects(item))
+    return found
+
+
+@pytest.mark.requirement("ACP-META-002")
+async def test_emitted_w3c_trace_meta_keys_are_well_formed(
+    agent_launch, agent_initialize_result, tmp_path
+):
+    """ACP-META-002 (ADVISORY, extensibility.mdx:37-41: the root `_meta` keys `traceparent`,
+    `tracestate` and `baggage` SHOULD be reserved for W3C trace context). Passive: scans every
+    line the agent sent over `initialize`, `session/new` and one prompt turn for a `_meta` object
+    carrying one of them. `traceparent` is checked against the Trace Context grammar
+    (`tck.v1.protocol.is_valid_traceparent`); `tracestate` and `baggage` only have to be strings,
+    since their list-member grammars are out of proportion for this check. A `null` value is not
+    judged. SKIPs when the agent emits none of the keys, and, without the `AUTH-GATED:` marker (an
+    ADVISORY row must not block the verdict), on a `-32000` `session/new`."""
+    if agent_initialize_result.result is not None:
+        skip_if_version_mismatch(agent_initialize_result.result)
+    async with connected_agent(agent_launch) as agent:
+        req_id = await agent.send_request("session/new", {"cwd": str(tmp_path), "mcpServers": []})
+        entry = await agent.wait_for_response(req_id, timeout=agent_launch.default_timeout)
+        skip_if_auth_required(entry, "session/new")
+        msg = entry.parsed
+        result = msg.get("result") if isinstance(msg, dict) else None
+        session_id = result.get("sessionId") if isinstance(result, dict) else None
+        if isinstance(session_id, str):
+            await run_prompt(
+                agent,
+                session_id,
+                [{"type": "text", "text": "hello"}],
+                timeout=agent_launch.default_timeout,
+            )
+
+    seen = 0
+    problems: list[str] = []
+    for transcript_entry in agent.transcript:
+        if transcript_entry.direction is not Direction.RECEIVED:
+            continue
+        for meta in _meta_objects(transcript_entry.parsed):
+            meta_seen, meta_problems = judge_w3c_meta(meta)
+            seen += meta_seen
+            problems += meta_problems
+
+    if seen == 0:
+        pytest.skip("the agent emitted no traceparent/tracestate/baggage _meta key")
+    assert not problems, f"malformed W3C trace-context _meta value(s): {problems!r}"
 
 
 @pytest.mark.requirement("ACP-SCHEMA-002")

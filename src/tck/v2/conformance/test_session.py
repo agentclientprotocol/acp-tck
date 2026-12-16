@@ -1,7 +1,7 @@
 """`session/new` conformance: ACP-SESSION-001/002 (see `tck.v2.requirements`'s module docstring
 for the id-namespacing decision -- reused from v1, but `Tier.CAPABILITY` here, gated on
 `capabilities.session`, since v2's session surface is opt-in), the relative-`cwd` rejection
-(ACP-SESSION-204/209) and the initial-state rules (ACP-SESSION-206..208).
+(ACP-SESSION-204/209) and the initial-state rules (ACP-SESSION-206..208/210).
 
 `ACP-SESSION-206`/`207` are ADVISORY (SHOULD NOT / SHOULD); their tests still carry a
 `@pytest.mark.capability(...)` marker purely for the SKIP gate, as `ACP-CLOSE-204` does.
@@ -9,15 +9,23 @@ for the id-namespacing decision -- reused from v1, but `Tier.CAPABILITY` here, g
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
-from tck.common.harness import AgentProcess, Direction
+from tck.common.harness import AgentProcess, AgentTimeout, Direction
 from tck.v2.validation import validate_agent_response
 
 import pytest
 
 from ..protocol import INVALID_PARAMS
-from ._helpers import connected_agent, iter_messages, new_session, skip_if_auth_gated
+from ._helpers import (
+    answer_post_turn_requests,
+    connected_agent,
+    iter_messages,
+    new_session,
+    session_state_update,
+    skip_if_auth_gated,
+)
 
 
 @pytest.mark.requirement("ACP-SESSION-001")
@@ -70,7 +78,7 @@ async def _relative_cwd_response(agent_launch) -> tuple[Any, dict[str, Any] | No
 @pytest.mark.capability("capabilities.session")
 async def test_session_new_with_relative_cwd_is_rejected(agent_launch):
     """ACP-SESSION-204. Sends a relative `cwd` on purpose: the spec defines the agent's answer to
-    exactly this input (`session-setup.mdx:613`). Only error-vs-result is asserted: the sentence
+    exactly this input (`session-setup.mdx:616`). Only error-vs-result is asserted: the sentence
     naming `-32602` carries no RFC keyword, so the code is ACP-SESSION-209's (ADVISORY)
     concern."""
     entry, error = await _relative_cwd_response(agent_launch)
@@ -83,7 +91,7 @@ async def test_session_new_with_relative_cwd_is_rejected(agent_launch):
 @pytest.mark.capability("capabilities.session")
 async def test_session_new_relative_cwd_rejection_is_invalid_params(agent_launch):
     """ACP-SESSION-209 (ADVISORY). The rejection of a relative `cwd` is `-32602`
-    (`session-setup.mdx:613`; no RFC keyword, hence ADVISORY). SKIPs when the probe was not
+    (`session-setup.mdx:616`; no RFC keyword, hence ADVISORY). SKIPs when the probe was not
     rejected: that is ACP-SESSION-204's failure, not a second one."""
     entry, error = await _relative_cwd_response(agent_launch)
     if error is None:
@@ -206,3 +214,62 @@ async def test_list_notified_before_session_new_response_is_in_the_response(
                 f"response carries {in_response!r}"
             )
         record_property("acp_tck_session_early_lists_checked", ",".join(checked) or "none")
+
+
+_NON_IDLE_STATES = frozenset({"running", "requires_action", "unknown"})
+
+
+async def _wait_for_state_update(agent: AgentProcess, session_id: str, *, timeout: float) -> bool:
+    """Whether a `state_update` for `session_id` arrives within `timeout` seconds from now,
+    stopping at the first one. The spec sets no deadline for it (`session-setup.mdx:105`), so the
+    wait is the run's timeout, not a quiet period. Agent -> client requests read meanwhile are
+    answered."""
+    loop = asyncio.get_running_loop()
+    since = len(agent.transcript)
+    deadline = loop.time() + timeout
+    while True:
+        remaining = deadline - loop.time()
+        if remaining <= 0:
+            return False
+        try:
+            entry = await agent.read_line(timeout=remaining)
+        except AgentTimeout:
+            return False
+        await answer_post_turn_requests(agent, entry, since=since)
+        if entry.direction is Direction.RECEIVED and any(
+            session_state_update(message, session_id) is not None for message in iter_messages(entry)
+        ):
+            return True
+
+
+@pytest.mark.requirement("ACP-SESSION-210")
+@pytest.mark.capability("capabilities.session")
+async def test_non_idle_new_session_sends_state_update_after_response(agent_launch, tmp_path):
+    """ACP-SESSION-210. When the last `state_update` read before the `session/new` response is
+    not `idle`, the session is not idle, so the agent MUST send its `state_update` after the
+    response (session-setup.mdx:105), which sets no deadline: the test waits up to the run's
+    timeout for the first one. SKIPs when no non-idle `state_update` precedes the response:
+    a session that is not idle but never says so before the response cannot be detected, and one
+    that reports non-idle only after the response is conforming. Agent -> client requests read
+    while waiting for the late update are answered, so a session that started work and asks for
+    permission is not left blocked."""
+    timeout = agent_launch.default_timeout
+    async with connected_agent(agent_launch) as agent:
+        session_id, _result, early = await _new_session_with_early_traffic(
+            agent, tmp_path, timeout=timeout
+        )
+        states = [
+            update.get("state")
+            for message in early
+            if (update := session_state_update(message, session_id)) is not None
+        ]
+        if not states or states[-1] not in _NON_IDLE_STATES:
+            pytest.skip(
+                "no non-idle state_update preceded the session/new response, so the new "
+                f"session's state is not known to be non-idle (last pre-response state: {states[-1:]!r})"
+            )
+        late = await _wait_for_state_update(agent, session_id, timeout=timeout)
+        assert late, (
+            f"the new session was reported {states[-1]!r} before the session/new response, but "
+            f"the agent sent no state_update for it within {timeout}s after the response"
+        )

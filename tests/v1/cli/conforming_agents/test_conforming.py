@@ -8,12 +8,27 @@ from .._expectations import (
     _CANCEL_IDS,
     _CAPABILITY_GATED_IDS,
     _INFORMATIONAL_IDS,
+    _PASSIVE_IDS,
     _SUBAGENT_CANCEL_IDS,
     _SUBAGENT_IDS,
     _SUBAGENT_PROBE_IDS,
     _SUBAGENT_STATE_IDS,
 )
 from .._runner import _run_cli, _table_statuses
+
+
+# What `conforming_full.py` SKIPs: the ids it cannot exercise (see the comments in
+# `test_conforming_full_agent_passes_everything_with_cancel_prompt_hang`) plus the subagent,
+# cancel-probe, state and passive rows.
+_FULL_EXPECTED_SKIPS = (
+    {"ACP-AUTH-005", "ACP-ERROR-006", "ACP-TITLE-006", "ACP-TITLE-007"}
+    | {"ACP-AUTH-009", "ACP-AUTH-010", "ACP-AUTH-012", "ACP-QUOTA-003"}
+    | _SUBAGENT_IDS
+    | _SUBAGENT_CANCEL_IDS
+    | _SUBAGENT_PROBE_IDS
+    | _SUBAGENT_STATE_IDS
+    | _PASSIVE_IDS
+)
 
 
 def test_conforming_agent_passes_everything():
@@ -62,8 +77,13 @@ def test_conforming_full_agent_passes_everything_with_cancel_prompt_hang():
     (see `test_conforming_full_agent_without_allow_logout_only_skips_auth_004` below for the
     default-off behaviour).
 
-    `ACP-AUTH-005` (AUTH-A1) is the one ADVISORY id that legitimately SKIPs here rather than
-    PASSing: it only concerns an agent that advertises *no* `authMethods`, and
+    `ACP-TITLE-006`/`007` SKIP too: they rename during a turn, and this fixture ends every turn
+    before the rename can be sent. `ACP-AUTH-009`/`010`/`012` SKIP as well: the fixture reports
+    `not_required`, so a login does not start from `unauthenticated` (009), changes the status once
+    (one update, nothing to compare: 010) and is never `authenticated` before one (012).
+    `ACP-QUOTA-003` SKIPs too: the fixture sends no `quota/status_update` to compare
+    (`quota_updates_distinct.py` PASSes it). `ACP-AUTH-005` (AUTH-A1) is the one ADVISORY id that legitimately
+    SKIPs here rather than PASSing: it only concerns an agent that advertises *no* `authMethods`, and
     `conforming_full.py` deliberately advertises one -- that is inapplicability, not a
     conformance gap, exactly like `ACP-AUTH-003` SKIPping without `--auth-method`. `ACP-ERROR-006`
     likewise SKIPs: it probes only unadvertised gated methods, and this fixture advertises all."""
@@ -79,8 +99,10 @@ def test_conforming_full_agent_passes_everything_with_cancel_prompt_hang():
     )
     # The subagent rows SKIP too: `conforming_full.py` exposes no child (`exposes_subagent.py`
     # and `replays_subagent_history.py` exercise them, `cancellable_subagent.py` the cancel rows).
-    not_applicable = {"ACP-AUTH-005", "ACP-ERROR-006"} | _SUBAGENT_IDS | _SUBAGENT_CANCEL_IDS
-    not_applicable |= _SUBAGENT_PROBE_IDS | _SUBAGENT_STATE_IDS
+    # ACP-TITLE-006/007 rename during a turn: `conforming_full.py` ends every turn before the rename
+    # can be sent (only the defect fixtures hold one), so they SKIP. ACP-META-002 SKIPs: it emits no
+    # trace-context `_meta` key (only `emits_w3c_meta.py` and `emits_bad_traceparent.py` do).
+    not_applicable = _FULL_EXPECTED_SKIPS
     for req_id, status in statuses.items():
         if req_id in not_applicable:
             assert status == "SKIPPED", f"{req_id} is {status}, expected SKIPPED (not applicable):\n{result.stdout}"
@@ -108,8 +130,7 @@ def test_conforming_full_agent_without_allow_logout_only_skips_auth_004():
     assert set(statuses) == _ALL_IDS | _INFORMATIONAL_IDS, (
         f"requirement table missing/extra ids: {result.stdout}"
     )
-    expected_skips = {"ACP-AUTH-004", "ACP-AUTH-005", "ACP-ERROR-006"} | _SUBAGENT_IDS | _SUBAGENT_CANCEL_IDS
-    expected_skips |= _SUBAGENT_PROBE_IDS | _SUBAGENT_STATE_IDS
+    expected_skips = _FULL_EXPECTED_SKIPS | {"ACP-AUTH-004"}
     for req_id, status in statuses.items():
         if req_id in expected_skips:
             assert status == "SKIPPED", f"{req_id} is {status}, expected SKIPPED:\n{result.stdout}"

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: answers `[]` with the single `-32600`/`id: null` object but silently
-drops every non-empty array -- otherwise fully conforming (the shape of the Python SDK 1.0.0's
-array handling). FAILs only `ACP-BATCH-209`; the connection survives (`ACP-JSONRPC-005` PASSes)
+drops every non-empty array -- otherwise fully conforming (the shape of the Python SDK's array
+handling, still in 1.1.0). FAILs only `ACP-BATCH-209`; the connection survives (`ACP-JSONRPC-005` PASSes)
 and nothing it wrote is an array (`ACP-TRANSPORT-001` PASSes), so the run stays CONFORMANT.
 """
 

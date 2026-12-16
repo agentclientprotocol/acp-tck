@@ -16,17 +16,24 @@ that capability (see `test_session_config.py`).
 
 For a client that advertised `clientCapabilities.plan` (only the `ACP-PLAN-*` tests do), each
 prompt turn also sends two `plan_update` messages -- an item plan and a markdown plan with an
-absolute `path` -- so ACP-PLAN-002/003/004 PASS non-vacuously. Without `plan`, no plan is sent.
+absolute `path` -- so ACP-PLAN-002/003/004 PASS non-vacuously. Without `plan` (omitted or `null`), no
+plan is sent.
 For a client that advertised `clientCapabilities.session.promptSuggestions` it sends a suggestion
 list after each prompt response and withdraws the previous one when the next prompt is accepted, so
 ACP-SUGGEST-001..004 PASS non-vacuously (`_suggests.py`); the replay on `session/load` has none.
 For a client that advertised `clientCapabilities.session.cursors` it reports each agent message
 with a `messageId` and announces a fork-capable cursor after it (replayed on `session/load` with
 the same id), and `session/fork` accepts those cursors and rejects any other with `-32602`, so
-ACP-CURSOR-001..004 PASS non-vacuously (`_cursors.py`).
+ACP-CURSOR-001..004 PASS non-vacuously (`_cursors.py`). A client that also advertised
+`session.rewind` gets rewind cursors and `session/rewind`; `session/prompt` keeps each prompt in the
+history, so `session/load` replays it, and `session/fork` without a cursor forks the whole session.
+It advertises `sessionCapabilities.title` and `.status` and `quota`, which `_base.py` answers
+(`session/set_title`, `session/status`, `quota/status`; it never generates a title), and closed
+sessions stay listed there.
 It advertises `sessionCapabilities.options`, and `_base.py` answers `session/options` (with or without a
-persisted `sessionId`) without creating a session or touching MCP servers, so ACP-OPTIONS-001/002/003/009
-PASS non-vacuously.
+persisted `sessionId`, active or closed and still listed) without creating a session or touching MCP
+servers, so ACP-OPTIONS-001/002/003/009/012/013 PASS non-vacuously. Its `session/list` reports an absolute
+`additionalDirectories` (ACP-LIST-005) and every refused `systemPrompt` is `-32602` (ACP-SYSPROMPT-004).
 It also inherits `HonorsPermissionAgent`'s permission probe, so ACP-PERM-001/002 PASS
 non-vacuously; ordinary prompts never request permission.
 """
@@ -53,7 +60,10 @@ CAPABILITIES = {
         "additionalDirectories": {},
         "systemPrompt": {},
         "options": {},
+        "title": {},
+        "status": {},
     },
+    "quota": {},
     "promptCapabilities": {
         "image": True,
         "audio": True,
@@ -135,7 +145,7 @@ class ConformingFullAgent(CursorsMixin, SuggestsMixin, HonorsPermissionAgent):
 
     def _handle_prompt(self, msg_id: Any, params: dict[str, Any]) -> None:
         session_id = params.get("sessionId")
-        if session_id in self._sessions and "plan" in self._client_capabilities:
+        if session_id in self._sessions and self._client_capabilities.get("plan") is not None:
             for plan in PLANS:
                 self._notify(
                     "session/update",

@@ -36,7 +36,8 @@ from ._helpers import (
 
 @pytest.mark.requirement("ACP-JSONRPC-001")
 async def test_id_is_echoed_for_integer_and_string_ids(agent_launch, tmp_path):
-    """ACP-JSONRPC-001.
+    """ACP-JSONRPC-001 (JSON-RPC 2.0 requires a response to echo the request id; overview.mdx:324 says
+    the envelope's `id` follows that specification).
 
     Only ever sends one `initialize` per connection: a second one is unspecified in v1 and a
     strict agent may reject it with `-32600`, falsely FAILing an agent that echoes ids fine.
@@ -87,7 +88,7 @@ async def test_response_envelope_is_result_xor_error_with_valid_shape(agent_laun
 
 @pytest.mark.requirement("ACP-JSONRPC-004")
 async def test_unknown_method_yields_method_not_found(agent_launch):
-    """ACP-JSONRPC-004 (ADVISORY). Only the `-32601` code is a "should"; an agent that never
+    """ACP-JSONRPC-004 (ADVISORY). Only the `-32601` code is a "SHOULD"; an agent that never
     replies SKIPs here, since replying at all is ACP-EXT-001's (MANDATORY) concern."""
     async with connected_agent(agent_launch) as agent:
         req_id = await agent.send_request("_tck/does_not_exist")
@@ -179,8 +180,8 @@ async def test_mcp_message_notification_receives_no_response(agent_launch):
     Both break client rules on purpose: the envelope is sent only for an active request on a
     declared `acp` MCP server and only to an agent that advertised `acp`, and `requestId` and
     `method` are required. The spec defines the agent's answer to exactly these inputs:
-    `overview.mdx:242` says notifications never receive responses, and the (Draft)
-    MCP-over-ACP RFD repeats it for this envelope (`mcp-over-acp.mdx:225,257`: no response,
+    `overview.mdx:318` says notifications never receive responses, and the (Draft)
+    MCP-over-ACP RFD repeats it for this envelope (`mcp-over-acp.mdx:318,350`: no response,
     "malformed notifications do not receive synthetic replies"). Sent whether or not the agent
     advertises `mcpCapabilities.acp`: an agent that does not know the method must stay silent
     too. An agent that exits sent no reply; `ACP-EXT-002` judges a crash."""

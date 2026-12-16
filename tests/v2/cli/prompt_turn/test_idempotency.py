@@ -43,6 +43,7 @@ def test_conforming_agents_pass_idempotency_rows():
         ("held_retry_rejected_as_duplicate.py", {"ACP-PROMPT-215"}),
         ("echoes_idempotency_key.py", {"ACP-PROMPT-216"}),
         ("key_scoped_across_sessions.py", {"ACP-PROMPT-217"}),
+        ("key_scoped_across_fork.py", {"ACP-PROMPT-217"}),
         ("forgets_key_across_connections.py", {"ACP-PROMPT-218"}),
         ("rejected_prompt_records_key.py", {"ACP-PROMPT-219"}),
     ],
@@ -56,6 +57,16 @@ def test_idempotency_defect_fixtures_fail_only_their_rows(fixture, failing):
     for req_id in _IDEMPOTENCY_IDS - failing:
         assert statuses[req_id] in {"PASS", "SKIPPED"}, f"{req_id}:\n{out}"
     assert statuses["ACP-PROMPT-215"] != "SKIPPED", out
+
+
+def test_held_retry_row_judges_a_prompt_answered_after_the_idle():
+    """`answers_inserted_prompt_after_idle.py` inserts the keyed second prompt at once and answers
+    it only after the idle ending the work; the retry gets the recorded `messageId`. Its earlier
+    user message shows the prompt was inserted while the work was active, so `ACP-PROMPT-215` is
+    judged and PASSes instead of SKIPping."""
+    fails, statuses, out = _idempotency_run("answers_inserted_prompt_after_idle.py")
+    assert not fails, out
+    assert statuses["ACP-PROMPT-215"] == "PASS", out
 
 
 def test_idempotency_held_retry_row_skips_without_a_held_prompt():

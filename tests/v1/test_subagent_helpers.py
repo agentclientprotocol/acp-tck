@@ -485,7 +485,7 @@ def test_conflicting_view_references_are_judged_only_as_unlinked_views():
     ):
         found = session_messages(_traffic(out, incoming), {"p"})
         assert _problems(found) == (0, 0, 1), found.unlinked_views
-        assert "(Preview RFD)" in found.unlinked_views[0]
+        assert "(Completed RFD)" in found.unlinked_views[0]
     late = session_messages(
         _traffic(
             out,
@@ -630,7 +630,7 @@ def test_participants_before_the_first_chunk_are_conforming():
 def test_participants_supplied_only_after_the_first_chunk_are_flagged():
     found = session_message_streams(_traffic(_chunk("p", "m"), _msg("p", "m", senderSessionId="p")), {"p"})
     assert found.streamed == 1 and len(found.late_participants) == 1
-    assert "(Preview RFD)" in found.late_participants[0]
+    assert "(Completed RFD)" in found.late_participants[0]
     cleared = _traffic(
         _msg("p", "m", senderSessionId="p"),
         _msg("p", "m", senderSessionId=None),
@@ -847,18 +847,29 @@ def _probe(agent: _ScriptedAgent, capabilities: dict[str, Any], tmp_path) -> Chi
     return asyncio.run(_probe_children(agent, init, tmp_path, 0.1, _traffic(_ANNOUNCE), "p"))
 
 
-def test_probe_phase_records_the_advertised_methods_when_session_list_goes_unanswered(tmp_path):
-    """An agent that stops answering at `session/list` gets no child probe, but its probe methods
-    are still known, so `ACP-SUBAGENT-018` can tell that apart from advertising none."""
+def test_probe_phase_goes_on_when_session_list_goes_unanswered(tmp_path):
+    """An agent that does not answer `session/list` still gets the child probes, and a probe left
+    unanswered is not repeated for the next child."""
     capabilities = {"loadSession": True, "sessionCapabilities": {"list": {}, "close": {}}}
-    agent = _ScriptedAgent(None)
-    probes = _probe(agent, capabilities, tmp_path)
-    assert agent.sent == ["session/list"]
-    assert (probes.children, probes.probes, probes.methods) == (("c",), (), ("session/load", "session/close"))
-    # answered: the probes go out
-    agent = _ScriptedAgent({"result": {"sessions": []}}, {"error": {"code": -32602, "message": "x"}}, None)
+    agent = _ScriptedAgent(None, {"error": {"code": -32602, "message": "x"}}, {"error": {"code": -32602, "message": "x"}})
     probes = _probe(agent, capabilities, tmp_path)
     assert agent.sent == ["session/list", "session/load", "session/close"]
+    assert (probes.children, probes.methods) == (("c",), ("session/load", "session/close"))
     assert [probe.method for probe in probes.probes] == ["session/load", "session/close"]
     # nothing advertised: no method and no probe
     assert _probe(_ScriptedAgent(), {}, tmp_path).methods == ()
+
+
+def test_probe_phase_sends_close_and_delete_after_an_unanswered_fork(tmp_path):
+    """A `session/fork` probe the agent never answers must not hide the `session/close` and
+    `session/delete` probes (`ACP-SUBAGENT-019` judges them)."""
+    capabilities = {"sessionCapabilities": {"fork": {}, "close": {}, "delete": {}}}
+    error = {"error": {"code": -32602, "message": "x"}}
+    agent = _ScriptedAgent(None, error, error)
+    probes = _probe(agent, capabilities, tmp_path)
+    assert agent.sent == ["session/fork", "session/close", "session/delete"]
+    assert [(probe.method, probe.response is not None) for probe in probes.probes] == [
+        ("session/fork", False),
+        ("session/close", True),
+        ("session/delete", True),
+    ]

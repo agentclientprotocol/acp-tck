@@ -61,7 +61,7 @@ def test_early_updates_not_caused_by_initial_entries_pass_options_008():
 
 def test_a_fork_that_always_fails_fails_only_the_fork_row():
     """`options_fork_always_fails.py` advertises `fork` but every `session/fork` fails with
-    `-32603`. Only ACP-FORK-201 FAILs: the initial-config rows leave the fork out and PASS on
+    `-32603`. Only ACP-FORK-001 FAILs: the initial-config rows leave the fork out and PASS on
     `session/new`."""
     result = _run_cli(
         FIXTURES_DIR_V2,
@@ -70,7 +70,7 @@ def test_a_fork_that_always_fails_fails_only_the_fork_row():
         k="test_initial_config or test_fork_session_returns_a_new_session",
     )
     statuses = _table_statuses(result.stdout)
-    assert _fails(statuses) == {"ACP-FORK-201"}, result.stdout
+    assert _fails(statuses) == {"ACP-FORK-001"}, result.stdout
     for n in (4, 5, 6, 8):
         assert statuses[f"ACP-OPTIONS-{n:03}"] == "PASS", result.stdout
 

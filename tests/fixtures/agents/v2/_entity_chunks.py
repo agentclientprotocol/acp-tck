@@ -1,8 +1,9 @@
 """Shared mixin for fixtures that replay chunked entities beyond messages (ACP-RESUME-205): a
 session message, a tool call's content, a terminal's output and a compaction's summary, each
-rebuilt from chunks (session-setup.mdx:303-321).
+rebuilt from chunks (session-setup.mdx:302-320).
 
-The extra updates follow the base replay and never enter the session's history. A kind listed in
+The extra updates follow the base replay of a session with history (an empty replay sends nothing
+before its `replay_complete`, session-setup.mdx:379) and never enter the session's history. A kind listed in
 `UNPRIMED` is replayed without the whole-entity update that must open it; the others get it,
 emptied. `ReplaysEntityChunksMixin.KINDS` names the chunk kinds replayed.
 """
@@ -49,6 +50,8 @@ class ReplaysEntityChunksMixin:
 
     def _replay_history(self, session_id: Any) -> None:
         super()._replay_history(session_id)  # type: ignore[misc]
+        if not self._history.get(session_id):  # type: ignore[attr-defined]
+            return
         for kind in self.KINDS:
             primer, chunk = _PRIMERS[kind]
             for update in (chunk,) if kind in self.UNPRIMED else (primer, chunk):

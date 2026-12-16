@@ -331,7 +331,7 @@ def _sent_cancels(agent) -> list[Any]:
 
 def test_requests_after_a_drivers_own_cancel_are_answered_cancelled_not_allowed():
     """The driver's `session/cancel` for the prompted session or for a subagent resolves that
-    session's later permission requests `cancelled` (prompt-turn.mdx:851); a request of a session
+    session's later permission requests `cancelled` (prompt-turn.mdx:832); a request of a session
     nobody cancelled is still answered per the policy."""
     steps = [
         _UPDATE,
@@ -416,14 +416,14 @@ def _drive_child_cancel(steps: list[dict[str, Any]]):
 
 
 def test_child_cancel_running_after_unknown_is_judged_as_unconfirmed():
-    """A later `running` replaces `unknown` (subagents.mdx:413): no confirmation then FAILs 016."""
+    """A later `running` replaces `unknown` (subagents.mdx:421): no confirmation then FAILs 016."""
     run = _drive_child_cancel([_child_state({"state": "unknown"}), _child_state({"state": "running"})])
     assert (run.target, run.outcome) == (_CHILD, "unconfirmed")
     assert _drive_child_cancel([_child_state({"state": "unknown"})]).outcome == "unobservable"
 
 
 def test_child_cancel_non_cancelled_idle_straight_after_unknown_is_unobservable():
-    """The work ended while the Agent could not see it (subagents.mdx:415): not judged. After a
+    """The work ended while the Agent could not see it (subagents.mdx:423): not judged. After a
     `running` replaced `unknown` the same idle is `not_cancelled`; a cancelled idle confirms."""
     unknown, running = _child_state({"state": "unknown"}), _child_state({"state": "running"})
     late_end = [{"sleep": 0.7}, _child_state({"state": "idle", "stopReason": "end_turn"})]

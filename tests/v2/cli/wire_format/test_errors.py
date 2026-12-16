@@ -74,6 +74,28 @@ def test_answers_unadvertised_delete_fails_error_006_only():
     assert "VERDICT: NOT CONFORMANT" in result.stdout, result.stdout
 
 
+def test_answers_unadvertised_auth_status_fails_error_006_only():
+    """`answers_unadvertised_auth_status.py` serves `auth/status` without advertising
+    `auth.status` -- MANDATORY, so the verdict is NOT CONFORMANT."""
+    result = _run_cli(FIXTURES_DIR_V2, "answers_unadvertised_auth_status.py", protocol_version=2, k=_ERROR_K)
+    statuses = _table_statuses(result.stdout)
+    fails = {r for r, status in statuses.items() if status == "FAIL"}
+    assert fails == {"ACP-ERROR-006"}, result.stdout
+    assert "auth/status" in result.stdout, result.stdout
+    assert "VERDICT: NOT CONFORMANT" in result.stdout, result.stdout
+
+
+def test_answers_unadvertised_quota_status_fails_error_006_only():
+    """`answers_unadvertised_quota_status.py` serves `quota/status` without advertising `quota`
+    -- MANDATORY, so the verdict is NOT CONFORMANT."""
+    result = _run_cli(FIXTURES_DIR_V2, "answers_unadvertised_quota_status.py", protocol_version=2, k=_ERROR_K)
+    statuses = _table_statuses(result.stdout)
+    fails = {r for r, status in statuses.items() if status == "FAIL"}
+    assert fails == {"ACP-ERROR-006"}, result.stdout
+    assert "quota/status" in result.stdout, result.stdout
+    assert "VERDICT: NOT CONFORMANT" in result.stdout, result.stdout
+
+
 def test_reserved_range_custom_code_fails_error_008_only():
     fails, statuses, out = _fails_for("reserved_range_custom_code.py", _ERROR_K)
     assert fails == {"ACP-ERROR-008"}, out
@@ -101,3 +123,25 @@ def test_no_session_capability_agent_passes_unadvertised_probes():
     assert statuses.get("ACP-ERROR-006") == "PASS", out
     assert statuses.get("ACP-ERROR-003") == "SKIPPED", out
     assert statuses.get("ACP-ERROR-004") == "SKIPPED", out
+
+
+def test_status_unknown_session_wrong_code_fails_status_001_only():
+    """`status_unknown_session_wrong_code.py` advertises `session.status` but answers `session/status`
+    for an unknown session with `-32602` instead of `-32002` + `data.sessionId`. ACP-STATUS-001 is
+    CAPABILITY, so the verdict is NOT CONFORMANT."""
+    result = _run_cli(FIXTURES_DIR_V2, "status_unknown_session_wrong_code.py", protocol_version=2)
+    statuses = _table_statuses(result.stdout)
+    fails = {r for r, status in statuses.items() if status == "FAIL"}
+    assert fails == {"ACP-STATUS-001"}, result.stdout
+    assert statuses["ACP-ERROR-003"] == "PASS", result.stdout
+    assert "VERDICT: NOT CONFORMANT" in result.stdout, result.stdout
+
+
+def test_agent_with_session_status_passes_status_001_and_without_it_skips():
+    """`conforming_full.py` answers `session/status` for an unknown session `-32002` with `data.sessionId`:
+    ACP-STATUS-001 PASSes. `conforming.py` advertises no `session.status`: it SKIPs (the method is not
+    called)."""
+    _fails, statuses, out = _fails_for("conforming_full.py", "test_errors")
+    assert statuses["ACP-STATUS-001"] == "PASS", out
+    _fails, statuses, out = _fails_for("conforming.py", "test_errors")
+    assert statuses["ACP-STATUS-001"] == "SKIPPED", out

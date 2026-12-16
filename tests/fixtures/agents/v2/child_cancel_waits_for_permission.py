@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: `cancellable_subagent_asks.py`, except `session/cancel` for the
 cancellable child stops it only once its pending permission request is answered: the Agent does not
-wait for a child's pending requests before it reports the child's state (subagents.mdx:421). The TCK
+wait for a child's pending requests before it reports the child's state (subagents.mdx:425). The TCK
 answers the held request after `timeout / 2` and the child then confirms, so `ACP-SUBAGENT-016`
 PASSes and `ACP-SUBAGENT-204` FAILs: exactly that row, within the `-k` scope of the
 `test_subagent_controls.py` module, with `--cancel-prompt __hang__`.

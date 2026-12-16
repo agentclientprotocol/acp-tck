@@ -4,8 +4,8 @@
 required) until `authenticate` has been called with that methodId.
 
 Used to exercise both branches of the `--tck-auth-method` flow: without it, session-dependent
-tests must SKIP with a hint (not FAIL) and the overall verdict must be NOT CONFORMANT
-(`Verdict.blocked_by_auth`); with `--tck-auth-method tck`, everything behaves like a normal
+tests must SKIP with a hint (not FAIL; `AUTH-GATED:` marker except on ADVISORY rows) and the overall
+verdict must be NOT CONFORMANT (`Verdict.blocked_by_auth`); with `--tck-auth-method tck`, everything behaves like a normal
 conforming agent.
 """
 

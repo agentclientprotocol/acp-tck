@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: reports a tool call `in_progress` during the turn and ends the turn
 without giving it a final status or listing it as background work. When foreground work ends,
-its unfinished tool calls SHOULD get a final status (tool-calls.mdx:423): FAILs exactly
+its unfinished tool calls SHOULD get a final status (tool-calls.mdx:429): FAILs exactly
 `ACP-PATCH-211`.
 """
 

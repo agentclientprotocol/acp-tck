@@ -25,7 +25,7 @@ import shlex
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 import pytest
 
@@ -349,6 +349,9 @@ def subagent_cancel_prompt_text(request: pytest.FixtureRequest) -> str:
 
 # --- auth-method context, for _helpers.connected_agent's auto-authenticate step ---
 
+AUTH_GATED_MARKER = "AUTH-GATED:"
+_NON_VERDICT_TIERS = (Tier.ADVISORY, Tier.INFORMATIONAL)
+
 _AUTH_METHOD: contextvars.ContextVar[str | None] = contextvars.ContextVar("_AUTH_METHOD", default=None)
 
 
@@ -360,18 +363,56 @@ def current_auth_method_id() -> str | None:
     return _AUTH_METHOD.get()
 
 
+_MARK_AUTH_GATE: contextvars.ContextVar[bool] = contextvars.ContextVar("_MARK_AUTH_GATE", default=True)
+
+
+def auth_gate_prefix() -> str:
+    """The `AUTH-GATED: ` prefix for an auth-caused SKIP message, or `""` when the current test
+    binds only ADVISORY (or INFORMATIONAL) requirements. Such a row never decides the verdict, so
+    its SKIP must not set `blocked_by_auth`; the reason text is otherwise identical. A test that
+    binds any MANDATORY or CAPABILITY row, or runs outside the plugin, keeps the prefix. Every
+    helper that SKIPs on an authentication gate (login, `-32000` from `session/new`) builds its
+    message with this, so a test never chooses."""
+    return f"{AUTH_GATED_MARKER} " if _MARK_AUTH_GATE.get() else ""
+
+
+class AuthGatedSkipped(pytest.skip.Exception):
+    """The SKIP `auth_skip` raises. It keeps the reason without the marker, so a shared per-run
+    connection that cached it can replay it for another test with that test's own marker."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(f"{auth_gate_prefix()}{reason}")
+        self.reason = reason
+
+
+def auth_skip(reason: str) -> NoReturn:
+    """SKIP the current test on an authentication gate, marked `AUTH-GATED:` per `auth_gate_prefix`.
+    Every helper that SKIPs on an authentication gate raises through this, never `pytest.skip`."""
+    raise AuthGatedSkipped(reason)
+
+
+def reraise_cached(exc: BaseException) -> NoReturn:
+    """Re-raise the exception that ended a shared per-run connection, for another test. An
+    `AuthGatedSkipped` is raised anew, so the marker follows the tiers of the test it is raised in
+    and not those of the test that happened to open the connection."""
+    if isinstance(exc, AuthGatedSkipped):
+        raise AuthGatedSkipped(exc.reason)
+    raise exc
+
+
 @contextlib.contextmanager
 def skip_if_login_times_out(method: str, method_id: str, timeout: float | None) -> Any:
     """Wrap the wait for a login response (`authenticate` in v1, `auth/login` in v2) sent for
-    `--auth-method`: an `AgentTimeout` SKIPs with an `AUTH-GATED:` reason instead of failing.
-    A login may stay pending while the user completes an interactive flow
+    `--auth-method`: an `AgentTimeout` SKIPs with an `AUTH-GATED:` reason (see `auth_skip`)
+    instead of failing. A login may stay pending while the user completes an interactive flow
     (`docs/protocol/v2/draft/authentication.mdx`, "Agent-handled authentication"), which says nothing
-    about the requirement under test. The SKIP blocks the verdict like any other auth gate."""
+    about the requirement under test. Like any other auth gate, the SKIP is marked unless the test
+    binds only ADVISORY or INFORMATIONAL rows (`auth_gate_prefix`)."""
     try:
         yield
     except AgentTimeout:
-        pytest.skip(
-            f"AUTH-GATED: {method} with methodId={method_id!r} did not answer within "
+        auth_skip(
+            f"{method} with methodId={method_id!r} did not answer within "
             f"{timeout}s -- the login may be interactive and still pending; use a "
             "non-interactive --auth-method or raise --timeout/--startup-timeout"
         )
@@ -417,7 +458,13 @@ def _tck_auth_method_context(request: pytest.FixtureRequest) -> Any:
         if isinstance(candidate, list):
             auth_methods = candidate
     methods_token = _INIT_AUTH_METHODS.set(auth_methods)
+    registry = request.config.stash[VERSION_SPEC_KEY].registry
+    tiers = [registry[i].tier for i in _requirement_ids(request.node) if i in registry]
+    mark_token = _MARK_AUTH_GATE.set(
+        not tiers or any(t not in _NON_VERDICT_TIERS for t in tiers)
+    )
     yield
+    _MARK_AUTH_GATE.reset(mark_token)
     _AUTH_METHOD.reset(token)
     _INIT_AUTH_METHODS.reset(methods_token)
     _ALLOW_LOGOUT.reset(allow_logout_token)
@@ -824,7 +871,6 @@ def _agent_command(config: pytest.Config) -> list[str]:
     return shlex.split(cmd) if cmd else []
 
 
-_AUTH_GATED_MARKER = "AUTH-GATED:"
 _VERSION_MISMATCH_MARKER = "VERSION-MISMATCH:"
 
 
@@ -837,7 +883,7 @@ def _build_report(config: pytest.Config) -> Report:
     for nodeid, state in states.items():
         if state.status is None:
             continue  # no phase produced a verdict for this test (shouldn't normally happen)
-        if state.status is Status.SKIPPED and _AUTH_GATED_MARKER in state.message:
+        if state.status is Status.SKIPPED and AUTH_GATED_MARKER in state.message:
             blocked_by_auth = True
         if state.status is Status.SKIPPED and _VERSION_MISMATCH_MARKER in state.message:
             blocked_by_version_mismatch = True

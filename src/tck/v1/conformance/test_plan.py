@@ -3,7 +3,7 @@
 All three rules only apply once the client advertised `clientCapabilities.plan`, which every other
 connection in this suite leaves out (ACP-CLIENTCAP-006 depends on that). So each test opens its
 own connection with `plan: {}`, runs one plan-flavoured prompt turn, waits a quiet period, and
-scans every `session/update` the agent sent. Plans are unstable and optional (`agent-plan.mdx`
+scans every `session/update` the agent sent. Plans are optional (`agent-plan.mdx`
 only says the agent SHOULD plan), so an agent that sends none passes vacuously. A turn that
 outlasts `--timeout` is cancelled and judged on the updates seen so far: a slow turn is not a
 plan defect.
@@ -63,12 +63,12 @@ async def _updates_with_plan_capability(agent_launch, agent_initialize_result, t
 async def test_plan_update_used_when_plan_capability_advertised(
     agent_launch, agent_initialize_result, tmp_path
 ):
-    """ACP-PLAN-002. The failure may only mean the agent does not implement the unstable plan
+    """ACP-PLAN-002. The failure may only mean the agent does not implement the plan
     operations."""
     updates = await _updates_with_plan_capability(agent_launch, agent_initialize_result, tmp_path)
     assert not any(update.get("sessionUpdate") == "plan" for update in updates), (
         "ACP-PLAN-002: baseline `plan` update sent although clientCapabilities.plan was "
-        "advertised (agent may not implement the unstable plan operations)"
+        "advertised (agent may not implement plan operations)"
     )
 
 

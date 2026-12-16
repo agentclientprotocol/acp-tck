@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: `cancellable_subagent.py`, except that `terminal/cancel` for the child's
 running terminal is accepted with an empty result but the terminal never gets an `exitStatus`
-(tool-calls.mdx:603-604). FAILs exactly `ACP-TERMCANCEL-203`; the tool call row still PASSes.
+(tool-calls.mdx:619-620). FAILs exactly `ACP-TERMCANCEL-203`; the tool call row still PASSes.
 Within the `-k` scope of the `test_subagent_controls.py` module, with `--cancel-prompt __hang__`.
 """
 

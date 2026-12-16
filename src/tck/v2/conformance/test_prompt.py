@@ -1,7 +1,8 @@
-"""Prompt-turn conformance: ACP-PROMPT-002/003/201/203/207/209/211/220 and ACP-STATE-201..205.
+"""Prompt-turn conformance: ACP-PROMPT-002/003/201/203/207/209/211/220, ACP-STATE-201..205 and
+ACP-STATE-211.
 
-All are `capabilities.session`-gated. `ACP-STATE-204` is ADVISORY on the registry
-(`capability=None`); its test still carries the marker for the SKIP gate.
+All are `capabilities.session`-gated. `ACP-STATE-204`/`211` are ADVISORY on the registry
+(`capability=None`); their tests still carry the marker for the SKIP gate.
 
 The STATE rows judge `run_prompt`'s turn terminator (see its docstring): `terminated_by` says
 whether the turn ended with an idle after an active state, with the confirmed no-active-state
@@ -166,6 +167,29 @@ async def test_turn_ending_idle_carries_a_stop_reason(agent_launch, tmp_path, re
     )
 
 
+@pytest.mark.requirement("ACP-STATE-211")
+@pytest.mark.capability("capabilities.session")
+async def test_error_idle_carries_its_error(agent_launch, tmp_path, record_property):
+    """ACP-STATE-211 (ADVISORY). Every `idle` `state_update` for the session with
+    `stopReason: "error"` carries a non-null `error` field, which the Agent SHOULD include
+    (prompt-lifecycle.mdx:1249,1270-1276). Passive over one turn: the TCK cannot make an agent
+    fail, so this SKIPs when no such idle is seen."""
+    turn = await _drive_one_turn(agent_launch, tmp_path)
+    _record_turn(record_property, turn)
+    error_idles = [
+        update
+        for _, update in turn.states
+        if update.get("state") == "idle" and update.get("stopReason") == "error"
+    ]
+    if not error_idles:
+        pytest.skip("no idle state_update with stopReason 'error' was seen")
+    missing = [update for update in error_idles if update.get("error") is None]
+    assert not missing, (
+        f"an idle state_update with stopReason 'error' carries no error (omitted or null): "
+        f"{missing[0]!r}"
+    )
+
+
 @pytest.mark.requirement("ACP-STATE-205")
 @pytest.mark.capability("capabilities.session")
 async def test_running_is_reported_before_progress_resumes(agent_launch, tmp_path):
@@ -293,7 +317,7 @@ async def test_prompt_during_active_work_is_not_rejected(
     """ACP-PROMPT-209. A second prompt sent on the first `running`/`requires_action` of a
     cancel-prompt turn is not rejected before the TCK's `session/cancel`: it is inserted right
     away (a success) or held (no response yet). Agents MUST NOT reject a prompt only because
-    foreground work is active (prompt-lifecycle.mdx:400); a plain text prompt has no other
+    foreground work is active (prompt-lifecycle.mdx:419); a plain text prompt has no other
     plausible cause for rejection. An error before the cancel FAILs, `-32800` included. How a held
     prompt is answered after the cancel is `ACP-CANCEL-214`'s. SKIPs when the first work may have
     ended before the agent read the second prompt (see `prompt_during_active_work`)."""
@@ -321,7 +345,7 @@ async def test_prompt_during_active_work_is_not_rejected(
 @pytest.mark.capability("capabilities.session")
 async def test_unknown_content_block_is_rejected_without_insertion(agent_launch, tmp_path):
     """ACP-PROMPT-211. A prompt with a content block of a type the agent cannot understand is
-    answered `-32602` and not inserted (prompt-lifecycle.mdx:323; content.mdx:24). A client never
+    answered `-32602` and not inserted (prompt-lifecycle.mdx:332; content.mdx:38). A client never
     sends such a block (it sends only baseline and advertised types); the probe breaks that rule
     on purpose because the spec defines the agent's answer, and its `_tck_unknown` type is
     `_`-prefixed, the extensibility rule's form for custom types. "Not inserted" means no
@@ -345,7 +369,7 @@ async def test_unknown_content_block_is_rejected_without_insertion(agent_launch,
 @pytest.mark.capability("capabilities.session")
 async def test_no_skill_block_outside_user_messages(agent_launch, tmp_path):
     """ACP-PROMPT-220 (ADVISORY). A `skill` content block appears only in user messages
-    (content.mdx:252); the schema's `ContentBlock` union admits it anywhere, so this reads the
+    (content.mdx:270); the schema's `ContentBlock` union admits it anywhere, so this reads the
     content of what the agent authors over a `session/new`, a prompt turn and a quiet period:
     agent message and thought updates, tool-call content, compaction summaries, prompt
     suggestions and permission-request tool calls (`agent_content_blocks`). Passes vacuously for

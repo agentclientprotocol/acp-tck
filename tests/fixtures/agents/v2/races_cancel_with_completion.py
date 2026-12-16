@@ -3,7 +3,7 @@
 finishes both (a final status and an `exitStatus`, both clearing `capabilities`) only once the
 TCK's `tool_call/cancel` and `terminal/cancel` have arrived unanswered, so they are always sent
 before the TCK has seen a final update, however slow the machine. It answers them `-32602`, as
-tool-calls.mdx:459,605 require for an item that is already final, after the final updates, so the
+tool-calls.mdx:465,621 require for an item that is already final, after the final updates, so the
 driver reads the final update before the response and the `-32602` is a race:
 `ACP-TOOLCANCEL-*` and `ACP-TERMCANCEL-*` SKIP and nothing FAILs, except the unknown-id rows
 (`-206/207`), which PASS. The deterministic version of

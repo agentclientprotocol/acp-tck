@@ -218,3 +218,74 @@ def test_system_prompt_probes_skip_when_agent_cannot_restore_sessions(tmp_path):
         for test in tests:
             assert test["status"] == "SKIPPED", test
             assert "cannot judge" in test["message"], test
+
+
+def test_system_prompt_refusals_with_the_wrong_code_are_an_advisory_finding_only():
+    """`sysprompt_wrong_error_code.py` refuses an unsupported `systemPrompt` on `session/new`,
+    `session/load` and `session/resume`, but with `-32603`: ACP-SYSPROMPT-001..003 PASS (each is an
+    error and the session is not loaded) and only the ADVISORY ACP-SYSPROMPT-004 FAILs, so the run
+    stays CONFORMANT."""
+    result = _run_cli("sysprompt_wrong_error_code.py")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "VERDICT: CONFORMANT" in result.stdout, result.stdout
+    assert _output_fail_ids(result.stdout) == {"ACP-SYSPROMPT-004"}, result.stdout
+    statuses = _table_statuses(result.stdout)
+    for req_id in ("ACP-SYSPROMPT-001", "ACP-SYSPROMPT-002", "ACP-SYSPROMPT-003"):
+        assert statuses.get(req_id) == "PASS", f"{req_id}:\n{result.stdout}"
+
+
+def test_system_prompt_code_row_skips_when_nothing_is_refused():
+    """`system_prompt_lenient.py` accepts every unsupported `systemPrompt`: ACP-SYSPROMPT-002 and
+    -003 FAIL, and ACP-SYSPROMPT-004, which judges the code of a refusal, SKIPs (no double report)."""
+    result = _run_cli("system_prompt_lenient.py")
+    assert _output_fail_ids(result.stdout) == {"ACP-SYSPROMPT-002", "ACP-SYSPROMPT-003"}, result.stdout
+    assert _table_statuses(result.stdout).get("ACP-SYSPROMPT-004") == "SKIPPED", result.stdout
+
+
+def test_system_prompt_code_row_probes_each_restore_on_its_own_connection():
+    """`system_prompt_lenient_refuses_reload.py` accepts every unsupported `systemPrompt` on load and
+    resume but refuses a second restore of a session its process already restored with `-32603`.
+    With one connection per probe that refusal never happens, so ACP-SYSPROMPT-004 SKIPs (nothing
+    refused) instead of FAILing for a reason that is not about `systemPrompt`."""
+    result = _run_cli("system_prompt_lenient_refuses_reload.py", k="system_prompt")
+    statuses = _table_statuses(result.stdout)
+    assert statuses.get("ACP-SYSPROMPT-004") == "SKIPPED", result.stdout
+    assert {"ACP-SYSPROMPT-002", "ACP-SYSPROMPT-003"} <= _output_fail_ids(result.stdout), result.stdout
+
+
+def test_system_prompt_requiring_auth_skips_the_advisory_row_without_the_auth_marker(tmp_path):
+    """`sysprompt_requires_auth.py` answers a `session/new` with a `systemPrompt` with `-32000`.
+    ACP-SYSPROMPT-001..003 SKIP with `AUTH-GATED:` (the run is blocked by authentication);
+    the ADVISORY ACP-SYSPROMPT-004 SKIPs without it."""
+    report_path = tmp_path / "report.json"
+    result = _run_cli("sysprompt_requires_auth.py", k="system_prompt", report_json=str(report_path))
+    statuses = _table_statuses(result.stdout)
+    by_id = {r["id"]: r for r in json.loads(report_path.read_text())["requirements"]}
+    for req_id in ("ACP-SYSPROMPT-001", "ACP-SYSPROMPT-002", "ACP-SYSPROMPT-003", "ACP-SYSPROMPT-004"):
+        assert statuses.get(req_id) == "SKIPPED", f"{req_id}:\n{result.stdout}"
+        message = by_id[req_id]["tests"][0]["message"]
+        assert ("AUTH-GATED:" in message) == (req_id != "ACP-SYSPROMPT-004"), f"{req_id}: {message}"
+        assert "-32000" in message, f"{req_id}: {message}"
+
+
+def test_list_reporting_relative_additional_directories_fails_list_005_only():
+    """`list_relative_additional_dirs.py` reports a session's `additionalDirectories` relative to its
+    `cwd`: ACP-LIST-005 FAILs while `session/new` still accepts the absolute directory."""
+    result = _run_cli("list_relative_additional_dirs.py")
+    assert result.returncode != 0
+    assert _output_fail_ids(result.stdout) == {"ACP-LIST-005"}, result.stdout
+    statuses = _table_statuses(result.stdout)
+    for req_id in ("ACP-ADDDIRS-001", "ACP-LIST-001", "ACP-LIST-002"):
+        assert statuses.get(req_id) == "PASS", f"{req_id}:\n{result.stdout}"
+
+
+def test_conforming_agents_for_list_005_and_sysprompt_004():
+    """`conforming_full.py` reports its absolute additional directory and refuses with `-32602`, so
+    ACP-LIST-005 and ACP-SYSPROMPT-004 PASS; `conforming.py` advertises neither capability and SKIPs
+    them. An agent advertising `additionalDirectories` without `list` also SKIPs ACP-LIST-005."""
+    full = _table_statuses(_run_cli("conforming_full.py", k="list or system_prompt").stdout)
+    assert (full["ACP-LIST-005"], full["ACP-SYSPROMPT-004"]) == ("PASS", "PASS"), full
+    plain = _table_statuses(_run_cli("conforming.py", k="list or system_prompt").stdout)
+    assert (plain["ACP-LIST-005"], plain["ACP-SYSPROMPT-004"]) == ("SKIPPED", "SKIPPED"), plain
+    no_list = _table_statuses(_run_cli("additional_directories_without_list.py", k="additional or list").stdout)
+    assert (no_list["ACP-ADDDIRS-001"], no_list["ACP-LIST-005"]) == ("PASS", "SKIPPED"), no_list

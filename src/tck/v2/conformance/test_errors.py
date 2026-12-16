@@ -10,10 +10,14 @@
   gets `-32601`.
 - ACP-ERROR-008 (ADVISORY): codes in the reserved ranges are ACP-defined ones.
 - ACP-ERROR-204 (ADVISORY): if a non-JSON line is answered, the answer is `-32700` with `id: null`.
+- ACP-STATUS-001 (CAPABILITY, `capabilities.session.status`, unstable): `session/status` for an unknown
+  session gets the same `-32002` error. Unlike the probes above it sends no `session/new`, so a `-32000`
+  reply SKIPs, with `AUTH-GATED:` as for any CAPABILITY row.
 
-The MUSTs name their codes, so they are asserted. A `-32000` reply to an unknown-session probe is
-not excused: the probes run after `session/new` (and `auth/login`, if `--auth-method` was given),
-so authentication has already happened.
+The MUSTs name their codes, so they are asserted. A `-32000` reply to an unknown-session probe
+SKIPs (`skip_if_auth_required`, `AUTH-GATED:` as for any CAPABILITY row): any request except
+`initialize` and the `auth/*` ones may fail with `-32000` (authentication.mdx:197), so nothing was
+judged.
 
 Some probes break a client rule (naming an unadvertised method, a non-JSON line) because the spec
 defines the agent's answer; ids the TCK invents are `_tck`-prefixed or `tck-` ids that no agent can
@@ -44,8 +48,10 @@ from ._helpers import (
     new_session,
     next_reply_line,
     quiet_period,
+    session_status,
     set_config_option,
     skip_if_auth_gated,
+    skip_if_auth_required,
     skip_if_version_mismatch,
 )
 
@@ -85,6 +91,7 @@ async def test_prompt_never_created_session_gets_resource_not_found(agent_launch
             {"sessionId": _UNKNOWN_SESSION_ID, "prompt": _PROMPT},
             timeout=agent_launch.default_timeout,
         )
+        skip_if_auth_required(entry, "session/prompt")
         assert_unknown_session_error(entry, "session/prompt", _UNKNOWN_SESSION_ID)
 
 
@@ -106,6 +113,7 @@ async def test_prompt_closed_session_gets_resource_not_found(agent_launch, tmp_p
             {"sessionId": session_id, "prompt": _PROMPT},
             timeout=agent_launch.default_timeout,
         )
+        skip_if_auth_required(entry, "session/prompt")
         assert_unknown_session_error(entry, "session/prompt", session_id)
 
 
@@ -157,11 +165,15 @@ _OTHER_GATED = (
     ("session/fork", "capabilities.session.fork"),
     ("session/options", "capabilities.session.options"),
     ("providers/list", "capabilities.providers"),
+    ("auth/status", "capabilities.auth.status"),
+    ("session/set_title", "capabilities.session.title"),
+    ("quota/status", "capabilities.quota"),
+    ("session/status", "capabilities.session.status"),
 )
 
 
 def _gated_params(method: str, session_id: str, cwd) -> dict[str, Any]:
-    if method in ("session/list", "providers/list"):
+    if method in ("session/list", "providers/list", "auth/status", "quota/status"):
         return {}
     if method in ("session/new", "session/options"):
         return {"cwd": str(cwd)}
@@ -169,6 +181,8 @@ def _gated_params(method: str, session_id: str, cwd) -> dict[str, Any]:
         return {"sessionId": session_id, "cwd": str(cwd)}
     if method == "session/prompt":
         return {"sessionId": session_id, "prompt": _PROMPT}
+    if method == "session/set_title":
+        return {"sessionId": session_id, "title": "tck"}
     return {"sessionId": session_id}
 
 
@@ -180,7 +194,9 @@ async def test_unadvertised_gated_methods_get_method_not_found(
     gets `-32601`: the `session/*` baseline without `capabilities.session`, `session/delete`
     without `session.delete`, `session/archive`/`session/unarchive` without `session.archive`,
     `session/fork` without `session.fork`, `session/options` without `session.options`,
-    `providers/list` without `providers`. The gate is inverted -- the test needs what is *not* advertised -- so it is
+    `providers/list` without `providers`, `auth/status` without `auth.status`,
+    `session/set_title` without `session.title`, `quota/status` without `quota` and
+    `session/status` without `session.status`. The gate is inverted -- the test needs what is *not* advertised -- so it is
     computed here instead of by a capability marker. Params are well-formed and name a real
     session when the agent offers sessions at all, so a missing session is not an alternative
     explanation. SKIPs if everything probed is advertised."""
@@ -233,8 +249,9 @@ async def test_reserved_range_codes_are_acp_defined(agent_launch, agent_initiali
     """ACP-ERROR-008. Samples the error replies to an unrecognised method and, when
     `capabilities.session` is advertised, a `session/new` missing `cwd` and a `session/prompt`
     for an unknown session; every code in `-32768..-32000` or `-32899..-32800` must be one of
-    `ErrorCode`'s named members. A probe the agent leaves unanswered contributes no sample
-    (ACP-EXT-001 and ACP-JSONRPC-004 judge that); passes vacuously if no probe yields an error."""
+    `ErrorCode`'s named members (`-32003` and `-32004` among them). A probe the agent leaves
+    unanswered contributes no sample (ACP-EXT-001 and ACP-JSONRPC-004 judge that); passes
+    vacuously if no probe yields an error."""
     init_result = agent_initialize_result.result
     if init_result is not None:
         skip_if_version_mismatch(init_result)
@@ -301,3 +318,20 @@ async def test_parse_error_reply_is_minus_32700_with_null_id(agent_launch, agent
     if msg.get("id", "<absent>") is not None:
         problems.append(f"expected id null, got {msg.get('id', '<absent>')!r}")
     assert not problems, f"answer to a non-JSON line: {'; '.join(problems)} ({entry.text!r})"
+
+
+# --- ACP-STATUS-001: session/status ---
+
+
+@pytest.mark.requirement("ACP-STATUS-001")
+@pytest.mark.capability("capabilities.session.status")
+async def test_status_unknown_session_gets_resource_not_found(agent_launch, agent_initialize_result):
+    """ACP-STATUS-001 (`error.mdx:71`). `session/status` for a `sessionId` the agent never issued gets
+    `-32002` with `data.sessionId` set to that id. The request needs no session, so none is created; a
+    `-32000` reply SKIPs (`skip_if_auth_required`)."""
+    if agent_initialize_result.result is not None:
+        skip_if_version_mismatch(agent_initialize_result.result)
+    async with connected_agent(agent_launch) as agent:
+        reply = await session_status(agent, _UNKNOWN_SESSION_ID, timeout=agent_launch.default_timeout)
+    skip_if_auth_required(reply.entry, "session/status")
+    assert_unknown_session_error(reply.entry, "session/status", _UNKNOWN_SESSION_ID)

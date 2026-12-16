@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: advertises an `authMethods` entry but answers `auth/login` with
 `-32601` (Method not found). Advertising `authMethods` means the agent MUST implement
-`auth/login` and `auth/logout` (authentication.mdx:51-53). An unadvertised id is still rejected
+`auth/login` and `auth/logout` (authentication.mdx:53-55). An unadvertised id is still rejected
 with `-32602`, so ACP-AUTH-208/210 PASS. Run with `--auth-method tck`, it FAILs exactly
 `ACP-AUTH-003`.
 """

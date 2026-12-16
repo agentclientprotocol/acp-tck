@@ -3,7 +3,7 @@
 call and terminal and a live tool call and terminal that advertise no `cancel`, but
 `terminal/cancel` for the terminal without `cancel` is answered with an empty result instead of an
 error. The agent responds with an error for a terminal that is not cancellable
-(tool-calls.mdx:605): FAILs exactly `ACP-TERMCANCEL-208` (`-209` SKIPs: nothing was rejected).
+(tool-calls.mdx:621): FAILs exactly `ACP-TERMCANCEL-208` (`-209` SKIPs: nothing was rejected).
 Within the `-k` scope of the `test_item_controls.py` module, with `--cancel-prompt __hang__`.
 """
 

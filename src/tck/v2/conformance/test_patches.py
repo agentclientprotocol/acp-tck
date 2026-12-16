@@ -1,11 +1,11 @@
-"""Patch/upsert semantics: ACP-PATCH-201, ACP-PATCH-203..216, and ACP-PLAN-003 (a markdown plan's
+"""Patch/upsert semantics: ACP-PATCH-201, ACP-PATCH-203..217, and ACP-PLAN-003 (a markdown plan's
 `path` is read from the same driven turn as ACP-PATCH-205).
 
 `ACP-PATCH-202` (the `session/prompt` result's `messageId` matches the `user_message`/
 `user_message_chunk` updates' own `messageId`) is deliberately **not** registered here: it is
 already fully covered by `ACP-PROMPT-201` + `ACP-PROMPT-203`.
 
-ACP-PATCH-201/203/204/205/206/207/210/213/214/215 are `Tier.CAPABILITY` (`capabilities.session`);
+ACP-PATCH-201/203/204/205/206/207/210/213/214/215/217 are `Tier.CAPABILITY` (`capabilities.session`);
 ACP-PATCH-208/209/211/212/216 are `Tier.ADVISORY` with only the *test* capability-gated for the SKIP.
 
 The tool-call rows (208, 210..212) judge every report of a tool call in wire order: a
@@ -28,12 +28,15 @@ from typing import Any
 
 import pytest
 
+from ..protocol import DIFF_OPERATION
 from ._helpers import (
     FINAL_TOOL_CALL_STATUSES,
     PatchTracker,
     background_keys,
     connected_agent,
     git_patch_paths,
+    git_patch_section_operations,
+    git_patch_split_rename_targets,
     is_absolute_path,
     new_session,
     permission_subject_keys,
@@ -91,7 +94,7 @@ async def _drive_one_turn(agent_launch, tmp_path):
 async def test_every_message_update_carries_a_message_id(agent_launch, tmp_path):
     """ACP-PATCH-201 (CAPABILITY). Every `*_message*`/`*_thought*` update carries a non-empty
     string `messageId` -- the keyed-upsert identity the whole message-patch family hinges on
-    (`prompt-lifecycle.mdx:567`; `schema/v2/schema.unstable.json#/$defs/ContentChunk`,
+    (`prompt-lifecycle.mdx:588`; `schema/v2/schema.unstable.json#/$defs/ContentChunk`,
     `schema/v2/schema.unstable.json#/$defs/UserMessage`,
     `schema/v2/schema.unstable.json#/$defs/AgentMessage`,
     `schema/v2/schema.unstable.json#/$defs/AgentThought`)."""
@@ -110,7 +113,7 @@ async def test_every_message_update_carries_a_message_id(agent_launch, tmp_path)
 @pytest.mark.capability("capabilities.session")
 async def test_two_prompts_receive_distinct_message_ids(agent_launch, tmp_path):
     """ACP-PATCH-203 (CAPABILITY). Two `session/prompt`s with identical content receive two
-    distinct `messageId`s (`prompt-lifecycle.mdx:384`) -- the v2 analogue of v1's
+    distinct `messageId`s (`prompt-lifecycle.mdx:403`) -- the v2 analogue of v1's
     `duplicate_session_id.py` defect pattern, applied to message ids instead of session ids."""
     async with connected_agent(agent_launch) as agent:
         session_id = await new_session(agent, tmp_path, timeout=agent_launch.default_timeout)
@@ -169,7 +172,9 @@ async def test_tool_call_updates_carry_tool_call_id(agent_launch, tmp_path):
 @pytest.mark.capability("capabilities.session")
 async def test_plan_updates_carry_plan_id(agent_launch, tmp_path):
     """ACP-PATCH-205 (CAPABILITY). Every `plan_update.plan`, including an unknown/`_`-prefixed
-    variant, carries `planId` (`agent-plan.mdx:139`; `schema/v2/schema.unstable.json#/$defs/PlanUpdateContent`)."""
+    variant, carries a string `planId` (`agent-plan.mdx:127`;
+    `schema/v2/schema.unstable.json#/$defs/PlanUpdateContent`). `PlanId` has no minimum length, so an
+    empty string is not judged."""
     turn = await _drive_one_turn(agent_launch, tmp_path)
     plan_updates = [u for u in _update_dicts(turn) if u.get("sessionUpdate") == "plan_update"]
     if not plan_updates:
@@ -178,16 +183,14 @@ async def test_plan_updates_carry_plan_id(agent_launch, tmp_path):
         plan = update.get("plan")
         assert isinstance(plan, dict), f"plan_update missing plan object: {update!r}"
         plan_id = plan.get("planId")
-        assert isinstance(plan_id, str) and plan_id, (
-            f"plan_update.plan missing/empty planId: {update!r}"
-        )
+        assert isinstance(plan_id, str), f"plan_update.plan missing a string planId: {update!r}"
 
 
 @pytest.mark.requirement("ACP-PLAN-003")
 @pytest.mark.capability("capabilities.session")
 async def test_markdown_plan_path_is_an_absolute_native_path(agent_launch, tmp_path):
     """ACP-PLAN-003 (CAPABILITY). Only a string `path` is judged: `null` and omission mean no
-    file, and a non-string `path` is `ACP-PROMPT-002`'s (`agent-plan.mdx:104-109`;
+    file, and a non-string `path` is `ACP-PROMPT-002`'s (`agent-plan.mdx:94-99`;
     `schema/v2/schema.unstable.json#/$defs/PlanMarkdown/properties/path`). `AbsolutePath` is a bare
     string in the schema, so a relative path or a URI is only caught here."""
     turn = await _drive_one_turn(agent_launch, tmp_path)
@@ -214,7 +217,7 @@ async def test_markdown_plan_path_is_an_absolute_native_path(agent_launch, tmp_p
 @pytest.mark.capability("capabilities.session")
 async def test_terminal_updates_have_absolute_cwd(agent_launch, tmp_path):
     """ACP-PATCH-206 (CAPABILITY). Every `terminal_update` carries a `terminalId`, and a supplied
-    `cwd` is absolute (`tool-calls.mdx:493-499,523-531`). `cwd` is a patch field, so a later concrete
+    `cwd` is absolute (`tool-calls.mdx:499-505,529-537`). `cwd` is a patch field, so a later concrete
     value may replace an earlier one."""
     turn = await _drive_one_turn(agent_launch, tmp_path)
     terminal_updates = [u for u in _update_dicts(turn) if u.get("sessionUpdate") == "terminal_update"]
@@ -237,7 +240,7 @@ async def test_terminal_updates_have_absolute_cwd(agent_launch, tmp_path):
 @pytest.mark.capability("capabilities.session")
 async def test_terminal_output_chunks_decode_standalone(agent_launch, tmp_path):
     """ACP-PATCH-207 (CAPABILITY). `terminal_output_chunk.data` and `terminal_update.output.data`
-    each decode as standalone RFC 4648 base64 (`tool-calls.mdx:536-537,566-570`) -- a chunk that
+    each decode as standalone RFC 4648 base64 (`tool-calls.mdx:542-543,572-576`) -- a chunk that
     only decodes once concatenated with a previous one is non-conforming."""
     turn = await _drive_one_turn(agent_launch, tmp_path)
     updates = _update_dicts(turn)
@@ -269,9 +272,9 @@ async def test_terminal_output_chunks_decode_standalone(agent_launch, tmp_path):
 @pytest.mark.capability("capabilities.session")
 async def test_first_tool_call_report_carries_title(agent_launch, tmp_path):
     """ACP-PATCH-208 (ADVISORY). The first report of each `toolCallId` includes a non-empty
-    `title`, and `name` does not change once set (`tool-calls.mdx:41-54`). A first report may be
-    a `tool_call_update`, a permission request's `tool_call` subject (tool-calls.mdx:270-273), or
-    a `tool_call_content_chunk` (:198-200). A chunk carries no title, so a tool call that a chunk
+    `title`, and `name` does not change once set (`tool-calls.mdx:41-55`). A first report may be
+    a `tool_call_update`, a permission request's `tool_call` subject (tool-calls.mdx:274-277), or
+    a `tool_call_content_chunk` (tool-calls.mdx:199-201). A chunk carries no title, so a tool call that a chunk
     creates misses the SHOULD."""
     turn = await _drive_one_turn(agent_launch, tmp_path)
     seen: set[str] = set()
@@ -305,9 +308,9 @@ async def test_first_tool_call_report_carries_title(agent_launch, tmp_path):
 async def test_requires_action_reported_around_permission_request(agent_launch, tmp_path):
     """ACP-PATCH-209 (ADVISORY). When the agent sends `session/request_permission` for the
     prompted session during the turn, it reports `requires_action` for that session at some
-    point in the turn (prompt-lifecycle.mdx:163,1118; tool-calls.mdx:209). A request whose
+    point in the turn (prompt-lifecycle.mdx:167,1126; tool-calls.mdx:211). A request whose
     `subject` references an item of the latest reported `background` list is for background
-    work, which may leave the session `idle` (tool-calls.mdx:268; prompt-lifecycle.mdx:184), so
+    work, which may leave the session `idle` (tool-calls.mdx:272; prompt-lifecycle.mdx:188), so
     it is not counted. What follows `requires_action` is `ACP-STATE-205`'s concern."""
     turn = await _drive_one_turn(agent_launch, tmp_path)
     background = None
@@ -343,9 +346,9 @@ async def _tracked_turn(agent_launch, tmp_path):
 @pytest.mark.capability("capabilities.session")
 async def test_tool_call_status_never_regresses(agent_launch, tmp_path):
     """ACP-PATCH-210 (CAPABILITY). Per `toolCallId`, the effective status never goes back to
-    `pending` and never changes once `completed`/`failed`/`cancelled` (`tool-calls.mdx:421,423`;
-    `prompt-lifecycle.mdx:194`: a final tool call is not reopened). `status: null` resets it to
-    `pending` (tool-calls.mdx:102-108), so it counts as a step back too."""
+    `pending` and never changes once `completed`/`failed`/`cancelled` (`tool-calls.mdx:427,429`;
+    `prompt-lifecycle.mdx:198`: a final tool call is not reopened). `status: null` resets it to
+    `pending` (tool-calls.mdx:103-109), so it counts as a step back too."""
     _, tracker = await _tracked_turn(agent_launch, tmp_path)
     if not tracker.tool_calls:
         pytest.skip("no tool call reported during this turn")
@@ -358,9 +361,9 @@ async def test_foreground_tool_calls_are_final_at_idle(agent_launch, tmp_path):
     """ACP-PATCH-211 (ADVISORY). When the turn's idle arrives, every tool call reported during the
     turn has a final status, unless a `background` list reported during the turn named it, or the
     idle's own list names a terminal it references that has not reported `exitStatus`: tool calls
-    in that list are not part of the foreground work (`tool-calls.mdx:423`), and the docs treat a
-    tool call that references a listed terminal as live too (`prompt-lifecycle.mdx:226,1271,1450`;
-    `session-setup.mdx:476`), as Codex's command items that stay `in_progress` until the process
+    in that list are not part of the foreground work (`tool-calls.mdx:429`), and the docs treat a
+    tool call that references a listed terminal as live too (`prompt-lifecycle.mdx:230,1278,1475`;
+    `session-setup.mdx:477`), as Codex's command items that stay `in_progress` until the process
     exits. A terminal that exited, or left the list, no longer keeps its tool call live."""
     turn = await _drive_one_turn(agent_launch, tmp_path)
     if turn.idle_update is None:
@@ -401,7 +404,7 @@ async def test_foreground_tool_calls_are_final_at_idle(agent_launch, tmp_path):
 @pytest.mark.capability("capabilities.session")
 async def test_capabilities_cleared_once_final(agent_launch, tmp_path):
     """ACP-PATCH-212 (ADVISORY). A tool call stops advertising `capabilities.cancel` once its
-    status is final, and a terminal once it reports `exitStatus` (`tool-calls.mdx:440,600`).
+    status is final, and a terminal once it reports `exitStatus` (`tool-calls.mdx:446,604`).
     `capabilities` is a nullable patch, so a final status sent without clearing it keeps the
     old `cancel`. Passive: no `tool_call/cancel` or `terminal/cancel` is sent."""
     _, tracker = await _tracked_turn(agent_launch, tmp_path)
@@ -413,7 +416,7 @@ async def test_capabilities_cleared_once_final(agent_launch, tmp_path):
 def _diff_contents(turn) -> list[dict[str, Any]]:
     """Every `diff` content item the prompted session's turn reported, in wire order: in a
     `tool_call_update`'s `content`, as a `tool_call_content_chunk`'s `content`, or in a permission
-    request's `tool_call` subject (tool-calls.mdx:198-200,270-273)."""
+    request's `tool_call` subject (tool-calls.mdx:199-201,274-277)."""
     diffs: list[dict[str, Any]] = []
     for _, kind, payload in session_events(turn):
         if kind == "permission":
@@ -451,7 +454,7 @@ def _change_entries(diff: dict[str, Any]) -> list[dict[str, Any]]:
 async def test_diff_change_paths_are_absolute_and_unique(agent_launch, tmp_path):
     """ACP-PATCH-213 (CAPABILITY). In every `diff` content item, each `changes[].path` and
     `oldPath` is an absolute native path, and each `path` value appears in at most one entry of
-    `changes` (`tool-calls.mdx:615,622,690-696`;
+    `changes` (`tool-calls.mdx:631,638,704-710`;
     `schema/v2/schema.unstable.json#/$defs/DiffChange`). A move or copy's `oldPath` may repeat
     another entry's `path`. `AbsolutePath` is a bare string in the schema, so a relative path
     is only caught here."""
@@ -481,9 +484,15 @@ async def test_git_patch_paths_are_absolute_and_match_changes(agent_launch, tmp_
     """ACP-PATCH-214 (CAPABILITY). Every path in a `git_patch`'s `---`, `+++`, `rename from/to`
     and `copy from/to` lines, once Git-unquoted, is absolute (`/dev/null` for the missing side of
     an added or deleted file in `---`/`+++`) with no `a/`/`b/` prefix, and is the same string as
-    a `path` or `oldPath` of a `changes` entry (`tool-calls.mdx:615-617,653-660`;
+    a `path` or `oldPath` of a `changes` entry (`tool-calls.mdx:631-633,669-677`;
     `schema/v2/schema.unstable.json#/$defs/DiffPatch`). The `diff --git` line is not read: it is
-    ambiguous when a path has spaces (:674-676)."""
+    ambiguous when a path has spaces (`tool-calls.mdx:688-690`). The patch must also be "consistent with `changes`"
+    on the operation (`tool-calls.mdx:632-633`): a section's `new file mode`, `deleted file mode`, `rename` or `copy`
+    headers (none: `modify`) name the operation of the `changes` entry for the section's path
+    (`git_patch_section_operations`, unambiguous sections only: a path that more than one section names, as
+    in a type change, or the new path of a rename Git split into a delete and an add, even when the
+    patch re-creates the old path, is not judged; a
+    custom operation is not judged)."""
     turn = await _drive_one_turn(agent_launch, tmp_path)
     patches = _git_patches(turn)
     if not patches:
@@ -503,6 +512,18 @@ async def test_git_patch_paths_are_absolute_and_match_changes(agent_launch, tmp_
                 problems.append(f"{prefix} {path!r} is not an absolute path")
             elif path not in listed:
                 problems.append(f"{prefix} {path!r} matches no changes entry (changes: {sorted(listed)!r})")
+        operations: dict[str, set[str]] = {}
+        for change in _change_entries(diff):
+            if isinstance(change.get("path"), str) and change.get("operation") in DIFF_OPERATION:
+                operations.setdefault(change["path"], set()).add(change["operation"])
+        section_operations = git_patch_section_operations(text)
+        split_renames = git_patch_split_rename_targets(text, _change_entries(diff))
+        for path, operation in section_operations:
+            if path in operations and path not in split_renames and operation not in operations[path]:
+                problems.append(
+                    f"the patch's headers for {path!r} describe a {operation!r}, but its changes "
+                    f"entry says {sorted(operations[path])!r}"
+                )
     assert not problems, f"ACP-PATCH-214: {'; '.join(problems)}"
 
 
@@ -511,7 +532,7 @@ async def test_git_patch_paths_are_absolute_and_match_changes(agent_launch, tmp_
 async def test_git_patch_has_no_commit_metadata_envelope(agent_launch, tmp_path):
     """ACP-PATCH-215 (CAPABILITY). A `git_patch`'s text starts at its first `diff --git` line:
     surrounding commit metadata and email envelopes (`From <sha> ...`, `Subject:`) are not included
-    (`tool-calls.mdx:653-654,661`; `schema/v2/schema.unstable.json#/$defs/DiffPatch`). An empty
+    (`tool-calls.mdx:669-670,677`; `schema/v2/schema.unstable.json#/$defs/DiffPatch`). An empty
     text is not judged here."""
     turn = await _drive_one_turn(agent_launch, tmp_path)
     texts = [text for _, text in _git_patches(turn) if text]
@@ -528,7 +549,7 @@ async def test_git_patch_has_no_commit_metadata_envelope(agent_launch, tmp_path)
 @pytest.mark.capability("capabilities.session")
 async def test_no_terminal_output_chunk_after_exit_status(agent_launch, tmp_path):
     """ACP-PATCH-216 (ADVISORY). Agents send all output before a concrete `exitStatus`: no
-    `terminal_output_chunk` follows a `terminal_update` that set one (`tool-calls.mdx:578-579`). A
+    `terminal_output_chunk` follows a `terminal_update` that set one (`tool-calls.mdx:583`). A
     later `exitStatus: null` reopens the terminal. SKIPs when no terminal reported a concrete
     `exitStatus` during the turn."""
     turn = await _drive_one_turn(agent_launch, tmp_path)
@@ -552,4 +573,37 @@ async def test_no_terminal_output_chunk_after_exit_status(agent_launch, tmp_path
     assert not late, (
         f"terminal_output_chunk arrived after the terminal's concrete exitStatus (terminalId: "
         f"{sorted(set(late))!r})"
+    )
+
+
+@pytest.mark.requirement("ACP-PATCH-217")
+@pytest.mark.capability("capabilities.session")
+async def test_tool_call_location_paths_are_absolute(agent_launch, tmp_path):
+    """ACP-PATCH-217 (CAPABILITY). Every `locations[].path` of a tool call, in a `tool_call_update`
+    or a permission request's `tool_call` subject, is an absolute native path
+    (`overview.mdx:324`: all file paths in the protocol MUST be absolute; `tool-calls.mdx:805`;
+    `schema/v2/schema.unstable.json#/$defs/ToolCallLocation/properties/path`). `AbsolutePath` is a
+    bare string in the schema, so a relative path is only caught here. Passive over one turn."""
+    turn = await _drive_one_turn(agent_launch, tmp_path)
+    paths: list[Any] = []
+    for _, kind, payload in session_events(turn):
+        if kind == "permission":
+            subject = payload.get("subject")
+            fields = subject.get("toolCall") if isinstance(subject, dict) else None
+        elif payload.get("sessionUpdate") == "tool_call_update":
+            fields = payload
+        else:
+            continue
+        locations = fields.get("locations") if isinstance(fields, dict) else None
+        paths.extend(
+            location["path"]
+            for location in (locations if isinstance(locations, list) else [])
+            if isinstance(location, dict) and isinstance(location.get("path"), str)
+        )
+    if not paths:
+        pytest.skip("no tool call location observed during this turn")
+    not_absolute = [path for path in paths if not is_absolute_path(path)]
+    assert not not_absolute, (
+        f"ACP-PATCH-217: locations[].path is not an absolute native path: {not_absolute!r} "
+        "(a relative path or a URI such as `file:///...` is not one)"
     )

@@ -5,7 +5,8 @@ Walks the agent-authored values the suite can see in one turn -- `session/update
 constants (`tck.v2.protocol`). A site's value is legal when it is a defined constant or begins
 with `_`: the schema's own `other` fallback accepts any string, so only this check catches a
 custom non-underscore value (`extensibility.mdx:240-243`). A curated subset of the schema's
-open-enum sites.
+open-enum sites, among them the `type` of each agent-authored `ContentBlock` (`content.mdx:38`) and
+the `Role` and `IconTheme` values on such a block (`extensibility.mdx:242`).
 """
 
 from __future__ import annotations
@@ -16,21 +17,25 @@ from typing import Any
 from .protocol import (
     AVAILABLE_COMMAND_TYPE,
     BACKGROUND_WORK_TYPE,
+    CONTENT_BLOCK_TYPE,
     CURSOR_ANCHOR_POSITION,
     CURSOR_ANCHOR_TYPE,
     DIFF_FILE_TYPE,
     DIFF_OPERATION,
     DIFF_PATCH_FORMAT,
+    ICON_THEME,
     PERMISSION_OPTION_KIND,
     PERMISSION_SUBJECT_TYPE,
     PLAN_CONTENT_TYPE,
     PLAN_ENTRY_PRIORITY,
     PLAN_ENTRY_STATUS,
+    ROLE,
     SESSION_UPDATE_KIND,
     STATE_UPDATE_STATE,
     TOOL_CALL_CONTENT_TYPE,
     TOOL_CALL_STATUS,
     TOOL_KIND,
+    agent_content_blocks,
     is_valid_open_enum_value,
 )
 
@@ -52,6 +57,7 @@ class OpenEnumScan:
         kind = update.get("sessionUpdate")
         if kind is None:
             return
+        self._scan_content_blocks("session/update", {"update": update})
         self.check("sessionUpdate", kind, SESSION_UPDATE_KIND)
         if kind == "state_update" and "state" in update:
             self.check("state_update.state", update["state"], STATE_UPDATE_STATE)
@@ -83,7 +89,8 @@ class OpenEnumScan:
     def scan_permission_request(self, params: dict[str, Any]) -> None:
         """`session/request_permission` params: option kinds, the `subject` type, and a
         `tool_call` subject's `toolCall`, which the client applies exactly like a
-        `tool_call_update` (`tool-calls.mdx:270-273`)."""
+        `tool_call_update` (`tool-calls.mdx:274-277`)."""
+        self._scan_content_blocks("session/request_permission", params)
         options = params.get("options")
         for option in options if isinstance(options, list) else []:
             if isinstance(option, dict) and "kind" in option:
@@ -95,6 +102,23 @@ class OpenEnumScan:
             tool_call = subject.get("toolCall")
             if isinstance(tool_call, dict):
                 self._scan_tool_call("permission subject toolCall", tool_call)
+
+    def _scan_content_blocks(self, method: str, params: dict[str, Any]) -> None:
+        """Each agent-authored `ContentBlock` (`agent_content_blocks`): its `type`, the `Role`s in
+        `annotations.audience` and the `IconTheme` of each `icons` entry."""
+        for where, block in agent_content_blocks(method, params):
+            if not isinstance(block, dict):
+                continue
+            if "type" in block:
+                self.check(f"{where} content block type", block["type"], CONTENT_BLOCK_TYPE)
+            annotations = block.get("annotations")
+            audience = annotations.get("audience") if isinstance(annotations, dict) else None
+            for role in audience if isinstance(audience, list) else []:
+                self.check(f"{where} annotations.audience", role, ROLE)
+            icons = block.get("icons")
+            for icon in icons if isinstance(icons, list) else []:
+                if isinstance(icon, dict) and icon.get("theme") is not None:
+                    self.check(f"{where} icon theme", icon["theme"], ICON_THEME)
 
     def _scan_tool_call(self, label: str, tool_call: dict[str, Any]) -> None:
         if tool_call.get("kind") is not None:

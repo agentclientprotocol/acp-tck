@@ -126,19 +126,34 @@ def test_rejects_repeated_initialize_fails_init_212_only():
 
 
 def test_accepts_initialize_after_request_fails_init_213_only():
-    """`ACP-INIT-215` SKIPs: there is no error whose code it could check."""
+    """A result for an `initialize` repeated after another request fails the MANDATORY
+    `ACP-INIT-213`; a repeat before any other request is still handled like the first, so
+    `ACP-INIT-212` PASSes."""
     fails, statuses = _negotiation_fails("accepts_initialize_after_request.py")
     assert fails == {"ACP-INIT-213"}, statuses
-    assert statuses.get("ACP-INIT-215") == "SKIPPED", statuses
     assert statuses.get("ACP-INIT-212") == "PASS", statuses
 
 
-def test_late_initialize_wrong_code_fails_init_215_only():
-    """`-32602` instead of `-32600`: a rejection, so the MANDATORY `ACP-INIT-213` PASSes and
-    only the ADVISORY code row fails."""
-    fails, statuses = _negotiation_fails("late_initialize_wrong_code.py")
-    assert fails == {"ACP-INIT-215"}, statuses
-    assert statuses.get("ACP-INIT-213") == "PASS", statuses
+def test_late_initialize_wrong_code_fails_init_213_only():
+    """`-32602` instead of `-32600`: the rejection is there but carries the wrong code, which the
+    MANDATORY `ACP-INIT-213` also judges, so the verdict is NOT CONFORMANT."""
+    result = _run_cli(
+        FIXTURES_DIR_V2, "late_initialize_wrong_code.py", protocol_version=2, k="initialize"
+    )
+    statuses = _table_statuses(result.stdout)
+    fails = {req_id for req_id, status in statuses.items() if status == "FAIL"}
+    assert fails == {"ACP-INIT-213"}, result.stdout
+    assert "-32602" in result.stdout, result.stdout
+    assert "VERDICT: NOT CONFORMANT" in result.stdout, result.stdout
+
+
+def test_version_mismatch_repeat_uninitializes_fails_init_212_only():
+    """`version_mismatch_repeat_uninitializes.py` answers a repeated `initialize(0)` `-32022` but
+    drops the earlier initialization, so the next request gets `-32600`. The omitted-version
+    repeat, which fails with `-32602`, leaves the initialization alone, so only the version-0 test of
+    `ACP-INIT-212` fails; no other row is affected."""
+    fails, statuses = _negotiation_fails("version_mismatch_repeat_uninitializes.py")
+    assert fails == {"ACP-INIT-212"}, statuses
 
 
 def test_rejects_unparseable_newer_params_fails_init_214_only():

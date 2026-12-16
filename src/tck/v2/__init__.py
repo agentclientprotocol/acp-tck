@@ -1,4 +1,4 @@
-"""`tck.v2`: the ACP v2 (Draft) package -- protocol constants, vendored schema, requirement
+"""`tck.v2`: the ACP v2 package -- protocol constants, vendored schema, requirement
 registry, schema validation, the v2 pytest plugin shim, and the v2 conformance suite.
 
 Exports `SPEC`, the `tck.common.version.VersionSpec` instance that `tck.v2.plugin` stashes for

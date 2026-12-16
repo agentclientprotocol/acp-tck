@@ -2,7 +2,7 @@
 """Conforming fixture for the not-cancellable cancel rows: like `conforming_full.py`, a `__hang__`
 turn starts a live tool call and terminal that advertise no `cancel`. When `tool_call/cancel` or
 `terminal/cancel` for one of them arrives, the item has just finished: the agent sends its final
-status (`exitStatus`) and only then answers `-32602`, as tool-calls.mdx:459,605 require for an item
+status (`exitStatus`) and only then answers `-32602`, as tool-calls.mdx:465,621 require for an item
 that is already final. The item finished before the response, yet the answer is the same one a
 not-cancellable item gets, so `ACP-TOOLCANCEL-208/209` and `ACP-TERMCANCEL-208/209` PASS and nothing
 FAILs. Within the `-k` scope of the `test_item_controls.py` module, with `--cancel-prompt __hang__`.

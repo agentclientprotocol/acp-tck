@@ -16,17 +16,20 @@ The repo holds three uv projects, each with its own pytest suite:
 - **cross-check** (`cross-check/tests`): tests the cross-check tooling (not the upstream agents). Run it when you
   touch `cross-check/`. Commands are in [`cross-check/README.md`](../cross-check/README.md).
 
-The product suite:
+The product suite (locally with `-n 8`, see [below](#parallel-by-default)):
 
 ```
-uv run pytest
+uv run pytest -n 8
 ```
 
 ## Parallel by default
 
 The root `pyproject.toml` sets `addopts = ["-n", "auto"]` (pytest-xdist, a dev dependency), so `uv run pytest`
-spreads the end-to-end CLI tests, which mostly wait on agent subprocesses, across cores. Pass `-n 0` for a
-serial run, which you want when debugging with `pdb` or reading interleaved output.
+spreads the end-to-end CLI tests, which mostly wait on agent subprocesses, across cores. CI keeps that default.
+Local runs use `uv run pytest -n 8`: a command-line `-n` overrides the addopts, and `-n auto` loads a dev machine
+heavily, especially when several runs share it (parallel worktrees). Pass `-n 0` for a serial run, which you want
+when debugging with `pdb` or reading interleaved output. Set `-n` on the command line, never in
+`PYTEST_ADDOPTS` (see below).
 
 The addopts apply only to the repo's own tests. The TCK's own conformance runs (`acp-tck`, and plain pytest on
 `src/tck/v{1,2}/conformance`) never inherit them, or any other outer pytest config. `acp-tck` passes the
@@ -43,9 +46,9 @@ it fail with a usage error instead of reporting nothing.
 ## Narrow runs
 
 ```
-uv run pytest tests --ignore tests/v1/cli --ignore tests/v2/cli
-uv run pytest tests/v1/cli/session_replay tests/v2/cli/session_replay
-uv run pytest tests/v1/cli -k conforming
+uv run pytest -n 8 tests --ignore tests/v1/cli --ignore tests/v2/cli
+uv run pytest -n 8 tests/v1/cli/session_replay tests/v2/cli/session_replay
+uv run pytest -n 8 tests/v1/cli -k conforming
 ```
 
 - The first runs only the unit and registry tests, skipping the end-to-end CLI tests under `tests/v{1,2}/cli/`.

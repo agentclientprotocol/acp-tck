@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Non-conforming fixture: sends an (unstable) `plan_update` on every prompt turn although the
+"""Non-conforming fixture: sends a `plan_update` on every prompt turn although the
 client never advertised `clientCapabilities.plan`. Violates ACP-CLIENTCAP-006 only.
 """
 

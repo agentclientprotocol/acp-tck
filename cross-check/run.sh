@@ -148,13 +148,13 @@ fi
 if wants testy_v2; then
   # Built into an isolated --target-dir, never the checkout's own target/debug/testy: a
   # *dual*-feature build (v1 + unstable_protocol_v2, picking the route per-connection from the
-  # client's own `initialize`) does NOT reproduce the v1-only build's ACP-INIT-003 baseline
+  # client's own `initialize`) does NOT reproduce the v1-only build's ACP-INIT-003 result
   # unchanged. The v1 ACP-INIT-003 probe sends an `info` object alongside the unsupported
-  # `protocolVersion: 65535`, which a dual-feature router accepts as valid v2 params and happily
-  # routes to (and correctly answers from) its v2 agent -- so the same probe that FAILs against
-  # a strict v1-only build actually PASSes against the dual build, for an entirely different
-  # reason having nothing to do with the v1 agent's own conformance. Building the v2 leg into
-  # its own --target-dir keeps the v1 leg's binary (and its documented baseline) untouched.
+  # `protocolVersion: 65535`, which a dual-feature router accepts as valid v2 params and
+  # routes to its v2 agent, not to the v1 agent that answers 1 in the v1-only build (the
+  # `testy=` baseline below) -- a different path, nothing to do with the v1 agent's own
+  # conformance. Building the v2 leg into its own --target-dir keeps the v1 leg's binary (and
+  # its documented baseline) untouched.
   echo "== Building testy (--no-default-features --features unstable_protocol_v2) from $ACP_RUST_SDK ==" >&2
   TESTY_V2_TARGET_DIR="$OUT_DIR/target-v2"
   (
@@ -189,9 +189,9 @@ if [ "$RUN_SUMMARY" = "1" ]; then
     # Baselines (MANDATORY FAILs only), observed against the SDKs pinned in `sdk-pins.sh`.
     # Every expected FAIL is a genuine upstream deviation from the cited rule, not a TCK bug.
     #
-    # echo_agent ACP-INIT-003: it echoes the client's unsupported probe version (65535) verbatim
-    # instead of returning its own latest supported version. testy (v1) answers 1, so it is
-    # fully conformant.
+    # testy (v1) and echo_agent are fully conformant: echo_agent's `initialize` answers its own
+    # latest version (1) to the unsupported probe (65535), where it echoed the request's version
+    # verbatim through Python SDK 1.0.0 (ACP-INIT-003).
     #
     # testy_v2: built with `unstable_protocol_v2`, testy serves v1 and v2 behind a protocol router
     # that hands anything not requesting v2 (a version below v1, or a first `initialize` without a
@@ -204,10 +204,9 @@ if [ "$RUN_SUMMARY" = "1" ]; then
     #     requesting 2 is answered by the v1 implementation selecting 1 instead of 2.
     # Both are deterministic (6/6 runs). The old ACP-INIT-205/206 flakiness (testy exiting before
     # flushing its error reply) is gone: the router keeps the connection open after a rejection.
-    # CAPABILITY, not in the MANDATORY-only `--expect` set: testy_v2 FAILs ACP-PROMPT-212/213/214.
-    # It advertises `capabilities.session` but ignores `PromptRequest.idempotencyKey`: a retry or a
-    # reused key inserts a second message, and an empty key is accepted instead of -32602
-    # (prompt-lifecycle.mdx:439,441,444,452,457). ACP-RESUME-218 PASSes: testy sends `replay_complete`.
+    # testy_v2 has no CAPABILITY or ADVISORY FAILs: at Rust SDK v5.9.0 it honors
+    # `PromptRequest.idempotencyKey` (ACP-PROMPT-212..215 PASS; v5.3.0 ignored it), and it sends
+    # `replay_complete` at both v5.3.0 and v5.9.0 (ACP-RESUME-218 PASS).
     #
     # python_v2_agent (repo-authored fixture, see `python_v2_agent.py` docstring), all from the
     # Python SDK's v2 runtime, which the fixture delegates framing and validation to:
@@ -221,16 +220,23 @@ if [ "$RUN_SUMMARY" = "1" ]; then
     #   - ACP-INIT-212: the SDK rejects a repeated `initialize` with -32600 ("may only be
     #     initialized once"); the spec has the agent handle each repeat like the first.
     #   Not in the MANDATORY-only `--expect` set below: the SDK no longer crashes on JSON arrays
-    #   (ACP-JSONRPC-001/003 now PASS), but still never answers one (ADVISORY ACP-BATCH-209), and
-    #   the SDK's default-on-error `replayFrom` parsing lets a malformed value through (CAPABILITY
-    #   ACP-RESUME-208). The fixture itself skips validation the spec requires (CAPABILITY
-    #   ACP-ERROR-003/004, ACP-LIST-003/205, ACP-MCP-203, ACP-PROMPT-211, ACP-PROMPTCAP-201,
+    #   (ACP-JSONRPC-001/003 now PASS), but still never answers one (ADVISORY ACP-BATCH-209), it
+    #   answers a request with `"id": null` as -32601 `Method not found` instead of -32600
+    #   (ADVISORY ACP-JSONRPC-203, overview.mdx:20), and the SDK's default-on-error `replayFrom`
+    #   parsing lets a malformed value through (CAPABILITY ACP-RESUME-208). The fixture itself
+    #   skips validation the spec requires (CAPABILITY ACP-ERROR-003/004, ACP-LIST-003/205, ACP-MCP-203, ACP-PROMPT-211, ACP-PROMPTCAP-201,
     #   ACP-SESSION-204, ADVISORY ACP-RESUME-214), so those FAIL too.
-    #   CAPABILITY ACP-PROMPT-212..215 FAIL like testy_v2's, for the same reason, and the fixture
+    #   CAPABILITY ACP-PROMPT-212..215 FAIL (they PASS for testy_v2), and the fixture
     #   cannot fix it: the SDK's request models drop fields they do not declare, so the handler
     #   never sees `idempotencyKey` (`acp.utils.model_to_kwargs`). `replay_complete` is also
     #   missing from the SDK's schema; the fixture sends it through the open `OtherSessionUpdate`
     #   variant, so ACP-RESUME-218 PASSes.
+    # v1 ADVISORY (SHOULD-level) FAILs, not in `--expect`: testy omits `agentInfo` (ACP-INIT-004),
+    # never connects to the stdio MCP server it is given (ACP-SESSION-004), and answers
+    # `session/load` and `session/resume` for a never-created session with a result instead of -32002 (ACP-ERROR-004).
+    # echo_agent also fails ACP-INIT-004 and ACP-SESSION-004, and answers a session it never created
+    # (ACP-ERROR-003), a pre-`initialize` request (ACP-ERROR-005) and every unadvertised gated method
+    # (ACP-ERROR-006) with a result, and an unknown method with `result: null` (ACP-JSONRPC-004).
     # Neither SDK agent advertises or exercises the other new features (fork `cursorId`,
     # `$/cancel_request`, `file` plans, child sessions), so ACP-CURSOR-003, ACP-CANCEL-213,
     # ACP-ENUM-201 and ACP-RESUME-223 are SKIPPED or PASS, and the new MANDATORY rows stay vacuous.
@@ -240,7 +246,7 @@ if [ "$RUN_SUMMARY" = "1" ]; then
       --report "$OUT_DIR/testy-v2.json" testy_v2 \
       --report "$OUT_DIR/python-v2.json" python_v2_agent \
       --expect "testy=" \
-      --expect "echo_agent=ACP-INIT-003" \
+      --expect "echo_agent=" \
       --expect "testy_v2=ACP-INIT-205,ACP-INIT-211" \
       --expect "python_v2_agent=ACP-INIT-003,ACP-INIT-202,ACP-INIT-205,ACP-INIT-206,ACP-INIT-212,ACP-INIT-214"
   else
@@ -249,7 +255,7 @@ if [ "$RUN_SUMMARY" = "1" ]; then
       "$OUT_DIR/testy.json" testy \
       "$OUT_DIR/echo_agent.json" echo_agent \
       --expect "testy=" \
-      --expect "echo_agent=ACP-INIT-003"
+      --expect "echo_agent="
   fi
   SUMMARY_EXIT=$?
   set -e

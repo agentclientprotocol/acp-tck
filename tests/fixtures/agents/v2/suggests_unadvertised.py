@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: sends a (valid) `prompt_suggestions_update` on every prompt turn
 although the client never advertised `capabilities.session.promptSuggestions`
-(prompt-lifecycle.mdx:707). Violates ACP-CLIENTCAP-008 only.
+(prompt-lifecycle.mdx:728). Violates ACP-CLIENTCAP-008 only.
 """
 
 import sys

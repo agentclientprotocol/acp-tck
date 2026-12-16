@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import json
 
-from .._runner import FIXTURES_DIR_V2, _TOOL_CALL_K, _fails, _run_cli, _table_statuses
+from .._runner import FIXTURES_DIR_V2, _TOOL_CALL_K, _fails, _fails_for, _run_cli, _table_statuses
 
 
 def test_tool_call_update_missing_id_fails_patch_204_and_schema_001():
@@ -119,3 +119,26 @@ def test_permission_for_background_work_needs_no_requires_action(tmp_path):
     (patch_209,) = by_id["ACP-PATCH-209"]["tests"]
     assert patch_209["status"] == "SKIPPED"
     assert "background work" in patch_209["message"], patch_209
+
+
+def test_git_patch_operation_mismatch_names_the_section_and_both_operations():
+    """`git_patch_operation_mismatch.py` lists a `modify` for a section whose headers are an `add`:
+    only the operation half of `ACP-PATCH-214` objects (the paths agree), and the failure says so."""
+    fails, statuses, stdout = _fails_for("git_patch_operation_mismatch.py", "test_patches")
+    assert fails == {"ACP-PATCH-214"}, stdout
+    assert "'add'" in stdout and "'modify'" in stdout, stdout
+    assert statuses["ACP-PATCH-215"] == "PASS", stdout
+
+
+def test_location_relative_path_fails_patch_217_only_and_conforming_full_passes_it():
+    """`location_relative_path.py` reports a relative `locations[].path`; `conforming_full.py`'s
+    tool call reports an absolute one (and a patch whose headers agree with its `modify`), so
+    `ACP-PATCH-217` and `ACP-PATCH-214` PASS there rather than SKIP."""
+    fails, _statuses, stdout = _fails_for("location_relative_path.py", "test_patches")
+    assert fails == {"ACP-PATCH-217"}, stdout
+    assert "src/a.txt" in stdout, stdout
+    result = _run_cli(FIXTURES_DIR_V2, "conforming_full.py", protocol_version=2, k="test_patches")
+    statuses = _table_statuses(result.stdout)
+    assert _fails(statuses) == set(), result.stdout
+    assert statuses["ACP-PATCH-217"] == "PASS", result.stdout
+    assert statuses["ACP-PATCH-214"] == "PASS", result.stdout

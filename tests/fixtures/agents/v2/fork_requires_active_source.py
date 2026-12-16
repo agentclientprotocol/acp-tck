@@ -3,8 +3,8 @@
 source that is active on the connection; a closed (still listed) source is answered `-32002`,
 though the source only has to exist.
 
-FAILs exactly `ACP-FORK-204`. `ACP-FORK-201`/`202`/`203` fork live sessions or an unknown id and
-PASS.
+FAILs `ACP-FORK-204` only, apart from the ADVISORY `ACP-FORK-005` WARN (it announces no cursor,
+session-fork.mdx:122). `ACP-FORK-001`/`002`/`003` fork live sessions or an unknown id and PASS.
 """
 
 import sys
