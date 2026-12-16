@@ -44,7 +44,7 @@ from typing import Any
 import pytest
 
 from tck.common.harness import AgentTimeout
-from tck.common.plugin import register_active_process
+from tck.common.plugin import register_active_process, reraise_cached
 from tck.v2.validation import validate_def_value
 
 from ._child_cancel import ChildCancelRun, drive_child_cancel, stopped_requests_kept
@@ -70,7 +70,7 @@ async def _child_run(
 ) -> ChildCancelRun:
     cache = request.config.stash.setdefault(_RUN_KEY, {})
     if "error" in cache:
-        raise cache["error"]
+        reraise_cached(cache["error"])
     if "run" in cache:
         register_active_process(cache["agent"])
         return cache["run"]

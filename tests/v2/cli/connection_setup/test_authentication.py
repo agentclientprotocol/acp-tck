@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from .._runner import FIXTURES_DIR_V2, _run_cli, _table_statuses
 
 
@@ -538,3 +540,41 @@ def test_a_minus_32000_to_the_advisory_mcp_probe_alone_does_not_block_the_verdic
     assert "-32000" in message and "AUTH-GATED:" not in message, message
     assert report["verdict"]["blocked_by_auth"] is False, report["verdict"]
     assert by_id["ACP-SESSION-001"]["status"] == "PASS", result.stdout
+
+
+@pytest.mark.parametrize(
+    ("tests", "marked"),
+    [
+        # a CAPABILITY row opens the shared subagents connection, an ADVISORY row replays its SKIP
+        (
+            ("test_child_session_traffic_follows_its_announcement", "test_child_task_is_not_a_user_message"),
+            {"ACP-SUBAGENT-001": True, "ACP-SUBAGENT-011": False},
+        ),
+        # an ADVISORY row opens the shared item-controls turn, a CAPABILITY row replays its SKIP
+        (
+            ("test_final_tool_call_request_gets_invalid_params", "test_unknown_tool_call_request_is_rejected"),
+            {"ACP-TOOLCANCEL-205": False, "ACP-TOOLCANCEL-206": True},
+        ),
+    ],
+)
+def test_gated_by_auth_shared_connection_skip_is_marked_per_row_not_per_opener(tests, marked, tmp_path):
+    """`gated_by_auth.py` without `--auth-method`: the shared connection's setup `session/new`
+    answers `-32000` once, and every row on that connection re-raises the SKIP. Each row gets the
+    `AUTH-GATED:` marker its own tier calls for, whichever row opened the connection, and a marked
+    row sets `blocked_by_auth`."""
+    report_path = tmp_path / "report.json"
+    result = _run_cli(
+        FIXTURES_DIR_V2,
+        "gated_by_auth.py",
+        protocol_version=2,
+        k=" or ".join(tests),
+        report_json=str(report_path),
+    )
+    report = json.loads(report_path.read_text())
+    by_id = {r["id"]: r for r in report["requirements"]}
+    for req_id, is_marked in marked.items():
+        assert by_id[req_id]["status"] == "SKIPPED", f"{req_id}:\n{result.stdout}"
+        message = by_id[req_id]["tests"][0]["message"]
+        assert ("AUTH-GATED:" in message) == is_marked, f"{req_id}: {message}"
+        assert "-32000" in message, f"{req_id}: {message}"
+    assert report["verdict"]["blocked_by_auth"] is True, report["verdict"]

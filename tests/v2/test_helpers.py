@@ -658,10 +658,26 @@ def test_git_patch_split_rename_targets_names_the_new_path_of_a_rename_split_int
         "diff --git /r/old /r/old\ndeleted file mode 100644\n--- /r/old\n+++ /dev/null\n@@ -1 +0,0 @@\n-x\n"
         "diff --git /r/new /r/new\nnew file mode 100644\n--- /dev/null\n+++ /r/new\n@@ -0,0 +1 @@\n+x\n"
     )
-    operations = git_patch_section_operations(text)
     changes = [{"path": "/r/new", "oldPath": "/r/old", "operation": "move"}, {"path": "/r/z", "operation": "add"}]
-    assert git_patch_split_rename_targets(operations, changes) == {"/r/new"}
-    assert git_patch_split_rename_targets(operations, [{"path": "/r/new", "operation": "add"}]) == set()
+    assert git_patch_split_rename_targets(text, changes) == {"/r/new"}
+    assert git_patch_split_rename_targets(text, [{"path": "/r/new", "operation": "add"}]) == set()
+
+
+def test_git_patch_split_rename_targets_counts_a_moved_file_whose_old_path_is_re_created():
+    """Break-rewrites without rename detection: a delete and an add of the old path, and an add of the
+    new one. The old path's sections are left out of `git_patch_section_operations`, yet the new path
+    is still the target of the split rename."""
+    text = (
+        "diff --git /r/old /r/old\ndeleted file mode 100644\n--- /r/old\n+++ /dev/null\n@@ -1 +0,0 @@\n-x\n"
+        "diff --git /r/old /r/old\nnew file mode 100644\n--- /dev/null\n+++ /r/old\n@@ -0,0 +1 @@\n+y\n"
+        "diff --git /r/new /r/new\nnew file mode 100644\n--- /dev/null\n+++ /r/new\n@@ -0,0 +1 @@\n+x\n"
+    )
+    changes = [
+        {"path": "/r/new", "oldPath": "/r/old", "operation": "move"},
+        {"path": "/r/old", "operation": "add"},
+    ]
+    assert git_patch_section_operations(text) == [("/r/new", "add")]
+    assert git_patch_split_rename_targets(text, changes) == {"/r/new"}
 
 
 def test_git_patch_section_operations_ignores_header_lookalikes_in_hunks_and_before_a_section():

@@ -26,7 +26,7 @@ from typing import Any
 import pytest
 
 from tck.common.harness import AgentExited, AgentTimeout, Direction, TranscriptEntry
-from tck.common.plugin import capability_is_supported, register_active_process
+from tck.common.plugin import capability_is_supported, register_active_process, reraise_cached
 
 from ._helpers import (
     announced_children,
@@ -78,8 +78,8 @@ class ChildProbe:
 @dataclass(frozen=True)
 class ChildProbes:
     """What the probe phase learned. `children` is every announced child; `methods` the probe
-    methods the agent advertised; `probes` the requests sent for the first few children (none
-    when the agent stopped answering during `session/list`); `listed` the session IDs
+    methods the agent advertised; `probes` the requests sent for the first few children (a
+    method that went unanswered is not repeated for the next child); `listed` the session IDs
     `session/list` returned over the pages followed, `None` when it was not sent or its first
     page was not a list result."""
 
@@ -118,7 +118,7 @@ async def subagents_connection(
     cache = request.config.stash.setdefault(_CONNECTION_KEY, {})
     prompt_text = request.config.getoption("tck_subagent_prompt") or _DEFAULT_PROMPT_TEXT
     if "error" in cache:
-        raise cache["error"]
+        reraise_cached(cache["error"])
     if "agent" not in cache:
         try:
             async with connected_agent(
@@ -182,7 +182,8 @@ async def _probe_children(
     agent, init_result, tmp_path, timeout: float, transcript: list[TranscriptEntry], session_id: str
 ) -> ChildProbes:
     """The probe phase described in the module docstring, over the children `transcript`
-    announced. It stops asking once the agent stops answering."""
+    announced. A probe the agent does not answer is not repeated for the next child, and the probes
+    of the other methods are still sent and judged."""
     children = announced_children(transcript, {session_id})
     if not children or init_result is None:
         return ChildProbes()
@@ -191,13 +192,11 @@ async def _probe_children(
         return capability_is_supported(init_result, path, boolean=boolean)
 
     listed: set[str] | None = None
-    answering = True
     if advertised("agentCapabilities.sessionCapabilities.list"):
         cursor = None
         seen_cursors: set[str] = set()
         for _page in range(_MAX_LIST_PAGES):
             reply = await _ask(agent, "session/list", {} if cursor is None else {"cursor": cursor}, timeout)
-            answering = reply is not None
             result = reply.get("result") if reply else None
             sessions = result.get("sessions") if isinstance(result, dict) else None
             if not isinstance(sessions, list):
@@ -222,13 +221,15 @@ async def _probe_children(
     if advertised("agentCapabilities.sessionCapabilities.delete"):
         methods.append(("session/delete", {}))
     probes: list[ChildProbe] = []
+    unanswered: set[str] = set()
     for child in children[:_MAX_CHILDREN_PROBED]:
         for method, extra in methods:
-            if not answering:
-                break
+            if method in unanswered:
+                continue
             response = await _ask(agent, method, {"sessionId": child, **extra}, timeout)
             probes.append(ChildProbe(method, child, response))
-            answering = response is not None
+            if response is None:
+                unanswered.add(method)
     return ChildProbes(
         tuple(children),
         tuple(probes),

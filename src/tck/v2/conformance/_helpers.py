@@ -47,7 +47,7 @@ from tck.common.harness import (
     TranscriptEntry,
 )
 from tck.common.plugin import (
-    auth_gate_prefix,
+    auth_skip,
     current_auth_method_id,
     current_initialize_auth_methods,
     record_test_property,
@@ -132,14 +132,14 @@ def validate_login_method_id(auth_methods: list[Any], method_id: str) -> dict[st
     )
     if matching is None:
         advertised = [m.get("methodId") for m in auth_methods if isinstance(m, dict)]
-        pytest.skip(
-            f"{auth_gate_prefix()}--auth-method {method_id!r} is not among this agent's advertised "
+        auth_skip(
+            f"--auth-method {method_id!r} is not among this agent's advertised "
             f"authMethods {advertised!r} -- the TCK will not send auth/login with an "
             "unadvertised methodId (client MUST NOT, V13)"
         )
     if matching.get("type") == "terminal":
-        pytest.skip(
-            f"{auth_gate_prefix()}--auth-method {method_id!r} names a type: 'terminal' authMethods "
+        auth_skip(
+            f"--auth-method {method_id!r} names a type: 'terminal' authMethods "
             "entry -- the TCK will not send auth/login for it (client MUST NOT, V13); terminal "
             "auth is an out-of-band, client-side relaunch flow the TCK cannot drive"
         )
@@ -188,8 +188,8 @@ async def login_if_needed(agent: AgentProcess, *, timeout: float | None = None) 
     auth_msg = auth_entry.parsed
     if not (isinstance(auth_msg, dict) and isinstance(auth_msg.get("result"), dict)):
         detail = (auth_msg.get("error") if isinstance(auth_msg, dict) else None) or auth_entry.text
-        pytest.skip(
-            f"{auth_gate_prefix()}auth/login with methodId={method_id!r} failed: {detail!r} "
+        auth_skip(
+            f"auth/login with methodId={method_id!r} failed: {detail!r} "
             "-- check --tck-auth-method"
         )
 
@@ -229,8 +229,8 @@ def skip_if_auth_gated_msg(msg: Any, method: str = "session/new") -> None:
         return
     if not current_initialize_auth_methods():
         return  # no advertised authMethods -- not excusable, let the caller's own assert fail
-    pytest.skip(
-        f"{auth_gate_prefix()}{method} returned -32000 (authentication required) and no "
+    auth_skip(
+        f"{method} returned -32000 (authentication required) and no "
         "--auth-method was given; pass --auth-method <id> (one of the ids advertised in "
         "initialize's authMethods) to test session-dependent requirements against this agent"
     )
@@ -948,15 +948,13 @@ _GIT_OPERATION_LINES = {
 }
 
 
-def git_patch_section_operations(text: str) -> list[tuple[str, str]]:
+def _git_all_section_operations(text: str) -> list[tuple[str, str]]:
     """`(path, operation)` for each `diff --git` section of a `git_patch` whose Git headers name its
     operation and its (new) path unambiguously (tool-calls.mdx:631-633,669-677): `new file mode` is
     `add` (path of `+++`), `deleted file mode` `delete` (path of `---`), `rename from/to` `move` and
     `copy from/to` `copy` (path of `rename to`/`copy to`); a section with none of these is `modify`
     (path of `+++`) only when both `---` and `+++` name a real file. A section with conflicting
-    headers or no path to read is left out, and so is the `diff --git` line itself. So is a path that
-    more than one section names: Git writes a type change (file to symlink) as a delete and an add of
-    the same path, which `changes` reports as one `modify` (tool-calls.mdx:636-637)."""
+    headers or no path to read is left out, and so is the `diff --git` line itself."""
     sections: list[tuple[set[str], dict[str, str]]] = []
     for line in _git_header_lines(text):
         if line.startswith("diff --git "):
@@ -987,15 +985,25 @@ def git_patch_section_operations(text: str) -> list[tuple[str, str]]:
             }[operation]
         if path is not None and path != "/dev/null":
             result.append((path, operation))
+    return result
+
+
+def git_patch_section_operations(text: str) -> list[tuple[str, str]]:
+    """`_git_all_section_operations` without a path that more than one section names: Git writes a
+    type change (file to symlink) as a delete and an add of the same path, which `changes` reports
+    as one `modify` (tool-calls.mdx:636-637)."""
+    result = _git_all_section_operations(text)
     counts = Counter(path for path, _ in result)
     return [(path, operation) for path, operation in result if counts[path] == 1]
 
 
-def git_patch_split_rename_targets(operations: list[tuple[str, str]], changes: list[dict[str, Any]]) -> set[str]:
-    """The `path` of each `changes` entry whose `oldPath` the patch deletes (`operations` from
-    `git_patch_section_operations`): Git writes a rename it did not detect as a delete of the old path
-    and an add of the new one, while `changes` reports one `move` (tool-calls.mdx:636-637)."""
-    deleted = {path for path, operation in operations if operation == "delete"}
+def git_patch_split_rename_targets(text: str, changes: list[dict[str, Any]]) -> set[str]:
+    """The `path` of each `changes` entry whose `oldPath` the patch deletes: Git writes a rename it
+    did not detect as a delete of the old path and an add of the new one, while `changes` reports one
+    `move` (tool-calls.mdx:636-637). Read from every section, so the old path still counts when the
+    patch also re-creates it (a moved file replaced by a new one, break-rewrites without rename
+    detection), which `git_patch_section_operations` leaves out."""
+    deleted = {path for path, operation in _git_all_section_operations(text) if operation == "delete"}
     return {
         change["path"]
         for change in changes

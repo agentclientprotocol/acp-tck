@@ -2713,7 +2713,7 @@ async def test_mcp_header_value_is_never_echoed(agent_launch, tmp_path):
     assert not leaks, f"the MCP header value {canary!r} leaked into: {'; '.join(leaks)}"
 
 
-# --- session/fork (ACP-FORK-001..205, unstable) ---
+# --- session/fork (ACP-FORK-001..003, 204, 205, unstable) ---
 
 
 @pytest.mark.requirement("ACP-FORK-001")

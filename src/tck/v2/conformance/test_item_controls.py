@@ -64,7 +64,7 @@ from typing import Any
 
 import pytest
 
-from tck.common.plugin import register_active_process
+from tck.common.plugin import register_active_process, reraise_cached
 from tck.v2.protocol import INVALID_PARAMS
 from tck.v2.validation import validate_def_value
 
@@ -89,7 +89,7 @@ async def _item_cancel_run(
 ) -> ItemCancelRun:
     cache = request.config.stash.setdefault(_RUN_KEY, {})
     if "error" in cache:
-        raise cache["error"]
+        reraise_cached(cache["error"])
     if "run" in cache:
         register_active_process(cache["agent"])
         return cache["run"]

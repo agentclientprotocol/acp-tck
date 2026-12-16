@@ -22,6 +22,7 @@ from typing import Any
 import pytest
 
 from tck.common.harness import AgentExited, AgentTimeout, Direction
+from tck.common.plugin import reraise_cached
 from tck.v2.validation import validate_def_value
 
 from ._helpers import (
@@ -92,7 +93,7 @@ async def suggestions_connection(request, agent_launch, tmp_path) -> Suggestions
     reused by the rest. An error or SKIP that ended it is re-raised for each row."""
     cache = request.config.stash.setdefault(_CONNECTION_KEY, {})
     if "error" in cache:
-        raise cache["error"]
+        reraise_cached(cache["error"])
     if "connection" not in cache:
         try:
             cache["connection"] = await _make_connection(agent_launch, tmp_path)

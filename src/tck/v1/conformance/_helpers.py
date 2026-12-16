@@ -14,7 +14,7 @@ import pytest
 
 from tck.common.harness import AgentExited, AgentLaunch, AgentProcess, AgentTimeout, Direction, TranscriptEntry
 from tck.common.plugin import (
-    auth_gate_prefix,
+    auth_skip,
     current_auth_method_id,
     current_initialize_auth_methods,
     record_test_property,
@@ -89,7 +89,7 @@ async def connected_agent(
                 auth_methods = init_result.get("authMethods") if isinstance(init_result, dict) else None
                 reason = unusable_auth_method_reason(auth_methods, method_id)
                 if reason is not None:
-                    pytest.skip(f"{auth_gate_prefix()}{reason} -- check --tck-auth-method")
+                    auth_skip(f"{reason} -- check --tck-auth-method")
                 auth_id = await agent.send_request("authenticate", {"methodId": method_id})
                 with skip_if_login_times_out("authenticate", method_id, launch.startup_timeout):
                     auth_entry = await agent.wait_for_response(auth_id, timeout=launch.startup_timeout)
@@ -102,8 +102,8 @@ async def connected_agent(
                     detail = (
                         auth_msg.get("error") if isinstance(auth_msg, dict) else None
                     ) or auth_entry.text
-                    pytest.skip(
-                        f"{auth_gate_prefix()}authenticate with methodId={method_id!r} failed: {detail!r} "
+                    auth_skip(
+                        f"authenticate with methodId={method_id!r} failed: {detail!r} "
                         "-- check --tck-auth-method"
                     )
         yield agent
@@ -172,8 +172,8 @@ def skip_if_auth_gated(entry: TranscriptEntry, method: str = "session/new") -> N
         return
     if not current_initialize_auth_methods():
         return  # no advertised authMethods -- not excusable, let the caller's own assert fail
-    pytest.skip(
-        f"{auth_gate_prefix()}{method} returned -32000 (authentication required) and no "
+    auth_skip(
+        f"{method} returned -32000 (authentication required) and no "
         "--auth-method was given; pass --auth-method <id> (one of the ids advertised in "
         "initialize's authMethods) to test session-dependent requirements against this agent"
     )

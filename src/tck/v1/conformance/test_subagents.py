@@ -306,18 +306,13 @@ async def test_request_naming_a_child_is_rejected_as_invalid_params(
     semantics). Judged for a probe that came back as an error, and for a `session/fork` that
     succeeded (a child cannot be forked, `session-fork.mdx:130`); a success of `session/close` or
     `session/delete` is `ACP-SUBAGENT-019`'s. SKIPs without an announced child, without a probe
-    method, when the agent stopped answering before any probe (during `session/list`) or when no
-    probe was answered with an error (or a `session/fork`, with a success)."""
+    method, or when no probe was answered with an error (or a `session/fork`, with a success).
+    A probe the agent leaves unanswered does not stop the later ones."""
     conn = await subagents_connection(request, agent_launch, agent_initialize_result, tmp_path)
     if not conn.probes.children:
         pytest.skip("the agent announced no child session")
     if not conn.probes.methods:
         pytest.skip("the agent advertised none of `loadSession`, `fork`, `close` and `delete`: no probe method")
-    if not conn.probes.probes:
-        pytest.skip(
-            "the agent stopped answering during the `session/list` probe, so no request naming a "
-            "child was sent"
-        )
     errored = [probe for probe in conn.probes.probes if probe.errored]
     forked = [probe for probe in conn.probes.probes if probe.method == "session/fork" and probe.succeeded]
     if not errored and not forked:

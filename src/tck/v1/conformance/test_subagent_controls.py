@@ -34,7 +34,7 @@ from typing import Any
 
 import pytest
 
-from tck.common.plugin import register_active_process
+from tck.common.plugin import register_active_process, reraise_cached
 
 from ._child_cancel import ChildCancelRun, drive_child_cancel
 from ._helpers import connected_agent, new_session, skip_if_version_mismatch
@@ -55,7 +55,7 @@ async def _child_run(
         skip_if_version_mismatch(init_result)
     cache = request.config.stash.setdefault(_RUN_KEY, {})
     if "error" in cache:
-        raise cache["error"]
+        reraise_cached(cache["error"])
     if "run" not in cache:
         try:
             async with connected_agent(agent_launch, client_capabilities={"subagents": {}}) as agent:

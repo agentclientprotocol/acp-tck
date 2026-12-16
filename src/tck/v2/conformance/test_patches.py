@@ -490,7 +490,8 @@ async def test_git_patch_paths_are_absolute_and_match_changes(agent_launch, tmp_
     on the operation (`tool-calls.mdx:632-633`): a section's `new file mode`, `deleted file mode`, `rename` or `copy`
     headers (none: `modify`) name the operation of the `changes` entry for the section's path
     (`git_patch_section_operations`, unambiguous sections only: a path that more than one section names, as
-    in a type change, or the new path of a rename Git split into a delete and an add, is not judged; a
+    in a type change, or the new path of a rename Git split into a delete and an add, even when the
+    patch re-creates the old path, is not judged; a
     custom operation is not judged)."""
     turn = await _drive_one_turn(agent_launch, tmp_path)
     patches = _git_patches(turn)
@@ -516,7 +517,7 @@ async def test_git_patch_paths_are_absolute_and_match_changes(agent_launch, tmp_
             if isinstance(change.get("path"), str) and change.get("operation") in DIFF_OPERATION:
                 operations.setdefault(change["path"], set()).add(change["operation"])
         section_operations = git_patch_section_operations(text)
-        split_renames = git_patch_split_rename_targets(section_operations, _change_entries(diff))
+        split_renames = git_patch_split_rename_targets(text, _change_entries(diff))
         for path, operation in section_operations:
             if path in operations and path not in split_renames and operation not in operations[path]:
                 problems.append(

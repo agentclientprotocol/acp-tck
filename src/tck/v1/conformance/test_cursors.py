@@ -25,7 +25,7 @@ from typing import Any
 import pytest
 
 from tck.common.harness import AgentExited, AgentTimeout, Direction
-from tck.common.plugin import capability_is_supported, register_active_process
+from tck.common.plugin import capability_is_supported, register_active_process, reraise_cached
 from tck.v1.protocol import INVALID_PARAMS
 
 from ._cursor_entities import ENTITY_OF_UPDATE, anchored_entity
@@ -123,7 +123,7 @@ async def cursors_connection(request, agent_launch, agent_initialize_result, tmp
         skip_if_version_mismatch(init_result)
     cache = request.config.stash.setdefault(_CONNECTION_KEY, {})
     if "error" in cache:
-        raise cache["error"]
+        reraise_cached(cache["error"])
     if "connection" not in cache:
         try:
             cache["connection"] = await _make_connection(agent_launch, init_result, tmp_path)

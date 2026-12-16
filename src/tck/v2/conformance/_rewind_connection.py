@@ -31,7 +31,7 @@ from typing import Any
 import pytest
 
 from tck.common.harness import AgentExited, AgentTimeout, TranscriptEntry
-from tck.common.plugin import capability_is_supported
+from tck.common.plugin import capability_is_supported, reraise_cached
 
 from ._cursor_entities import removed_entities
 from ._helpers import (
@@ -178,7 +178,7 @@ async def rewind_exchange(request, agent_launch, agent_initialize_result, tmp_pa
             pytest.skip("capability 'capabilities.session' not advertised by the agent under test")
     cache = request.config.stash.setdefault(_CONNECTION_KEY, {})
     if "error" in cache:
-        raise cache["error"]
+        reraise_cached(cache["error"])
     if "exchange" not in cache:
         try:
             cache["exchange"] = await _make_exchange(agent_launch, init_result, tmp_path)

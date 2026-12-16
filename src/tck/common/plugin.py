@@ -25,7 +25,7 @@ import shlex
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 import pytest
 
@@ -376,18 +376,43 @@ def auth_gate_prefix() -> str:
     return f"{AUTH_GATED_MARKER} " if _MARK_AUTH_GATE.get() else ""
 
 
+class AuthGatedSkipped(pytest.skip.Exception):
+    """The SKIP `auth_skip` raises. It keeps the reason without the marker, so a shared per-run
+    connection that cached it can replay it for another test with that test's own marker."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(f"{auth_gate_prefix()}{reason}")
+        self.reason = reason
+
+
+def auth_skip(reason: str) -> NoReturn:
+    """SKIP the current test on an authentication gate, marked `AUTH-GATED:` per `auth_gate_prefix`.
+    Every helper that SKIPs on an authentication gate raises through this, never `pytest.skip`."""
+    raise AuthGatedSkipped(reason)
+
+
+def reraise_cached(exc: BaseException) -> NoReturn:
+    """Re-raise the exception that ended a shared per-run connection, for another test. An
+    `AuthGatedSkipped` is raised anew, so the marker follows the tiers of the test it is raised in
+    and not those of the test that happened to open the connection."""
+    if isinstance(exc, AuthGatedSkipped):
+        raise AuthGatedSkipped(exc.reason)
+    raise exc
+
+
 @contextlib.contextmanager
 def skip_if_login_times_out(method: str, method_id: str, timeout: float | None) -> Any:
     """Wrap the wait for a login response (`authenticate` in v1, `auth/login` in v2) sent for
-    `--auth-method`: an `AgentTimeout` SKIPs with an `AUTH-GATED:` reason (see `auth_gate_prefix`)
+    `--auth-method`: an `AgentTimeout` SKIPs with an `AUTH-GATED:` reason (see `auth_skip`)
     instead of failing. A login may stay pending while the user completes an interactive flow
     (`docs/protocol/v2/draft/authentication.mdx`, "Agent-handled authentication"), which says nothing
-    about the requirement under test. The SKIP blocks the verdict like any other auth gate."""
+    about the requirement under test. Like any other auth gate, the SKIP is marked unless the test
+    binds only ADVISORY or INFORMATIONAL rows (`auth_gate_prefix`)."""
     try:
         yield
     except AgentTimeout:
-        pytest.skip(
-            f"{auth_gate_prefix()}{method} with methodId={method_id!r} did not answer within "
+        auth_skip(
+            f"{method} with methodId={method_id!r} did not answer within "
             f"{timeout}s -- the login may be interactive and still pending; use a "
             "non-interactive --auth-method or raise --timeout/--startup-timeout"
         )

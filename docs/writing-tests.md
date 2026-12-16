@@ -95,15 +95,18 @@ A SKIP says "nothing was judged", so it must be honest.
   (`skip_if_auth_gated`, and `skip_if_login_times_out` for a login that never answers). It sets
   `blocked_by_auth`, which forces the run NOT CONFORMANT. A failed login inside an authentication row does not
   carry the marker and does not block the verdict.
-  **An `ADVISORY` row never adds the marker**, since it must not decide the verdict. Every auth-caused SKIP in an
-  ADVISORY test (a `-32000` to its own probe, a setup `session/new` or other request answered `-32000`, the
-  `--auth-method` login in `connected_agent`/`login_if_needed`, a login that fails or never answers) SKIPs with the
-  same reason, minus the `AUTH-GATED:` prefix. Tests do not choose: the plugin derives it from the test's
-  `requirement` markers (`tck.common.plugin.auth_gate_prefix`), and the shared helpers (`skip_if_auth_gated`,
-  `skip_if_auth_required`, `new_session`, `connected_agent`, `login_if_needed`, `skip_if_login_times_out`) build
-  their messages with it. A test bound to any `MANDATORY` or `CAPABILITY` row keeps the marker for all of its
-  SKIPs, so a test must not mix an ADVISORY row with a verdict-deciding one if the ADVISORY row's SKIPs should
-  stay unmarked. Use the shared helpers in ADVISORY tests rather than a private `-32000` SKIP.
+  **An `ADVISORY` or `INFORMATIONAL` row never adds the marker**, since it must not decide the verdict. Every
+  auth-caused SKIP in a test whose rows are all ADVISORY or INFORMATIONAL (a `-32000` to its own probe, a setup
+  `session/new` or other request answered `-32000`, the `--auth-method` login in `connected_agent`/`login_if_needed`,
+  a login that fails or never answers) SKIPs with the same reason, minus the `AUTH-GATED:` prefix. Tests do not
+  choose: the plugin derives it from the test's `requirement` markers (`tck.common.plugin.auth_gate_prefix`), and the
+  shared helpers (`skip_if_auth_gated`, `skip_if_auth_required`, `new_session`, `connected_agent`, `login_if_needed`,
+  `skip_if_login_times_out`) raise through `tck.common.plugin.auth_skip`. A per-run connection shared by several tests
+  re-raises the SKIP that ended it with `reraise_cached`, which rebuilds the message for each test, so a row's marker
+  follows its own tiers and not those of the test that opened the connection. A test bound to any `MANDATORY` or
+  `CAPABILITY` row keeps the marker for all of its SKIPs, so a test must not mix an ADVISORY or INFORMATIONAL row with
+  a verdict-deciding one if the ADVISORY row's SKIPs should stay unmarked. Use the shared helpers in ADVISORY and
+  INFORMATIONAL tests rather than a private `-32000` SKIP.
 - **`VERSION-MISMATCH:`** marks a test whose judgement depends on the agent speaking the targeted protocol version
   when it negotiated a different one (or rejected `initialize` with `-32022`). It sets
   `blocked_by_version_mismatch`, also forcing NOT CONFORMANT. Rows that judge only the negotiation outcome are
