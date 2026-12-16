@@ -114,7 +114,9 @@ ends), cancels the first tool call and the first terminal it finds, then sends `
 tool call (or terminal) has advertised `cancel`, it also sends one `tool_call/cancel` (`terminal/cancel`) for an id no
 update announced and one for the first live item of that kind that does not advertise `cancel`, which the agent must
 reject. After an accepted cancel, once the item reports a final status, it sends one more cancel for it, which the agent
-must also reject (`ACP-TOOLCANCEL-210`/`ACP-TERMCANCEL-210`). With the default essay prompt an agent essentially never
+must also reject (`ACP-TOOLCANCEL-210`/`ACP-TERMCANCEL-210`). After an answered cancel it also re-sends the
+`tool_call/cancel` (`terminal/cancel`) request with an unknown `sessionId` (`_tck_unknown_session`), which must get
+`-32002` (`ACP-TOOLCANCEL-212`/`ACP-TERMCANCEL-212`). With the default essay prompt an agent essentially never
 has such an item, so those tests report `SKIPPED` ("no tool call advertised `capabilities.cancel` while still live"). To
 exercise them, choose a prompt that makes the agent start a long-running cancellable command or background task.
 

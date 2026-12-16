@@ -54,9 +54,9 @@ There is no retirement mechanism and no list of retired ids.
 **Docs take precedence.** When a [tracked RFD](spec-updates.md#tracked-rfds) and the version's draft docs or
 schema document the same behaviour or component, the draft docs govern, in both versions: cite them as the primary
 source, take the row text and tier from them, and cite the RFD only as secondary context. On a conflict follow the
-docs and record the discrepancy (in the row text, or in the research report). For example `ACP-CLIENTCAP-007` is
-`MANDATORY` because `docs/protocol/v1/draft/prompt-turn.mdx:19-21 @ 3961af94` states it, even though the subagents
-RFD does too.
+docs and record the discrepancy (in the row text, or in the research report). For example `ACP-OPTIONS-013` is
+`ADVISORY` because `docs/protocol/v1/draft/error.mdx:53` has only a SHOULD for `-32002` on an unknown `sessionId`,
+even though the Preview RFD `docs/rfds/session-options.mdx:87` says the agent MUST return it.
 
 **Keywords.** RFC 2119 keywords count only in all caps (RFC 8174), schema descriptions included: a lowercase
 "must" or "should" states no requirement. A statement without a keyword is tiered case by case, with the reason in
@@ -112,6 +112,8 @@ The two block flags exist so that a run that never exercised its requirements ca
 
 - `blocked_by_auth` is set when any test SKIPs with a message containing `AUTH-GATED:`: the agent requires
   authentication before `session/new` and no `--auth-method` was given, or an embedded login never answered.
+  A `-32000` answer to a later session-method request (such as `session/list`) sets it too, when no `--auth-method`
+  was given and `initialize` advertised `authMethods`.
   A test that binds only `ADVISORY` or `INFORMATIONAL` rows (rows that never affect the verdict) never carries the
   marker, so it cannot set the flag.
 - `blocked_by_version_mismatch` is set when any test SKIPs with a message containing `VERSION-MISMATCH:`: the
