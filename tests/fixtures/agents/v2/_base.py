@@ -89,9 +89,9 @@ the agent to `session/new`, `list`, `resume`, `close`, `prompt`, `cancel`, `upda
 - `session/new`/`session/resume` params are validated by `_setup_rejection`, each rule an
   overridable hook so a defect fixture can drop exactly one: a relative `cwd` (`_cwd_rejection`,
   session-setup.mdx:616), a relative `additionalDirectories` entry when the capability is
-  advertised (`_additional_directories_rejection`, :531), an MCP transport that is not
-  advertised under `session.mcp` (`_mcp_transport_rejection`, :637), duplicate MCP server
-  names (`_mcp_duplicate_name_rejection`, :639) and a stdio `command` that is not an absolute path
+  advertised (`_additional_directories_rejection`, session-setup.mdx:531), an MCP transport that is not
+  advertised under `session.mcp` (`_mcp_transport_rejection`, session-setup.mdx:637), duplicate MCP server
+  names (`_mcp_duplicate_name_rejection`, session-setup.mdx:639) and a stdio `command` that is not an absolute path
   (`_mcp_command_rejection`, `docs/protocol/v2/draft/session-setup.mdx:660-661`) -- all `-32602`. An absolute `command` that names nothing
   runnable is accepted: `session/new` succeeds and the server is simply not launched. Stdio MCP servers of a
   successful `session/new` are launched and sent an MCP `initialize` (`_launch_mcp_servers`), so
@@ -408,7 +408,7 @@ class ConformingAgent:
         """A prompt for a session whose `__hang__` prompt is still running: held until the hang
         ends (prompt-lifecycle.mdx:419-423). The hang only ends by cancel or close, which answer
         it `-32800`, so a held prompt is never inserted. A retry of a held `idempotencyKey` is
-        held with it and answered by the same cancel (:472; `ACP-PROMPT-215`)."""
+        held with it and answered by the same cancel (prompt-lifecycle.mdx:472; `ACP-PROMPT-215`)."""
         self._held_prompts.setdefault(params.get("sessionId"), []).append((msg_id, params))
 
     def _cancel_held_prompts(self, session_id: Any) -> None:
@@ -642,7 +642,7 @@ class ConformingAgent:
 
     def _mcp_transport_rejection(self, servers: Any) -> str | None:
         """Only `stdio`, `http` and `acp`, each only when advertised under `session.mcp`, are
-        supported; anything else (`sse`, an unadvertised or reserved type) is rejected (:637)."""
+        supported; anything else (`sse`, an unadvertised or reserved type) is rejected (session-setup.mdx:637)."""
         advertised = self._session_capability("mcp")
         supported = {
             transport
@@ -764,7 +764,7 @@ class ConformingAgent:
         """Why `entries` (a setup request's `configOptions`) must fail the request, else `None`: an
         entry that is not `{configId: str, type: "id", value: str}` or `{configId: str, type:
         "boolean", value: bool}` or of another `type` (`-32602`, session-config-options.mdx:584-585),
-        or a repeated `configId` (:586)."""
+        or a repeated `configId` (session-config-options.mdx:586)."""
         if entries is None:
             return None
         if not isinstance(entries, list):

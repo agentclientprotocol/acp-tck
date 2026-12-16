@@ -274,7 +274,7 @@ async def test_first_tool_call_report_carries_title(agent_launch, tmp_path):
     """ACP-PATCH-208 (ADVISORY). The first report of each `toolCallId` includes a non-empty
     `title`, and `name` does not change once set (`tool-calls.mdx:41-55`). A first report may be
     a `tool_call_update`, a permission request's `tool_call` subject (tool-calls.mdx:274-277), or
-    a `tool_call_content_chunk` (:199-201). A chunk carries no title, so a tool call that a chunk
+    a `tool_call_content_chunk` (tool-calls.mdx:199-201). A chunk carries no title, so a tool call that a chunk
     creates misses the SHOULD."""
     turn = await _drive_one_turn(agent_launch, tmp_path)
     seen: set[str] = set()

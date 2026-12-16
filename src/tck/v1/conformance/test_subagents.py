@@ -210,7 +210,7 @@ async def test_session_message_views_reference_each_other(
     """ACP-SUBAGENT-009. When both views of one message carry `senderMessageId` /
     `recipientMessageId`, each names the other's `messageId`. The adopted docs only imply the
     two views (subagents.mdx:285-286); the Completed RFD is the reference for the MUST
-    (docs/rfds/subagents.mdx:464-473, the MUST at :470). SKIPs when no two such views are
+    (docs/rfds/subagents.mdx:464-473, the MUST at docs/rfds/subagents.mdx:470). SKIPs when no two such views are
     linked."""
     conn = await subagents_connection(request, agent_launch, agent_initialize_result, tmp_path)
     found = session_messages(conn.transcript, {conn.session_id})

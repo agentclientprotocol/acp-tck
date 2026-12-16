@@ -134,7 +134,7 @@ async def test_background_items_are_announced_before_they_are_listed(agent_launc
     """ACP-STATE-207. Every `terminal`/`tool_call`/`subagent` item in a `background` list was
     announced earlier for the session by a `terminal_update`/`tool_call_update`/
     `subagent_update` carrying its id (prompt-lifecycle.mdx:220). Items of other types are not
-    judged (:223). SKIPs when no such item is listed."""
+    judged (prompt-lifecycle.mdx:223). SKIPs when no such item is listed."""
     updates = await _session_updates(agent_launch, tmp_path)
     announced: set[tuple[str, str]] = set()
     listed = False
@@ -246,8 +246,8 @@ async def test_background_list_is_resent_when_work_starts_while_idle(
     """ACP-STATE-210 (ADVISORY). When a live `terminal`/`tool_call` item is first announced while
     the session is `idle` and its latest `background` list is reported, the next `state_update`
     for the session is an `idle` that lists it (prompt-lifecycle.mdx:219). Foreground work
-    reports `running` when it starts (:166), so an item announced while idle is background work.
-    A tool call and the terminal it references stand for each other in the list (:222). Only that
+    reports `running` when it starts (prompt-lifecycle.mdx:166), so an item announced while idle is background work.
+    A tool call and the terminal it references stand for each other in the list (prompt-lifecycle.mdx:222). Only that
     next `state_update` is judged: a `running`/`requires_action`/`unknown`/custom state, an
     `idle` without a list, or the item ending first leave it unjudged. The end half is
     `ACP-STATE-209`. SKIPs when no item starts while idle."""

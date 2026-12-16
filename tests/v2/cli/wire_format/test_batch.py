@@ -13,7 +13,11 @@ from .._expectations import (
     _CHILD_REPLAY_WITHDRAWAL_IDS,
     _ITEM_CANCEL_IDS,
     _NO_AUTH_SKIP_IDS,
+    _NO_SUBAGENT_SKIP_IDS,
+    _NO_SUGGESTION_CURSOR_OPTIONS_SKIP_IDS,
+    _PLAIN_TURN_SKIP_IDS,
     _RESUME_BACKGROUND_SKIP_IDS,
+    _RICH_TURN_SKIP_IDS,
     _SESSION_MGMT_EXTRAS_SKIP_IDS,
 )
 from .._runner import FIXTURES_DIR_V2, _run_cli, _table_statuses
@@ -128,105 +132,26 @@ def test_v2_emits_batch_updates_fails_transport_001_only():
     # `vendor_stop_reason.py`/`idle_before_running.py` above. Unlike those three, though, this
     # fixture is built on `AsksPermissionAgent` (it asks for permission mid-turn, same as
     # `conforming_full.py`), so the permission-dependent `ACP-ENUM-203`/`ACP-PATCH-209` PASS
-    # here rather than SKIP -- only the tool-call rows (`ACP-PATCH-208`/`210..212`, and
-    # `ACP-PERM-001`/`203`/`204`/`205`/`002`/`206`, which need a `tool_call` subject) still SKIP.
-    _RICH_TURN_SKIP_IDS = {
-        "ACP-PATCH-204",
-        "ACP-PATCH-205",
-        "ACP-PLAN-003",
-        "ACP-PATCH-206",
-        "ACP-PATCH-207",
-        "ACP-PATCH-208",
-        "ACP-PATCH-210",
-        "ACP-PATCH-211",
-        "ACP-PATCH-212",
-        "ACP-PATCH-213",
-        "ACP-PATCH-214",
-        "ACP-PATCH-215",
-        "ACP-PATCH-216",
-        "ACP-PATCH-217",
-        "ACP-CONTENT-201",
-        "ACP-CONTENT-202",
-        "ACP-PERM-203",
-        "ACP-PERM-001",
-        "ACP-PERM-002",
-        "ACP-PERM-204",
-        "ACP-PERM-205",
-        "ACP-PERM-206",
-        "ACP-META-002",
-        "ACP-META-204",
-    }
+    # here rather than SKIP -- only `_RICH_TURN_SKIP_IDS` (the tool-call rows, and the
+    # `ACP-PERM-*` rows that need a `tool_call` subject) still SKIP.
     # Like `conforming_full.py`: it never rejects a prompt, and `__hang__` preempts the
-    # permission request `ACP-CANCEL-209`/`213` and `ACP-CLOSE-205` need pending.
+    # permission request `ACP-CANCEL-209`/`213` and `ACP-CLOSE-205` need pending
+    # (`_PLAIN_TURN_SKIP_IDS`).
     expected_skips = (
         _ALWAYS_SKIPPED_IDS
         | _SESSION_MGMT_EXTRAS_SKIP_IDS
         | _NO_AUTH_SKIP_IDS
         | _RICH_TURN_SKIP_IDS
+        | _PLAIN_TURN_SKIP_IDS
+        | _NO_SUBAGENT_SKIP_IDS
+        | _NO_SUGGESTION_CURSOR_OPTIONS_SKIP_IDS
         | _BACKGROUND_SKIP_IDS
-        | _RESUME_BACKGROUND_SKIP_IDS | _BACKGROUND_OTHER_SKIP_IDS
+        | _RESUME_BACKGROUND_SKIP_IDS
+        | _BACKGROUND_OTHER_SKIP_IDS
         | _ITEM_CANCEL_IDS
         | _CHILD_CONTROL_IDS
         | _CHILD_REPLAY_WITHDRAWAL_IDS
-        | {
-            "ACP-PROMPT-218",  # the fixture keeps no session across processes
-            "ACP-STATE-211",  # no turn ends in `error`
-            "ACP-PROMPT-207",
-            "ACP-PROMPTCAP-201",  # every prompt capability is advertised
-            "ACP-SUGGEST-001",  # the fixture sends no suggestion
-            "ACP-SUGGEST-002",
-            "ACP-SUGGEST-003",
-            "ACP-SUGGEST-004",
-            "ACP-RESUME-222",  # the fixture sends no request during a resume
-            "ACP-CURSOR-001",  # the fixture announces no cursor
-            "ACP-CURSOR-002",
-            "ACP-CURSOR-003",
-            "ACP-CURSOR-004",
-            "ACP-REWIND-001",  # ... so it announces no cursor that advertises `capabilities.rewind`
-            "ACP-REWIND-002",
-            "ACP-REWIND-003",
-            "ACP-REWIND-004",
-            "ACP-QUOTA-001",  # the fixture advertises no `quota` ...
-            "ACP-QUOTA-003",
-            "ACP-STATUS-001",  # ... and no `session.status`
-            "ACP-OPTIONS-001",
-            "ACP-OPTIONS-002",
-            "ACP-OPTIONS-003",
-            "ACP-OPTIONS-009",
-            "ACP-OPTIONS-004",
-            "ACP-OPTIONS-005",
-            "ACP-OPTIONS-006",
-            "ACP-OPTIONS-007",
-            "ACP-OPTIONS-008",
-            "ACP-OPTIONS-010",
-            "ACP-OPTIONS-011",
-            "ACP-OPTIONS-012",
-            "ACP-OPTIONS-201",
-            "ACP-CANCEL-209",
-            "ACP-CANCEL-213",
-            "ACP-CLOSE-205",
-            "ACP-ERROR-204",
-            "ACP-SUBAGENT-001",  # no subagent exposed
-            "ACP-SUBAGENT-002",
-            "ACP-SUBAGENT-003",
-            "ACP-SUBAGENT-004",
-            "ACP-SUBAGENT-005",
-            "ACP-SUBAGENT-006",
-            "ACP-SUBAGENT-007",
-            "ACP-SUBAGENT-008",
-            "ACP-SUBAGENT-009",
-            "ACP-SUBAGENT-011",
-            "ACP-SUBAGENT-012",
-            "ACP-SUBAGENT-013",
-            "ACP-SUBAGENT-014",
-            "ACP-SUBAGENT-201",
-            "ACP-SUBAGENT-205",
-            "ACP-SUBAGENT-206",
-            "ACP-SUBAGENT-207",
-            "ACP-SUBAGENT-018",
-            "ACP-SUBAGENT-019",
-            "ACP-LIST-004",
-        }
+        | {"ACP-PROMPTCAP-201"}  # every prompt capability is advertised
     )
     for req_id, status in statuses.items():
         if req_id == "ACP-TRANSPORT-001":

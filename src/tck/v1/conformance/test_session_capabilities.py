@@ -19,7 +19,7 @@ import pytest
 
 from tck.common.harness import AgentExited, AgentTimeout
 from tck.common.plugin import capability_is_supported
-from tck.v1.protocol import AUTHENTICATION_REQUIRED, INVALID_PARAMS, RESOURCE_NOT_FOUND, STOP_REASONS
+from tck.v1.protocol import INVALID_PARAMS, RESOURCE_NOT_FOUND, STOP_REASONS
 from tck.v1.validation import validate_agent_response
 
 from ._helpers import (
@@ -240,8 +240,7 @@ async def test_list_invalid_cursor_gets_invalid_params(agent_launch, agent_initi
         entry = await agent.wait_for_response(req_id, timeout=agent_launch.default_timeout)
         msg = entry.parsed
         error = msg.get("error") if isinstance(msg, dict) else None
-        if isinstance(error, dict) and error.get("code") == AUTHENTICATION_REQUIRED:
-            pytest.skip("session/list returned -32000 (authentication required)")
+        skip_if_auth_required(entry, "session/list")
         assert isinstance(error, dict), (
             f"session/list with a never-issued cursor should fail with -32602, but did not "
             f"return an error: {entry.text!r}"
@@ -636,8 +635,7 @@ async def test_unsupported_archived_filter_gets_invalid_params(agent_launch, age
         entry = await agent.wait_for_response(req_id, timeout=agent_launch.default_timeout)
         msg = entry.parsed
         error = msg.get("error") if isinstance(msg, dict) else None
-        if isinstance(error, dict) and error.get("code") == AUTHENTICATION_REQUIRED:
-            pytest.skip("session/list returned -32000 (authentication required)")
+        skip_if_auth_required(entry, "session/list")
         assert isinstance(error, dict), (
             f"session/list with an unsupported archived filter must fail with -32602, but did not "
             f"return an error: {entry.text!r}"

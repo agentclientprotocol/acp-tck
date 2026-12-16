@@ -141,8 +141,8 @@ versions have the same domains, and CI runs each domain as its own job:
 |---|---|
 | `connection_setup` | `transport`, `initialize`, `authentication`, `quota` |
 | `wire_format` | `jsonrpc`, `batch`, `errors`, `extensibility`, `enums`, `content` (v2 only), `diagnostics`, `informational` |
-| `session_lifecycle` | `session`, `session_capabilities` (except replay) |
-| `session_replay` | `session/load` and `session/resume` replay (`test_load.py`, `test_resume.py`), `cursors`, `rewind` |
+| `session_lifecycle` | `session`, `session_capabilities` (except replay), `session_titles` |
+| `session_replay` | `session/load` and `session/resume` replay (`test_load.py`, `test_resume.py`), `cursors`, `rewind`, `session_fork` (v1 only) |
 | `session_config` | `session_config`, `initial_config`, `session_options`, `slash_commands` |
 | `prompt_turn` | `prompt`, `prompt_capabilities`, `prompt_suggestions`, `idempotency`, `background`, `plan`, `cancel` |
 | `tool_calls` | `permission(s)`, `patches`, `item_controls` |

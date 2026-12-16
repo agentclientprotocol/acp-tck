@@ -11,6 +11,7 @@ dropped from the child's environment except in the test that sets it on purpose.
 from __future__ import annotations
 
 import os
+import re
 import shlex
 import stat
 import subprocess
@@ -29,7 +30,7 @@ def _assert_isolated(output: str, version: str) -> None:
     assert "configfile: pytest.ini" in output, output
     rootdir = next(line for line in output.splitlines() if line.startswith("rootdir: "))
     assert rootdir.replace("\\", "/").endswith(f"/tck/{version}/conformance"), output
-    assert "workers" not in output, output
+    assert not re.search(r"created: \d+/\d+ workers", output), output
     assert "[gw" not in output, output
 
 

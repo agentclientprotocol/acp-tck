@@ -1,7 +1,7 @@
 """Prompt idempotency keys: ACP-PROMPT-212..219.
 
 `session/prompt` may carry an `idempotencyKey` (prompt-lifecycle.mdx:339-342,436-494). An agent
-that advertises `capabilities.session` MUST support it (:458), so every row but the ADVISORY
+that advertises `capabilities.session` MUST support it (prompt-lifecycle.mdx:458), so every row but the ADVISORY
 `ACP-PROMPT-216` is `capabilities.session`-gated. The retry rows send the first prompt through
 `run_prompt` and the retry through `send_prompt_attempt`, because a retry that starts no work
 never ends in the `idle` `run_prompt` waits for.
@@ -50,7 +50,7 @@ def _new_key() -> str:
 
 async def _first_prompt(agent, session_id, key, timeout, text=_TEXT) -> str:
     """Send the keyed first prompt through `run_prompt` and return its `messageId`. A key the
-    agent cannot take is `ACP-PROMPT-212`'s failure ("MUST support the key", :458)."""
+    agent cannot take is `ACP-PROMPT-212`'s failure ("MUST support the key", prompt-lifecycle.mdx:458)."""
     turn = await run_prompt(
         agent, session_id, _blocks(text), extra_params={"idempotencyKey": key}, timeout=timeout
     )
@@ -68,9 +68,9 @@ async def test_retry_with_same_key_returns_original_message_id(agent_launch, tmp
     """ACP-PROMPT-212. After a keyed prompt was inserted as message M, sending it again with the
     same `idempotencyKey` (a new JSON-RPC id) gets a success carrying M and inserts no second
     message (prompt-lifecycle.mdx:471,476,484). The first prompt is judged by `ACP-PROMPT-203`;
-    an error for it here FAILs, since a valid key MUST be supported (:458). Judged on the same
+    an error for it here FAILs, since a valid key MUST be supported (prompt-lifecycle.mdx:458). Judged on the same
     connection, where the agent retains the message or, if it does not, must still recognize
-    the key while the session is active (:485)."""
+    the key while the session is active (prompt-lifecycle.mdx:485)."""
     timeout = agent_launch.default_timeout
     async with connected_agent(agent_launch) as agent:
         session_id = await new_session(agent, tmp_path, timeout=timeout)
@@ -171,7 +171,7 @@ async def test_retries_of_a_held_prompt_get_the_same_outcome(agent_launch, tmp_p
     agent does not hold a second prompt for the key: it answers the retry together with the
     first request, with the same outcome (prompt-lifecycle.mdx:472). Both requests succeed with
     one `messageId` (inserted, once) or both get the same error (`-32800` after the TCK's
-    `session/cancel`, :423,1471). A mixed outcome, two messages, or one request left unanswered
+    `session/cancel`, prompt-lifecycle.mdx:423,1471). A mixed outcome, two messages, or one request left unanswered
     FAILs. SKIPs as `ACP-PROMPT-209` does (the first work may have ended before the agent read
     the second prompt), when the second prompt was rejected (that row's finding), and when
     neither request was answered (`ACP-CANCEL-214`'s)."""
@@ -306,7 +306,7 @@ async def test_key_is_recognized_across_connections(agent_launch, tmp_path):
     agent retains the message (prompt-lifecycle.mdx:484,490): a keyed prompt is inserted as
     message M on one process; on a fresh process, after `initialize` and `session/resume` with
     `replayFrom: start`, the same prompt sent again with the key gets M and inserts nothing. A
-    message the agent does not retain may be forgotten with its key (:486), so this SKIPs when
+    message the agent does not retain may be forgotten with its key (prompt-lifecycle.mdx:486), so this SKIPs when
     the fresh process cannot resume the session, or when its replay does not carry M."""
     timeout = agent_launch.default_timeout
     key = _new_key()

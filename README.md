@@ -391,7 +391,8 @@ validated against the draft shapes when used. The schema is pinned to the spec c
   `auth/status`, `session/set_title`, `quota/status` and `session/status`, reserved ranges), extensibility/`_meta` (including trace
   context keys), schema hygiene, error shape, shutdown promptness
 - `INFORMATIONAL` probes: malformed JSON, structurally-invalid requests, stderr volume, how a prompt sent during active
-  work is handled, and `session/cancel` with no foreground work
+  work is handled, `session/cancel` with no foreground work, and how `background` lists name process-backed work and
+  fare under `session/cancel`
 
 ## Contributing / docs
 

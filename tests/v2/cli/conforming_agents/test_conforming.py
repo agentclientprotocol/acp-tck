@@ -14,6 +14,7 @@ from .._expectations import (
     _CHILD_REPLAY_WITHDRAWAL_IDS,
     _CONFORMING_EXPECTED_SKIPS,
     _MANDATORY_IDS,
+    _NO_SUBAGENT_SKIP_IDS,
     _RESUME_BACKGROUND_SKIP_IDS,
     _STALE_CANCEL_IDS,
     _V2_ONLY_SKIP_IDS,
@@ -65,26 +66,6 @@ def test_v2_conforming_agent_passes_everything():
 # and so do `_CHILD_CONTROL_IDS` (`cancellable_subagent.py` exercises them).
 _FULL_EXPECTED_SKIPS = {
     "ACP-ADDDIRS-204",  # advertises additionalDirectories
-    "ACP-SUBAGENT-001",
-    "ACP-SUBAGENT-002",
-    "ACP-SUBAGENT-003",
-    "ACP-SUBAGENT-004",
-    "ACP-SUBAGENT-005",
-    "ACP-SUBAGENT-006",
-    "ACP-SUBAGENT-007",
-    "ACP-SUBAGENT-008",
-    "ACP-SUBAGENT-009",
-    "ACP-SUBAGENT-011",
-    "ACP-SUBAGENT-012",
-    "ACP-SUBAGENT-013",
-    "ACP-SUBAGENT-014",
-    "ACP-SUBAGENT-201",
-    "ACP-SUBAGENT-205",
-    "ACP-SUBAGENT-206",
-    "ACP-SUBAGENT-207",
-    "ACP-SUBAGENT-018",
-    "ACP-SUBAGENT-019",
-    "ACP-LIST-004",
     "ACP-AUTH-005",
     "ACP-AUTH-009",  # it reports `not_required`, so a login does not start from `unauthenticated`
     "ACP-AUTH-010",  # one update only (after the login), nothing to compare
@@ -104,7 +85,7 @@ _FULL_EXPECTED_SKIPS = {
     "ACP-RESUME-222",  # no agent request during a resume (`requests_before_replay_complete.py` sends one)
     "ACP-STATE-211",  # no turn ends in `error` (`error_idle_with_error.py` exercises it)
     "ACP-LIST-005",  # it reports no `additionalDirectories` in `session/list` (`list_reports_additional_directories.py` does)
-} | _STALE_CANCEL_IDS | _BACKGROUND_SKIP_IDS | _RESUME_BACKGROUND_SKIP_IDS | _BACKGROUND_OTHER_SKIP_IDS | _CHILD_CONTROL_IDS | _CHILD_REPLAY_WITHDRAWAL_IDS
+} | _NO_SUBAGENT_SKIP_IDS | _STALE_CANCEL_IDS | _BACKGROUND_SKIP_IDS | _RESUME_BACKGROUND_SKIP_IDS | _BACKGROUND_OTHER_SKIP_IDS | _CHILD_CONTROL_IDS | _CHILD_REPLAY_WITHDRAWAL_IDS
 
 
 def test_v2_conforming_full_agent_passes_everything():

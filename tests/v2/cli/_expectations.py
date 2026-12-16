@@ -593,9 +593,39 @@ _NO_AUTH_SKIP_IDS = {
 }
 
 
-_CONFORMING_EXPECTED_SKIPS = {
-    "ACP-PROMPT-218",  # the fixture keeps no session across processes
-    "ACP-STATE-211",  # no turn ends in `error` (`error_idle_with_error.py` exercises it)
+# The ids a `_base.py` fixture that advertises only the bare `session: {}` baseline SKIPs because
+# it neither advertises nor exercises what they judge, split into the groups the CLI tests combine
+# (`conforming.py`, `vendor_stop_reason.py`, `idle_before_running.py` and `emits_batch_updates.py`
+# all derive their expectations from these).
+#
+# The fixture exposes no subagent (`exposes_subagent.py` exercises them), nor any `session`
+# content for `session/list` to carry.
+_NO_SUBAGENT_SKIP_IDS = {
+    "ACP-SUBAGENT-001",
+    "ACP-SUBAGENT-002",
+    "ACP-SUBAGENT-003",
+    "ACP-SUBAGENT-004",
+    "ACP-SUBAGENT-005",
+    "ACP-SUBAGENT-006",
+    "ACP-SUBAGENT-007",
+    "ACP-SUBAGENT-008",
+    "ACP-SUBAGENT-009",
+    "ACP-SUBAGENT-011",
+    "ACP-SUBAGENT-012",
+    "ACP-SUBAGENT-013",
+    "ACP-SUBAGENT-014",
+    "ACP-SUBAGENT-201",
+    "ACP-SUBAGENT-205",
+    "ACP-SUBAGENT-206",
+    "ACP-SUBAGENT-207",
+    "ACP-SUBAGENT-018",
+    "ACP-SUBAGENT-019",
+    "ACP-LIST-004",
+}
+
+# The fixture sends no suggestion and announces no cursor, advertises no `quota`,
+# `session.status` or `session.options`, and sends no request during a resume.
+_NO_SUGGESTION_CURSOR_OPTIONS_SKIP_IDS = {
     "ACP-SUGGEST-001",  # the fixture sends no suggestion
     "ACP-SUGGEST-002",
     "ACP-SUGGEST-003",
@@ -625,129 +655,20 @@ _CONFORMING_EXPECTED_SKIPS = {
     "ACP-OPTIONS-011",
     "ACP-OPTIONS-012",
     "ACP-OPTIONS-201",
-    "ACP-JSONRPC-202",
-    "ACP-ERROR-204",
-    "ACP-PROMPTCAP-001",
-    "ACP-PROMPTCAP-002",
-    "ACP-PROMPTCAP-003",
-    "ACP-PROMPTCAP-202",
-    "ACP-PERM-201",
-    "ACP-PERM-202",
-    "ACP-PERM-203",
-    "ACP-PERM-001",
-    "ACP-PERM-002",
-    "ACP-PERM-204",
-    "ACP-PERM-205",
-    "ACP-PERM-206",
-    "ACP-DELETE-001",
-    "ACP-DELETE-003",
-    "ACP-DELETE-002",
-    "ACP-DELETE-204",
-    "ACP-DELETE-205",
-    "ACP-ARCHIVE-002",
-    "ACP-ARCHIVE-003",
-    "ACP-ARCHIVE-004",
-    "ACP-ARCHIVE-005",
-    "ACP-ARCHIVE-006",
-    "ACP-ARCHIVE-201",
-    "ACP-LIST-208",  # the fixture advertises no `session.title`
-    "ACP-LIST-209",  # the fixture advertises no `session.title`
-    # the fixture advertises no `session.title`, so every TITLE row SKIPs
-    "ACP-TITLE-001",
-    "ACP-TITLE-002",
-    "ACP-TITLE-003",
-    "ACP-TITLE-004",
-    "ACP-TITLE-005",
-    "ACP-TITLE-006",
-    "ACP-TITLE-007",
-    "ACP-TITLE-201",
-    "ACP-ADDDIRS-001",
-    "ACP-ADDDIRS-202",
-    "ACP-ADDDIRS-203",
-    "ACP-LIST-005",
-    "ACP-MCP-201",
-    "ACP-MCP-202",
-    "ACP-MCP-204",
-    "ACP-MCP-205",
-    "ACP-SESSION-006",
-    "ACP-CONFIG-201",
-    "ACP-CONFIG-002",
-    "ACP-CONFIG-203",
-    "ACP-CONFIG-001",
-    "ACP-CONFIG-206",
-    "ACP-CONFIG-207",
-    "ACP-CONFIG-208",
-    "ACP-CONFIG-209",
-    "ACP-CONFIG-210",
-    "ACP-CONFIG-211",
-    "ACP-CONFIG-212",
-    "ACP-CONFIG-213",
-    "ACP-CONFIG-214",
-    "ACP-CONFIG-215",
-    "ACP-CONFIG-216",
-    "ACP-COMMANDS-201",
-    "ACP-COMMANDS-202",
-    "ACP-RESUME-210",
-    "ACP-SUBAGENT-001",
-    "ACP-SUBAGENT-002",
-    "ACP-SUBAGENT-003",
-    "ACP-SUBAGENT-004",
-    "ACP-SUBAGENT-005",
-    "ACP-SUBAGENT-006",
-    "ACP-SUBAGENT-007",
-    "ACP-SUBAGENT-008",
-    "ACP-SUBAGENT-009",
-    "ACP-SUBAGENT-011",
-    "ACP-SUBAGENT-012",
-    "ACP-SUBAGENT-013",
-    "ACP-SUBAGENT-014",
-    "ACP-SUBAGENT-201",
-    "ACP-SUBAGENT-205",
-    "ACP-SUBAGENT-206",
-    "ACP-SUBAGENT-207",
-    "ACP-SUBAGENT-018",
-    "ACP-SUBAGENT-019",
-    "ACP-LIST-004",
-    "ACP-FORK-005",
-    "ACP-FORK-006",
-    "ACP-FORK-007",
-    "ACP-FORK-001",
-    "ACP-FORK-002",
-    "ACP-FORK-003",
-    "ACP-FORK-204",
-    "ACP-FORK-205",
-    "ACP-FORK-206",
-    "ACP-SYSPROMPT-001",
-    "ACP-SYSPROMPT-202",
-    "ACP-SYSPROMPT-002",
-    "ACP-SYSPROMPT-003",
-    "ACP-AUTH-001",
-    "ACP-AUTH-004",
-    "ACP-AUTH-003",
-    "ACP-AUTH-206",
-    "ACP-AUTH-006",
-    "ACP-AUTH-213",
-    "ACP-AUTH-208",
-    "ACP-AUTH-007",
-    "ACP-AUTH-008",
-    "ACP-AUTH-210",
-    "ACP-AUTH-211",
-    "ACP-AUTH-009",
-    "ACP-AUTH-010",
-    "ACP-AUTH-011",
-    "ACP-AUTH-012",
-    "ACP-AUTH-212",
-    "ACP-ENUM-203",
-    "ACP-ENUM-204",
-    "ACP-META-002",
-    "ACP-META-204",
+}
+
+# A fixture that never opts into `_base.py`'s `_send_rich_turn_updates` (`emit_rich_turn_updates`
+# defaults to `False`) never emits a tool_call_update/plan_update/terminal_update/
+# terminal_output_chunk at all, so these SKIP ("no <variant> observed"). The permission rows
+# (`ACP-PERM-001`/`203`/`204`/`205`/`002`/`206`) also need a `tool_call` subject, which only the
+# fixtures built on `AsksPermissionAgent` send.
+_RICH_TURN_SKIP_IDS = {
     "ACP-PATCH-204",
     "ACP-PATCH-205",
     "ACP-PLAN-003",
     "ACP-PATCH-206",
     "ACP-PATCH-207",
     "ACP-PATCH-208",
-    "ACP-PATCH-209",
     "ACP-PATCH-210",
     "ACP-PATCH-211",
     "ACP-PATCH-212",
@@ -758,9 +679,70 @@ _CONFORMING_EXPECTED_SKIPS = {
     "ACP-PATCH-217",
     "ACP-CONTENT-201",
     "ACP-CONTENT-202",
-    "ACP-STATE-205",
+    "ACP-PERM-203",
+    "ACP-PERM-001",
+    "ACP-PERM-002",
+    "ACP-PERM-204",
+    "ACP-PERM-205",
+    "ACP-PERM-206",
+    "ACP-META-002",
+    "ACP-META-204",
+}
+
+# Rows a plain fixture's ordinary turns never reach: no turn ends in `error`, the prompt is never
+# rejected, the fixture keeps no session across processes and stays silent on a non-JSON line, and
+# `__hang__` or the fast ordinary turn preempts the permission request `ACP-CANCEL-209`/`213` and
+# `ACP-CLOSE-205` need pending.
+_PLAIN_TURN_SKIP_IDS = {
+    "ACP-PROMPT-218",  # the fixture keeps no session across processes
+    "ACP-STATE-211",  # no turn ends in `error` (`error_idle_with_error.py` exercises it)
+    "ACP-PROMPT-207",
     "ACP-CANCEL-209",
     "ACP-CANCEL-213",
     "ACP-CLOSE-205",
-    "ACP-PROMPT-207",
-} | _BACKGROUND_SKIP_IDS | _RESUME_BACKGROUND_SKIP_IDS | _BACKGROUND_OTHER_SKIP_IDS | _ITEM_CANCEL_IDS | _CHILD_CONTROL_IDS | _CHILD_REPLAY_WITHDRAWAL_IDS | _CANCEL_RACE_SKIP_IDS | _ALWAYS_SKIPPED_IDS
+    "ACP-ERROR-204",  # the fixture stays silent on a non-JSON line
+}
+
+# `ACP-PROMPTCAP-001/002/003` SKIP whenever the agent doesn't advertise the corresponding
+# `capabilities.session.prompt.*` marker, and `ACP-PERM-201`/`202` SKIP whenever a turn never
+# actually triggers a `session/request_permission` -- both legitimate, expected SKIPs (not
+# FAILs) for a fixture that neither advertises nor exercises them. `ACP-PATCH-209`/`ACP-ENUM-203`
+# also need that permission request, and `ACP-JSONRPC-202` an agent request to answer.
+_NO_PERMISSION_FLOW_SKIP_IDS = {
+    "ACP-JSONRPC-202",
+    "ACP-PROMPTCAP-001",
+    "ACP-PROMPTCAP-002",
+    "ACP-PROMPTCAP-003",
+    "ACP-PROMPTCAP-202",
+    "ACP-PERM-201",
+    "ACP-PERM-202",
+    "ACP-ENUM-203",
+    "ACP-ENUM-204",
+    "ACP-PATCH-209",
+    "ACP-STATE-205",
+}
+
+_NOT_ADVERTISED_OR_EXERCISED_SKIP_IDS = (
+    _NO_SUBAGENT_SKIP_IDS
+    | _NO_SUGGESTION_CURSOR_OPTIONS_SKIP_IDS
+    | _RICH_TURN_SKIP_IDS
+    | _PLAIN_TURN_SKIP_IDS
+    | _NO_PERMISSION_FLOW_SKIP_IDS
+    | _BACKGROUND_SKIP_IDS
+    | _RESUME_BACKGROUND_SKIP_IDS
+    | _BACKGROUND_OTHER_SKIP_IDS
+    | _ITEM_CANCEL_IDS
+    | _CHILD_CONTROL_IDS
+    | _CHILD_REPLAY_WITHDRAWAL_IDS
+)
+
+# What `conforming.py` SKIPs: everything a plain `session: {}` fixture neither advertises nor
+# exercises, the session-management extras, the auth rows that need `authMethods`, the cancel
+# rows that race, and the permanent record-only probes.
+_CONFORMING_EXPECTED_SKIPS = (
+    _NOT_ADVERTISED_OR_EXERCISED_SKIP_IDS
+    | _SESSION_MGMT_EXTRAS_SKIP_IDS
+    | _NO_AUTH_SKIP_IDS
+    | _CANCEL_RACE_SKIP_IDS
+    | _ALWAYS_SKIPPED_IDS
+)

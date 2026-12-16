@@ -9,7 +9,7 @@ as `ACP-CANCEL-209`/`213`.
 v2 confirms cancellation with a `state_update {state: "idle", stopReason: "cancelled"}`, not
 the `session/prompt` response (only an acceptance receipt; prompt-lifecycle.mdx:1485,1496).
 A prompt cancelled before insertion is instead answered `-32800`, and then owes an idle only if
-foreground work was active (:1471,1489). `ACP-CANCEL-204` is INFORMATIONAL (promptness has
+foreground work was active (prompt-lifecycle.mdx:1471,1489). `ACP-CANCEL-204` is INFORMATIONAL (promptness has
 no wire signal) and always SKIPs after recording what it saw; `ACP-INFO-CANCEL-201` records
 behaviour without asserting. `ACP-JSONRPC-006` and `ACP-CANCEL-211` (`$/cancel_request` for an
 unknown or answered id) are MANDATORY and need no session. Everything else is CAPABILITY on
@@ -26,7 +26,7 @@ unknown or answered id) are MANDATORY and need no session. Everything else is CA
    `refusal`, a `_`-prefixed one, or none at all (stopReason is only SHOULD).
 
 `error` is never excused: reporting an abort as `error` is exactly the defect the spec singles
-out (:1496). Reserved non-`_` values and late plausible ones are judged too.
+out (prompt-lifecycle.mdx:1496). Reserved non-`_` values and late plausible ones are judged too.
 
 `ACP-CANCEL-001`/`207` share one test: a single `stopReason == "cancelled"` check evidences both
 the "MUST send a cancelled idle" rule and the "no illegal substitute value" rule.
@@ -114,7 +114,7 @@ def _skip_if_cancel_not_exercised(agent, turn, record_property, *, race_window: 
 
 def _skip_if_no_cancelled_idle_owed(turn) -> None:
     """After the race gate: an error response with no turn-ending idle owes no cancelled idle
-    itself. `-32800` with no active state is a pre-insertion cancel (:1471,1489); any other
+    itself. `-32800` with no active state is a pre-insertion cancel (prompt-lifecycle.mdx:1471,1489); any other
     error is `ACP-CANCEL-203`'s finding."""
     error = response_error(turn)
     if error is None or turn.idle_update is not None:
@@ -380,7 +380,7 @@ def _skip_unless_cancelled_while_blocked(turn, record_property) -> None:
     """`ACP-CANCEL-209`/`213` precondition: a foreground permission request was held when cancel
     was sent (`run_prompt` never holds one for listed background work). No state gate: the
     spec's own diagram sends the request before `requires_action` (prompt-lifecycle.mdx:260-261),
-    and reporting `requires_action` is only SHOULD (:167)."""
+    and reporting `requires_action` is only SHOULD (prompt-lifecycle.mdx:167)."""
     record_property("acp_tck_state_at_cancel", turn.state_at_cancel)
     record_property("acp_tck_held_permission_answered_on", turn.held_answered_on)
     if turn.held_permission is None:

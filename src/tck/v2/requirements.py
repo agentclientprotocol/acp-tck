@@ -3645,9 +3645,9 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "`session/list` results. A `-32002` answer to the delete counts as a successful "
             "delete (clients SHOULD treat it as one), so the listing is still judged; any other "
             "error FAILs. SKIPs when the closed session was never observed in `session/list` in "
-            "the first place (nothing to compare against). :90 is a plain declarative, not an "
-            "RFC keyword, but it is what `session/delete` means (mirrored by the sequence "
-            "diagram), so this stays CAPABILITY."
+            "the first place (nothing to compare against). session-delete.mdx:90 is a plain "
+            "declarative, not an RFC keyword, but it is what `session/delete` means (mirrored by "
+            "the sequence diagram), so this stays CAPABILITY."
         ),
         citation=_cite("docs/protocol/v2/draft/session-delete.mdx:27-28,90,92"),
     ),
@@ -5844,7 +5844,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "again after the first one was accepted and the process has since exited\"; "
             "declarative, no RFC keyword). The code is judged separately (`ACP-TERMCANCEL-211`). "
             "Same encoding as `ACP-TOOLCANCEL-210`: sent only when the terminal no longer "
-            "advertises `cancel` (breaking the client rule at :618 because :621 defines the "
+            "advertises `cancel` (breaking the client rule at tool-calls.mdx:618 because tool-calls.mdx:621 defines the "
             "answer; a terminal that still advertises it is `ACP-TERMCANCEL-204`'s request), "
             "gated by `inferred:terminalCancel` (documentation-only), and SKIPPED unless the "
             "`ACP-TERMCANCEL-201` request was accepted and confirmed. v2-only (`2xx`)."
@@ -6068,7 +6068,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "or `baggage` key during an ordinary `session/new` + `session/prompt` exchange, "
             "the value is in the corresponding W3C format. `traceparent` is checked against "
             "the Trace Context grammar; `tracestate` and `baggage` are only checked to be "
-            "strings. A `null` value is a metadata-patch removal (`:111-118`), not a value, and "
+            "strings. A `null` value is a metadata-patch removal (`extensibility.mdx:111-118`), not a value, and "
             "is not judged. SKIPs when the agent emits none of these keys."
         ),
         citation=_cite("docs/protocol/v2/draft/extensibility.mdx:100-103,111-118"),

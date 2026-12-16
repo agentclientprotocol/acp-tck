@@ -934,7 +934,7 @@ def _git_path_line(line: str) -> tuple[str, str] | None:
 def git_patch_paths(text: str) -> list[tuple[str, str]]:
     """`(header line prefix, unquoted path)` for the path-bearing header lines of a `git_patch`
     (`---`, `+++`, `rename from/to`, `copy from/to`), in order (tool-calls.mdx:669-676). The
-    `diff --git` line is left out (ambiguous when a path has spaces, :688-690)."""
+    `diff --git` line is left out (ambiguous when a path has spaces, tool-calls.mdx:688-690)."""
     return [found for line in _git_header_lines(text) if (found := _git_path_line(line))]
 
 
@@ -2075,7 +2075,7 @@ def skip_if_turn_end_race_not_exercised(
 
 ACTIVE_STATES = frozenset({"running", "requires_action"})
 """The foreground-active `state_update.state` values (prompt-lifecycle.mdx:166,1355). Work may
-start directly in `requires_action` (:1362-1364), so both count as "active"."""
+start directly in `requires_action` (prompt-lifecycle.mdx:1362-1364), so both count as "active"."""
 
 
 def is_active_state(state: Any) -> bool:
@@ -2493,19 +2493,19 @@ async def run_prompt(
     has been read:
     - the first `idle` after an active state ends the turn, whatever its `stopReason` (it is
       SHOULD, and may be omitted; prompt-lifecycle.mdx:1216) -- `terminated_by="idle"`. The idle
-      may arrive before or after the response (:407). One read before the response is only a
+      may arrive before or after the response (prompt-lifecycle.mdx:407). One read before the response is only a
       candidate: it ends the turn once `quiet_period(timeout)` passes after the response with no
       active state, and an active state voids it, because it may end earlier work rather than
       this prompt's (a prompt sent during active work may be held until that work ends,
-      :419-423);
+      prompt-lifecycle.mdx:419-423);
     - an error response with no active state ends the turn after a short peek finds none
-      (a rejection with no foreground work needs no state transition, :434) --
+      (a rejection with no foreground work needs no state transition, prompt-lifecycle.mdx:434) --
       `terminated_by="error"`. If work is active, the driver keeps waiting for the idle the
-      agent still owes (:434,1249);
+      agent still owes (prompt-lifecycle.mdx:434,1249);
     - fallback for agents that never report an active state: an `idle` carrying a `stopReason`
       ends the turn once `quiet_period(timeout)` passes with no active state after it and after
       the response -- `terminated_by="idle_without_active"`. An active state inside that window
-      voids it, since repeated idle snapshots may carry the previous stopReason (:1366-1369).
+      voids it, since repeated idle snapshots may carry the previous stopReason (prompt-lifecycle.mdx:1366-1369).
     `unknown` and custom states are recorded but neither start nor end a turn.
 
     The trigger (`on_cancel`/`on_action`) fires on the first transition to an active state, after
@@ -2549,7 +2549,7 @@ async def run_prompt(
     background work, which `session/cancel` does not cover (prompt-lifecycle.mdx:1471,1477;
     tool-calls.mdx:272): it is never held and is always answered per `permission`, and if the
     policy's kinds are not offered it is answered `cancelled` without `session/cancel`. A
-    `state_update` that omits the list leaves none known (:218).
+    `state_update` that omits the list leaves none known (prompt-lifecycle.mdx:218).
 
     v2 lets a client prompt in any state (prompt-lifecycle.mdx:419), but `run_prompt` cannot
     attribute an idle to one of several outstanding prompts, so callers serialize prompts per
@@ -3043,7 +3043,7 @@ def tool_call_report(kind: str, payload: dict[str, Any]) -> tuple[str, str, dict
     `None`. Three things report one, and each creates it on a first-seen id: a
     `tool_call_update` (`fields` is the update), a `tool_call_content_chunk` (no tool-call fields
     of its own, so `fields` is `{}`; tool-calls.mdx:199-201), and a `tool_call` permission
-    subject (`fields` is its `toolCall`, applied like an update; :274-277). A report without a
+    subject (`fields` is its `toolCall`, applied like an update; tool-calls.mdx:274-277). A report without a
     non-empty string id is `ACP-PATCH-204`'s concern and yields `None`."""
     if kind == "permission":
         subject = payload.get("subject")
@@ -3105,7 +3105,7 @@ class PatchTracker:
     status_violations: list[str] = field(default_factory=list)
     """A status back to `pending`, or a change after a final status (tool-calls.mdx:427,429)."""
     cancel_violations: list[str] = field(default_factory=list)
-    """`cancel` still advertised by a final tool call or an exited terminal (:446,604)."""
+    """`cancel` still advertised by a final tool call or an exited terminal (tool-calls.mdx:446,604)."""
     tool_call_cancel_seen: bool = False
     """Some tool call advertised `cancel` at some point."""
     terminal_cancel_seen: bool = False
@@ -3779,7 +3779,7 @@ class _StaleProbe(_FollowUpProbe):
 
 class _UnknownProbe(_FollowUpProbe):
     """An id no update announced, in the prompted session, which the agent must answer `-32602`
-    (tool-calls.mdx:465,621). It breaks the client rule at :462/:618 (nothing advertises `cancel`
+    (tool-calls.mdx:465,621). It breaks the client rule at tool-calls.mdx:462/618 (nothing advertises `cancel`
     for it), which the probe rules allow because the spec defines the answer. Sent only once an
     item of the kind advertised `cancel` during the turn: an agent that never does may not
     implement the method, and then `-32601` is its answer (error.mdx:44)."""
@@ -3800,7 +3800,7 @@ class _UnknownProbe(_FollowUpProbe):
 class _UncancellableProbe(_FollowUpProbe):
     """The first live item (not final, no `exitStatus`) that does not currently advertise
     `cancel`, which the agent must answer `-32602` (tool-calls.mdx:446,465,591,621). It breaks the
-    client rule at :462/:618, which the probe rules allow because the spec defines the answer.
+    client rule at tool-calls.mdx:462/618, which the probe rules allow because the spec defines the answer.
     Gated like `_UnknownProbe`. An item the main probe already sent a request for is skipped: the
     agent may be cancelling it, and a repeat request would judge the main row's finding again.
 
@@ -3864,7 +3864,7 @@ class _UncancellableProbe(_FollowUpProbe):
 class _RepeatProbe(_FollowUpProbe):
     """The item the main request was accepted for, once it is final and no longer advertises
     `cancel`: a request sent again must get `-32602` (tool-calls.mdx:465,621). It breaks the client
-    rule at :462/:618, which the probe rules allow because the spec defines the answer. An item that
+    rule at tool-calls.mdx:462/618, which the probe rules allow because the spec defines the answer. An item that
     still advertises `cancel` is `_StaleProbe`'s, and one a follow-up probe already sent a request
     for (`_ItemProbe.claimed`: the stale probe, before the agent withdrew `cancel`) is not sent
     another, so no item is asked twice."""
@@ -3953,7 +3953,7 @@ async def drive_item_cancel(
     may still be cancelling.
 
     A candidate is judged on what the TCK had read when it chose it. A `-32602` is the documented
-    answer for an item that is already final or not cancellable (:465,621), so it is `raced`
+    answer for an item that is already final or not cancellable (tool-calls.mdx:465,621), so it is `raced`
     when the item's final update, or the agent's withdrawal of `cancel`, arrives before it or
     within `quiet_period(timeout)` after it, and the next live item is tried; any other error is
     `rejected`. Items still live, or announced, after the turn's idle (background work) count
@@ -4097,11 +4097,11 @@ async def assert_prompt_rejected_not_inserted(
     The prompt goes through `run_prompt` on a fresh session, so any `user_message`/
     `user_message_chunk` or `running`/`requires_action` update for that session means it was
     inserted (an accepted prompt also fails the "error" check; both are reported). A
-    rejection owes no state transition (:434), so a short `quiet_period` after the response
+    rejection owes no state transition (prompt-lifecycle.mdx:434), so a short `quiet_period` after the response
     catches late updates too. `what` names the probe in the failure message."""
     turn = await run_prompt(agent, session_id, blocks, extra_params=extra_params, timeout=timeout)
     entry = turn.response_entry
-    skip_if_auth_gated(entry)
+    skip_if_auth_gated(entry, "session/prompt")
     late = await drain_quiet(agent, quiet_period(timeout))
     problems = []
     msg = entry.parsed
@@ -4187,7 +4187,7 @@ async def send_prompt_attempt(
         {"sessionId": session_id, "prompt": blocks, "idempotencyKey": idempotency_key},
     )
     response = await agent.wait_for_response(req_id, timeout=timeout)
-    skip_if_auth_gated(response)
+    skip_if_auth_gated(response, "session/prompt")
     await drain_quiet(agent, quiet_period(timeout))
     entries = [e for e in agent.transcript[start:] if e.direction is Direction.RECEIVED]
     return PromptAttempt(response_entry=response, entries=entries)

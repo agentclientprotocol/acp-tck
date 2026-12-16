@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fixture for ACP-OPTIONS-201 (INFORMATIONAL): advertises `capabilities.session.options` and ignores
 an initial `configOptions` entry of an unsupported value `type` (session-config-options.mdx:587)
-instead of failing the request with `-32602` (:585). Both readings are conforming as far as the TCK
+instead of failing the request with `-32602` (session-config-options.mdx:585). Both readings are conforming as far as the TCK
 can tell, so no row FAILs; the row records "ignored".
 """
 

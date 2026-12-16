@@ -5,123 +5,12 @@ from __future__ import annotations
 
 from .._expectations import (
     _ALWAYS_SKIPPED_IDS,
-    _BACKGROUND_OTHER_SKIP_IDS,
-    _BACKGROUND_SKIP_IDS,
     _CANCEL_RACE_SKIP_IDS,
-    _CHILD_CONTROL_IDS,
-    _CHILD_REPLAY_WITHDRAWAL_IDS,
-    _ITEM_CANCEL_IDS,
     _NO_AUTH_SKIP_IDS,
-    _RESUME_BACKGROUND_SKIP_IDS,
+    _NOT_ADVERTISED_OR_EXERCISED_SKIP_IDS,
     _SESSION_MGMT_EXTRAS_SKIP_IDS,
 )
 from .._runner import FIXTURES_DIR_V2, _PERMISSION_FLOW_K, _fails, _fails_for, _run_cli, _table_statuses
-
-
-# `ACP-PROMPTCAP-001/002/003` SKIP whenever the agent doesn't advertise the corresponding
-# `capabilities.session.prompt.*` marker, and `ACP-PERM-201`/`202` SKIP whenever a turn never
-# actually triggers a `session/request_permission` (`ACP-PERM-001`/`203`/`204`/`205`/`002`/`206` also need a
-# `tool_call` subject) -- both legitimate, expected SKIPs (not
-# FAILs) for a fixture that neither advertises nor exercises them.
-#
-# A fixture that never opts into `_base.py`'s `_send_rich_turn_updates` (`emit_rich_turn_updates`
-# defaults to `False`) never emits a tool_call_update/plan_update/terminal_update/
-# terminal_output_chunk at all, and never asks for permission either -- so these all legitimately
-# SKIP ("no <variant> observed") rather than PASS, exactly as they do for `conforming.py` itself
-# (see `test_v2_conforming_agent_passes_everything` above).
-_NOT_ADVERTISED_OR_EXERCISED_SKIP_IDS = {
-    "ACP-PROMPT-218",  # the fixture keeps no session across processes
-    "ACP-SUBAGENT-001",  # the fixture exposes no subagent
-    "ACP-SUBAGENT-002",  # nor any `session` content
-    "ACP-SUBAGENT-003",
-    "ACP-SUBAGENT-004",
-    "ACP-SUBAGENT-005",
-    "ACP-SUBAGENT-006",
-    "ACP-SUBAGENT-007",
-    "ACP-SUBAGENT-008",
-    "ACP-SUBAGENT-009",
-    "ACP-SUBAGENT-011",
-    "ACP-SUBAGENT-012",
-    "ACP-SUBAGENT-013",
-    "ACP-SUBAGENT-014",
-    "ACP-SUBAGENT-201",
-    "ACP-SUBAGENT-205",
-    "ACP-SUBAGENT-206",
-    "ACP-SUBAGENT-207",
-    "ACP-SUBAGENT-018",
-    "ACP-SUBAGENT-019",
-    "ACP-LIST-004",
-    "ACP-JSONRPC-202",
-    "ACP-ERROR-204",  # the fixture stays silent on a non-JSON line
-    "ACP-PROMPTCAP-001",
-    "ACP-PROMPTCAP-002",
-    "ACP-PROMPTCAP-003",
-    "ACP-PROMPTCAP-202",
-    "ACP-PERM-201",
-    "ACP-PERM-202",
-    "ACP-PERM-203",
-    "ACP-PERM-001",
-    "ACP-PERM-002",
-    "ACP-PERM-204",
-    "ACP-PERM-205",
-    "ACP-PERM-206",
-    "ACP-ENUM-203",
-    "ACP-ENUM-204",
-    "ACP-META-002",
-    "ACP-META-204",
-    "ACP-PATCH-204",
-    "ACP-PATCH-205",
-    "ACP-PLAN-003",
-    "ACP-PATCH-206",
-    "ACP-PATCH-207",
-    "ACP-PATCH-208",
-    "ACP-PATCH-209",
-    "ACP-PATCH-210",
-    "ACP-PATCH-211",
-    "ACP-PATCH-212",
-    "ACP-PATCH-213",
-    "ACP-PATCH-214",
-    "ACP-PATCH-215",
-    "ACP-PATCH-216",
-    "ACP-PATCH-217",
-    "ACP-CONTENT-201",
-    "ACP-CONTENT-202",
-    "ACP-STATE-205",
-    "ACP-STATE-211",
-    "ACP-CANCEL-209",
-    "ACP-CANCEL-213",
-    "ACP-CLOSE-205",
-    "ACP-PROMPT-207",
-    "ACP-SUGGEST-001",  # the fixture sends no suggestion
-    "ACP-SUGGEST-002",
-    "ACP-SUGGEST-003",
-    "ACP-SUGGEST-004",
-    "ACP-RESUME-222",  # the fixture sends no request during a resume
-    "ACP-CURSOR-001",  # the fixture announces no cursor
-    "ACP-CURSOR-002",
-    "ACP-CURSOR-003",  # ... and advertises no `fork`
-    "ACP-CURSOR-004",
-    "ACP-REWIND-001",  # ... so it announces no cursor that advertises `capabilities.rewind`
-    "ACP-REWIND-002",
-    "ACP-REWIND-003",
-    "ACP-REWIND-004",
-    "ACP-QUOTA-001",  # the fixture advertises no `quota` ...
-    "ACP-QUOTA-003",
-    "ACP-STATUS-001",  # ... and no `session.status`
-    "ACP-OPTIONS-001",  # the fixture advertises no `session.options`
-    "ACP-OPTIONS-002",
-    "ACP-OPTIONS-003",
-    "ACP-OPTIONS-009",
-    "ACP-OPTIONS-004",
-    "ACP-OPTIONS-005",
-    "ACP-OPTIONS-006",
-    "ACP-OPTIONS-007",
-    "ACP-OPTIONS-008",
-    "ACP-OPTIONS-010",
-    "ACP-OPTIONS-011",
-    "ACP-OPTIONS-012",
-    "ACP-OPTIONS-201",
-} | _BACKGROUND_SKIP_IDS | _RESUME_BACKGROUND_SKIP_IDS | _BACKGROUND_OTHER_SKIP_IDS | _ITEM_CANCEL_IDS | _CHILD_CONTROL_IDS | _CHILD_REPLAY_WITHDRAWAL_IDS
 
 
 def test_bad_stop_reason_fails_state_203_only():

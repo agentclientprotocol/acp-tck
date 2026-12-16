@@ -17,6 +17,20 @@ from .._expectations import (
 from .._runner import _run_cli, _table_statuses
 
 
+# What `conforming_full.py` SKIPs: the ids it cannot exercise (see the comments in
+# `test_conforming_full_agent_passes_everything_with_cancel_prompt_hang`) plus the subagent,
+# cancel-probe, state and passive rows.
+_FULL_EXPECTED_SKIPS = (
+    {"ACP-AUTH-005", "ACP-ERROR-006", "ACP-TITLE-006", "ACP-TITLE-007"}
+    | {"ACP-AUTH-009", "ACP-AUTH-010", "ACP-AUTH-012", "ACP-QUOTA-003"}
+    | _SUBAGENT_IDS
+    | _SUBAGENT_CANCEL_IDS
+    | _SUBAGENT_PROBE_IDS
+    | _SUBAGENT_STATE_IDS
+    | _PASSIVE_IDS
+)
+
+
 def test_conforming_agent_passes_everything():
     """`conforming.py` only withholds a response for the literal `__hang__` prompt text (see
     its docstring), which the cancel tests deliberately do not send -- the TCK must not rely on
@@ -88,10 +102,7 @@ def test_conforming_full_agent_passes_everything_with_cancel_prompt_hang():
     # ACP-TITLE-006/007 rename during a turn: `conforming_full.py` ends every turn before the rename
     # can be sent (only the defect fixtures hold one), so they SKIP. ACP-META-002 SKIPs: it emits no
     # trace-context `_meta` key (only `emits_w3c_meta.py` and `emits_bad_traceparent.py` do).
-    not_applicable = {"ACP-AUTH-005", "ACP-ERROR-006", "ACP-TITLE-006", "ACP-TITLE-007"} | _SUBAGENT_IDS
-    not_applicable |= {"ACP-AUTH-009", "ACP-AUTH-010", "ACP-AUTH-012", "ACP-QUOTA-003"}
-    not_applicable |= _SUBAGENT_CANCEL_IDS
-    not_applicable |= _SUBAGENT_PROBE_IDS | _SUBAGENT_STATE_IDS | _PASSIVE_IDS
+    not_applicable = _FULL_EXPECTED_SKIPS
     for req_id, status in statuses.items():
         if req_id in not_applicable:
             assert status == "SKIPPED", f"{req_id} is {status}, expected SKIPPED (not applicable):\n{result.stdout}"
@@ -119,10 +130,7 @@ def test_conforming_full_agent_without_allow_logout_only_skips_auth_004():
     assert set(statuses) == _ALL_IDS | _INFORMATIONAL_IDS, (
         f"requirement table missing/extra ids: {result.stdout}"
     )
-    expected_skips = {"ACP-AUTH-004", "ACP-AUTH-005", "ACP-ERROR-006", "ACP-TITLE-006", "ACP-TITLE-007"}
-    expected_skips |= {"ACP-AUTH-009", "ACP-AUTH-010", "ACP-AUTH-012", "ACP-QUOTA-003"}
-    expected_skips |= _SUBAGENT_IDS | _SUBAGENT_CANCEL_IDS
-    expected_skips |= _SUBAGENT_PROBE_IDS | _SUBAGENT_STATE_IDS | _PASSIVE_IDS
+    expected_skips = _FULL_EXPECTED_SKIPS | {"ACP-AUTH-004"}
     for req_id, status in statuses.items():
         if req_id in expected_skips:
             assert status == "SKIPPED", f"{req_id} is {status}, expected SKIPPED:\n{result.stdout}"

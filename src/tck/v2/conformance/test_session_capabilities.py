@@ -2144,8 +2144,7 @@ async def test_unsupported_archived_filter_gets_invalid_params(agent_launch):
         )
         msg = entry.parsed
         error = msg.get("error") if isinstance(msg, dict) else None
-        if isinstance(error, dict) and error.get("code") == AUTHENTICATION_REQUIRED:
-            pytest.skip("session/list returned -32000 (authentication required)")
+        skip_if_auth_required(entry, "session/list")
         assert isinstance(error, dict), (
             f"session/list with an unsupported archived filter must fail with -32602, but did not "
             f"return an error: {entry.text!r}"

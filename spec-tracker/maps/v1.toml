@@ -545,7 +545,7 @@ reason = "Unobservable: a request sent during replay cannot be told from a newly
 [[not_requirement]]
 citation = "docs/protocol/v1/draft/subagents.mdx:542; docs/rfds/subagents.mdx:976-983 (Completed RFD) @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
 statement = "When replaying a recorded directed message the Agent does not invent either participant ID, and does not reinterpret its content as an ordinary message to or from the human user (MUST NOT)."
-reason = "Unobservable: a replayed participant address is historical and need not be announced (Completed RFD :979), so an invented ID cannot be told from a recorded one, and a reinterpreted entry cannot be told from an ordinary user message."
+reason = "Unobservable: a replayed participant address is historical and need not be announced (Completed RFD docs/rfds/subagents.mdx:979), so an invented ID cannot be told from a recorded one, and a reinterpreted entry cannot be told from an ordinary user message."
 
 [[not_requirement]]
 citation = "docs/protocol/v1/draft/subagents.mdx:528; docs/rfds/subagents.mdx:1060-1064 (Completed RFD) @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
