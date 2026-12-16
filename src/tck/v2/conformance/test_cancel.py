@@ -643,8 +643,9 @@ async def test_cancel_answers_a_held_prompt_request_cancelled(
     prompt must also never be inserted later: after the `-32800`, no user-message update for a
     new message (one other than the first prompt's) may follow within `quiet_period`. A success
     after the race window FAILs; one within it, or a user-message update with its `messageId`
-    before the cancel, SKIPs. SKIPs too when the second prompt was answered before the cancel
-    (inserted right away, or rejected: `ACP-PROMPT-209`'s finding)."""
+    before the cancel, SKIPs. SKIPs too when the second prompt was inserted right away (a success
+    or its user message while the first work was active, even with the response after that
+    work's idle, prompt-lifecycle.mdx:371,407) or rejected (`ACP-PROMPT-209`'s finding)."""
     timeout = agent_launch.default_timeout
     race_window = quiet_period(timeout)
     async with connected_agent(agent_launch) as agent:
@@ -658,9 +659,15 @@ async def test_cancel_answers_a_held_prompt_request_cancelled(
         record_property("acp_tck_second_prompt_outcome", scenario.outcome)
         if scenario.not_exercised is not None:
             pytest.skip(f"held prompt not exercised: {scenario.not_exercised}")
-        if scenario.outcome != "held":
+        if scenario.outcome == "inserted":
             pytest.skip(
-                f"the second prompt was {scenario.outcome} before session/cancel, not held"
+                "the second prompt was inserted right away while the first prompt's work was "
+                "active, not held"
+            )
+        if scenario.outcome == "rejected":
+            pytest.skip(
+                "the second prompt was rejected while the first prompt's work was active, not "
+                "held -- see ACP-PROMPT-209"
             )
         response = scenario.second_response
         assert response is not None, (

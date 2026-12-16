@@ -48,8 +48,9 @@ def test_crashes_on_batch_fails_only_the_advisory_array_rows():
 
 def test_ignores_batch_fails_only_batch_209():
     """`ignores_batch.py` answers `[]` with the single `-32600` object but silently drops every
-    non-empty array (the Python SDK 1.0.0 shape). FAILs only the ADVISORY `ACP-BATCH-209`: the
-    connection survives (`ACP-JSONRPC-005`) and nothing it writes is an array
+    non-empty array (the Python SDK's shape, still in 1.1.0, the cross-check pin, where
+    `python_v2_agent.py` FAILs `ACP-BATCH-209` the same way). FAILs only the ADVISORY
+    `ACP-BATCH-209`: the connection survives (`ACP-JSONRPC-005`) and nothing it writes is an array
     (`ACP-TRANSPORT-001`), so the run stays CONFORMANT."""
     result = _run_cli(
         FIXTURES_DIR_V2,

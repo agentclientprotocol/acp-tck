@@ -482,6 +482,26 @@ def test_rejects_prompt_while_busy_fails_only_prompt_209():
     assert statuses["ACP-INFO-CONCURRENT-201"] == "PASS", result.stdout
 
 
+def test_answers_inserted_prompt_after_idle_passes_prompt_209():
+    """A second prompt sent during a `__hang__` turn is inserted at once, and its response follows
+    the idle ending the merged work: its earlier user message shows it was inserted while the
+    work was active, so `ACP-PROMPT-209` PASSes instead of SKIPping and `ACP-CANCEL-214` SKIPs
+    as inserted, not held. Scoped with `-k` to the three tests sharing the scenario."""
+    result = _run_cli(
+        FIXTURES_DIR_V2,
+        "answers_inserted_prompt_after_idle.py",
+        protocol_version=2,
+        cancel_prompt="__hang__",
+        k="during_active_work or held_prompt or concurrent_prompt",
+    )
+    statuses = _table_statuses(result.stdout)
+    assert _fails(statuses) == set(), result.stdout
+    assert statuses["ACP-PROMPT-209"] == "PASS", result.stdout
+    assert statuses["ACP-CANCEL-214"] == "SKIPPED", result.stdout
+    assert "the second prompt was inserted right away" in result.stdout
+    assert statuses["ACP-INFO-CONCURRENT-201"] == "PASS", result.stdout
+
+
 def test_requires_action_no_running_fails_state_205_only():
     result = _run_cli(
         FIXTURES_DIR_V2, "requires_action_no_running.py", protocol_version=2, k=_PERMISSION_FLOW_K

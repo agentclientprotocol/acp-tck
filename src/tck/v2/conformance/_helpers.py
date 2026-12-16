@@ -3196,8 +3196,9 @@ class ActiveWorkPrompt:
     second_response_index: int | None
     outcome: str | None
     """What the agent did with the second prompt while the first prompt's work was active:
-    `"inserted"` (a success before `session/cancel`), `"rejected"` (an error before it), or
-    `"held"` (still unanswered when `session/cancel` was sent). `None` when not exercised."""
+    `"inserted"` (a success, or a user-message update with its `messageId`, before
+    `session/cancel`), `"rejected"` (an error before it), or `"held"` (still unanswered when
+    `session/cancel` was sent). `None` when not exercised."""
     not_exercised: str | None
     """Why the scenario does not show a prompt sent during active work, else `None`."""
     retry_id: Any = None
@@ -3211,6 +3212,24 @@ class ActiveWorkPrompt:
         msg = self.second_response.parsed if self.second_response is not None else None
         error = msg.get("error") if isinstance(msg, dict) else None
         return error if isinstance(error, dict) else None
+
+
+def _first_echo_index(
+    agent: AgentProcess, session_id: str, result: Any, after: int
+) -> int | None:
+    """The transcript index of the first `user_message`/`user_message_chunk` for `session_id`
+    after line `after` carrying the `messageId` of `result` (a `session/prompt` result), else
+    `None`."""
+    message_id = result.get("messageId") if isinstance(result, dict) else None
+    if not isinstance(message_id, str):
+        return None
+    for index in range(after + 1, len(agent.transcript)):
+        entry = agent.transcript[index]
+        if entry.direction is Direction.RECEIVED and message_id in user_message_ids(
+            [entry], session_id
+        ):
+            return index
+    return None
 
 
 async def prompt_during_active_work(
@@ -3231,10 +3250,13 @@ async def prompt_during_active_work(
     then awaited for up to `timeout` more.
 
     The agent reads in order, so a second prompt answered before the first turn ended (and
-    before the cancel) was answered while that work was active. One still unanswered at the
-    cancel is held, provided the first turn ended only after the cancel. Anything else is
-    `not_exercised`: the first work may have ended before the agent read the second prompt.
-    Raises `AgentTimeout` if the first turn never ends."""
+    before the cancel) was answered while that work was active. So was a successful one whose
+    user-message update (its `messageId`) came that early: insertion precedes that update
+    (prompt-lifecycle.mdx:371), while the response itself may follow the idle that ends the
+    resulting work (prompt-lifecycle.mdx:407). One still unanswered at the cancel is held,
+    provided the first turn ended only after the cancel. Anything else is `not_exercised`: the
+    first work may have ended before the agent read the second prompt. Raises `AgentTimeout` if
+    the first turn never ends."""
     second_id: Any = None
     retry_id: Any = None
 
@@ -3306,10 +3328,19 @@ async def prompt_during_active_work(
         )
     end_index = turn.idle_index if turn.idle_index is not None else turn.response_index
     cancel_index = turn.cancelled_at_index
-    if response_index is not None and response_index < end_index and (
-        cancel_index is None or response_index < cancel_index
+    rejected = (
+        response is not None and isinstance(response.parsed, dict) and "error" in response.parsed
+    )
+    handled_index = response_index
+    if response_index is not None and not rejected and isinstance(response.parsed, dict):
+        echo_index = _first_echo_index(
+            agent, session_id, response.parsed.get("result"), turn.action_sent_at_index
+        )
+        if echo_index is not None and echo_index < response_index:
+            handled_index = echo_index
+    if handled_index is not None and handled_index < end_index and (
+        cancel_index is None or handled_index < cancel_index
     ):
-        rejected = isinstance(response.parsed, dict) and "error" in response.parsed
         return _result("rejected" if rejected else "inserted", None)
     if cancel_index is None:
         return _result(

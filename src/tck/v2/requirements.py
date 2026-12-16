@@ -2348,8 +2348,9 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "message follows within `quiet_period(...)`. A held prompt left unanswered, or "
             "answered with another error, FAILs; so does a success arriving after the race "
             "window (inserted after the cancel). A success within it SKIPs (the agent may have "
-            "inserted it just before reading the cancel), as does a prompt answered before the "
-            "cancel. Uses the `ACP-PROMPT-209` scenario."
+            "inserted it just before reading the cancel), as does a prompt answered, or shown "
+            "inserted by its user message, before the cancel. Uses the `ACP-PROMPT-209` "
+            "scenario."
         ),
         citation=_cite(
             "docs/protocol/v2/draft/prompt-lifecycle.mdx:423,1471; "

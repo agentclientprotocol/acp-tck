@@ -350,6 +350,56 @@ def test_first_turn_ending_on_its_own_before_the_second_answer_is_not_exercised(
     assert "ended on its own" in scenario.not_exercised
 
 
+_SECOND_ECHO = _update({"sessionUpdate": "user_message", "messageId": "m2", "content": []})
+_SECOND_CHUNK = _update(
+    {"sessionUpdate": "agent_message_chunk", "messageId": "a2",
+     "content": {"type": "text", "text": "ok"}}
+)
+_END_TURN_IDLE = _state("idle", stopReason="end_turn")
+
+
+def test_second_prompt_echoed_before_the_idle_is_inserted_though_answered_after_it():
+    """Its user message proves insertion before the work ended (prompt-lifecycle.mdx:371); the
+    response may follow the idle (prompt-lifecycle.mdx:407)."""
+    scenario = _scenario(
+        [*_UNTIL_SECOND, _SECOND_ECHO, _SECOND_CHUNK, _END_TURN_IDLE, _SECOND_OK]
+    )
+    assert (scenario.outcome, scenario.not_exercised) == ("inserted", None)
+    assert scenario.turn.cancelled_at_index is None
+    assert scenario.second_response_index > scenario.turn.idle_index
+
+
+def test_second_prompt_echoed_only_after_the_idle_is_not_exercised():
+    scenario = _scenario(
+        [*_UNTIL_SECOND, _SECOND_CHUNK, _END_TURN_IDLE, _SECOND_ECHO, _SECOND_OK]
+    )
+    assert scenario.outcome is None
+    assert "ended on its own" in scenario.not_exercised
+
+
+def test_echo_of_another_message_does_not_count_as_insertion():
+    other_echo = _update({"sessionUpdate": "user_message", "messageId": "m9", "content": []})
+    scenario = _scenario([*_UNTIL_SECOND, other_echo, _END_TURN_IDLE, _SECOND_OK])
+    assert scenario.outcome is None
+    assert "ended on its own" in scenario.not_exercised
+
+
+def test_error_after_the_idle_stays_not_exercised():
+    """An error has no user message to date it: rejecting after the work ended is allowed."""
+    scenario = _scenario([*_UNTIL_SECOND, _SECOND_CHUNK, _END_TURN_IDLE, _SECOND_BUSY])
+    assert scenario.outcome is None
+    assert "ended on its own" in scenario.not_exercised
+
+
+def test_second_prompt_echoed_before_the_cancel_is_inserted_not_held():
+    scenario = _scenario(
+        [*_UNTIL_SECOND, _SECOND_ECHO, {"wait_method": "session/cancel"}, _SECOND_OK,
+         _CANCELLED_IDLE]
+    )
+    assert (scenario.outcome, scenario.not_exercised) == ("inserted", None)
+    assert scenario.second_response_index > scenario.turn.cancelled_at_index
+
+
 def test_second_prompt_sent_without_an_active_state_is_not_exercised():
     scenario = _scenario(
         [_RESPONSE, {"wait_method": "session/prompt"}, _SECOND_OK,

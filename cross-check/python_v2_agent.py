@@ -59,7 +59,6 @@ from acp.experimental.v2.schema import (
 # `session/cancel` never arrives (e.g. the TCK's own watchdog fires first and just kills the
 # process anyway) -- well above any --timeout/--test-timeout a real cross-check run would use.
 _CANCEL_FALLBACK_SECONDS = 60.0
-_RESPONSE_HEAD_START_SECONDS = 0.05
 
 
 class V2CrossCheckAgent:
@@ -67,10 +66,11 @@ class V2CrossCheckAgent:
         self._conn: Client | None = None
         # session_id -> {"cwd": str, "additional_directories": list[str] | None}
         self._sessions: dict[str, dict[str, Any]] = {}
-        # session_id -> asyncio.Event, set by cancel_session() for a turn currently in flight
-        self._cancel_events: dict[str, asyncio.Event] = {}
-        # session_id -> the task running that session's latest turn
-        self._turns: dict[str, asyncio.Task[None]] = {}
+        # session_id -> one asyncio.Event per turn in flight (a prompt sent mid-turn starts a
+        # second one); cancel_session() sets them all, close_session() too
+        self._cancel_events: dict[str, set[asyncio.Event]] = {}
+        # session_id -> the tasks running that session's turns
+        self._turns: dict[str, set[asyncio.Task[None]]] = {}
 
     def on_connect(self, conn: Client) -> None:
         self._conn = conn
@@ -134,7 +134,7 @@ class V2CrossCheckAgent:
                 session_id=session_id, update=OtherSessionUpdate(session_update="replay_complete")
             )
         # Every successful resume sends a current-state snapshot before responding.
-        busy = session_id in self._cancel_events
+        busy = bool(self._cancel_events.get(session_id))
         await self._conn.session_update(
             session_id=session_id,
             update=RunningSessionStateUpdate() if busy else IdleSessionStateUpdate(),
@@ -143,13 +143,12 @@ class V2CrossCheckAgent:
 
     async def close_session(self, session_id: str, **kwargs: Any) -> CloseSessionResponse:
         self._sessions.pop(session_id, None)
-        event = self._cancel_events.get(session_id)
-        if event is not None:
+        for event in self._cancel_events.get(session_id, ()):
             event.set()
-        # The cancelled turn's final updates and idle must precede the close response.
-        turn = self._turns.get(session_id)
-        if turn is not None and not turn.done():
-            await turn
+        # The cancelled turns' final updates and idles must precede the close response.
+        for turn in list(self._turns.get(session_id, ())):
+            if not turn.done():
+                await turn
         return CloseSessionResponse()
 
     async def prompt(
@@ -166,27 +165,29 @@ class V2CrossCheckAgent:
         **kwargs: Any,
     ) -> PromptResponse:
         message_id = uuid4().hex
-        self._turns[session_id] = asyncio.create_task(self._run_turn(session_id, message_id, prompt))
+        # Registered here, not in the task, so the turn is covered by any `session/cancel` read
+        # after this prompt and by none read before it (prompt-lifecycle.mdx:1471).
+        event = asyncio.Event()
+        self._cancel_events.setdefault(session_id, set()).add(event)
+        turns = self._turns.setdefault(session_id, set())
+        turn = asyncio.create_task(self._run_turn(session_id, message_id, prompt, event))
+        turns.add(turn)
+        turn.add_done_callback(turns.discard)
         return PromptResponse(message_id=message_id)
 
     async def cancel_session(self, session_id: str, **kwargs: Any) -> None:
-        event = self._cancel_events.get(session_id)
-        if event is not None:
+        for event in self._cancel_events.get(session_id, ()):
             event.set()
 
-    async def _run_turn(self, session_id: str, message_id: str, prompt: list[Any]) -> None:
+    async def _run_turn(
+        self, session_id: str, message_id: str, prompt: list[Any], event: asyncio.Event
+    ) -> None:
         assert self._conn is not None
         conn = self._conn
 
         texts = [block.text for block in prompt if isinstance(block, TextContentBlock)]
         cancel_requested = texts == ["wait_for_cancel"]
 
-        # Let `prompt`'s response go out before the turn's first update: the SDK writes
-        # notifications a handler task sends ahead of the response its handler returns.
-        await asyncio.sleep(_RESPONSE_HEAD_START_SECONDS)
-
-        event = asyncio.Event()
-        self._cancel_events[session_id] = event
         try:
             # ContentChunk's docstring (and ACP-PROMPT-203) require the agent to echo the
             # inserted user message, identified by the same messageId session/prompt's own
@@ -221,7 +222,7 @@ class V2CrossCheckAgent:
                 update=IdleSessionStateUpdate(stop_reason="cancelled" if cancelled else "end_turn"),
             )
         finally:
-            self._cancel_events.pop(session_id, None)
+            self._cancel_events.get(session_id, set()).discard(event)
 
 
 async def main() -> None:

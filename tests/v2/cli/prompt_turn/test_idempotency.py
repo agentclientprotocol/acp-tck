@@ -59,6 +59,16 @@ def test_idempotency_defect_fixtures_fail_only_their_rows(fixture, failing):
     assert statuses["ACP-PROMPT-215"] != "SKIPPED", out
 
 
+def test_held_retry_row_judges_a_prompt_answered_after_the_idle():
+    """`answers_inserted_prompt_after_idle.py` inserts the keyed second prompt at once and answers
+    it only after the idle ending the work; the retry gets the recorded `messageId`. Its earlier
+    user message shows the prompt was inserted while the work was active, so `ACP-PROMPT-215` is
+    judged and PASSes instead of SKIPping."""
+    fails, statuses, out = _idempotency_run("answers_inserted_prompt_after_idle.py")
+    assert not fails, out
+    assert statuses["ACP-PROMPT-215"] == "PASS", out
+
+
 def test_idempotency_held_retry_row_skips_without_a_held_prompt():
     """Without `--cancel-prompt` the short turn ends before the second prompt is read, so
     `ACP-PROMPT-215` SKIPs ("not exercised") instead of passing vacuously."""
