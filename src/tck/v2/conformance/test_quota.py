@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 
 from tck.common.harness import Direction, TranscriptEntry
-from tck.v2.protocol import AUTHENTICATION_REQUIRED, METHOD_NOT_FOUND
+from tck.v2.protocol import METHOD_NOT_FOUND
 from tck.v2.validation import validate_agent_response
 
 from ._helpers import (
@@ -97,11 +97,9 @@ async def test_quota_updates_differ_from_the_previous_update(agent_launch, agent
     timeout = agent_launch.default_timeout
     async with connected_agent(agent_launch) as agent:
         status = await quota_status(agent, timeout=timeout)
-        if status.error_code == AUTHENTICATION_REQUIRED:
-            pytest.skip("quota/status returned -32000 (authentication required)")
+        skip_if_auth_required(status.entry, "quota/status")
         created = await request_reply(agent, "session/new", {"cwd": str(tmp_path)}, timeout=timeout)
-        if created.error_code == AUTHENTICATION_REQUIRED:
-            pytest.skip("session/new returned -32000 (authentication required)")
+        skip_if_auth_required(created.entry, "session/new")
         session_id = created.result.get("sessionId") if created.result is not None else None
         assert isinstance(session_id, str), f"session/new did not return a string sessionId: {created.entry.text!r}"
         await run_prompt(agent, session_id, [{"type": "text", "text": _PROMPT_TEXT}], timeout=timeout)

@@ -105,8 +105,9 @@ A SKIP says "nothing was judged", so it must be honest.
   re-raises the SKIP that ended it with `reraise_cached`, which rebuilds the message for each test, so a row's marker
   follows its own tiers and not those of the test that opened the connection. A test bound to any `MANDATORY` or
   `CAPABILITY` row keeps the marker for all of its SKIPs, so a test must not mix an ADVISORY or INFORMATIONAL row with
-  a verdict-deciding one if the ADVISORY row's SKIPs should stay unmarked. Use the shared helpers in ADVISORY and
-  INFORMATIONAL tests rather than a private `-32000` SKIP.
+  a verdict-deciding one if the ADVISORY row's SKIPs should stay unmarked. Use the shared helpers (`skip_if_auth_required`
+  with the method that answered `-32000`) in every test rather than a private `-32000` SKIP; the one exception is a
+  failed login inside an authentication row.
 - **`VERSION-MISMATCH:`** marks a test whose judgement depends on the agent speaking the targeted protocol version
   when it negotiated a different one (or rejected `initialize` with `-32022`). It sets
   `blocked_by_version_mismatch`, also forcing NOT CONFORMANT. Rows that judge only the negotiation outcome are

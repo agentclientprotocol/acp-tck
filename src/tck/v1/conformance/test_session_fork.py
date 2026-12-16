@@ -32,7 +32,7 @@ from typing import Any
 import pytest
 
 from tck.common.plugin import capability_is_supported
-from tck.v1.protocol import AUTHENTICATION_REQUIRED, RESOURCE_NOT_FOUND, STOP_REASONS
+from tck.v1.protocol import RESOURCE_NOT_FOUND, STOP_REASONS
 from tck.v1.validation import validate_agent_response
 
 from ._helpers import (
@@ -169,8 +169,7 @@ async def test_fork_of_unknown_session_gets_resource_not_found(agent_launch, age
         skip_if_version_mismatch(agent_initialize_result.result)
     async with connected_agent(agent_launch) as agent:
         reply = await fork_session(agent, _UNKNOWN_SOURCE_ID, tmp_path, timeout=agent_launch.default_timeout)
-        if reply.error_code == AUTHENTICATION_REQUIRED:
-            pytest.skip("session/fork returned -32000 (authentication required)")
+        skip_if_auth_required(reply.entry, "session/fork")
         error = reply.error
         assert error is not None, (
             f"session/fork of an unknown session should fail with -32002 and "

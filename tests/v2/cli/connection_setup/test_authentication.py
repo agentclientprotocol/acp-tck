@@ -578,3 +578,25 @@ def test_gated_by_auth_shared_connection_skip_is_marked_per_row_not_per_opener(t
         assert ("AUTH-GATED:" in message) == is_marked, f"{req_id}: {message}"
         assert "-32000" in message, f"{req_id}: {message}"
     assert report["verdict"]["blocked_by_auth"] is True, report["verdict"]
+
+
+def test_advisory_session_method_gated_by_auth_skips_unmarked_and_names_the_method(tmp_path):
+    """`session_methods_require_auth.py` answers `session/list` and `session/close` with `-32000`. Their
+    ADVISORY rows (ACP-LIST-210, ACP-CLOSE-003) SKIP with the hint, naming the method that was gated (not
+    `session/new`) and without `AUTH-GATED:`, so the verdict is not blocked."""
+    report_path = tmp_path / "report.json"
+    result = _run_cli(
+        FIXTURES_DIR_V2,
+        "session_methods_require_auth.py",
+        protocol_version=2,
+        k="test_list_sessions_most_recent_activity_first or test_close_unknown_session_succeeds",
+        report_json=str(report_path),
+    )
+    report = json.loads(report_path.read_text())
+    by_id = {r["id"]: r for r in report["requirements"]}
+    for req_id, method in (("ACP-LIST-210", "session/list"), ("ACP-CLOSE-003", "session/close")):
+        assert by_id[req_id]["status"] == "SKIPPED", f"{req_id}:\n{result.stdout}"
+        message = by_id[req_id]["tests"][0]["message"]
+        assert "AUTH-GATED:" not in message, f"{req_id}: {message}"
+        assert f"{method} returned -32000" in message and "--auth-method" in message, f"{req_id}: {message}"
+    assert report["verdict"]["blocked_by_auth"] is False, report["verdict"]

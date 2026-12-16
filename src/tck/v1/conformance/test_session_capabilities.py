@@ -1014,7 +1014,7 @@ async def _assert_existing_session_refused_with_system_prompt(
     async with connected_agent(agent_launch) as agent:
         req_id = await agent.send_request(method, {"sessionId": session_id, **base_params})
         control = await agent.wait_for_response(req_id, timeout=timeout)
-        skip_if_auth_gated(control)
+        skip_if_auth_gated(control, method)
         control_msg = control.parsed
         if not (isinstance(control_msg, dict) and "result" in control_msg):
             pytest.skip(
@@ -1026,7 +1026,7 @@ async def _assert_existing_session_refused_with_system_prompt(
             method, {"sessionId": session_id, **base_params, "systemPrompt": system_prompt}
         )
         entry = await agent.wait_for_response(req_id, timeout=timeout)
-        skip_if_auth_gated(entry)
+        skip_if_auth_gated(entry, method)
         msg = entry.parsed
         assert isinstance(msg, dict) and isinstance(msg.get("error"), dict), (
             f"{method} with {what} must return an error, got: {entry.text!r}"

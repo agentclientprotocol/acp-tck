@@ -8,9 +8,9 @@ import json
 import pytest
 
 from tck.common.harness import AgentTimeout
-from tck.v1.protocol import AUTHENTICATION_REQUIRED, INVALID_PARAMS, PROTOCOL_VERSION
+from tck.v1.protocol import INVALID_PARAMS, PROTOCOL_VERSION
 
-from ._helpers import connected_agent, skip_if_auth_gated, skip_if_version_mismatch
+from ._helpers import connected_agent, skip_if_auth_gated, skip_if_auth_required, skip_if_version_mismatch
 
 
 @pytest.mark.requirement("ACP-ERROR-001")
@@ -65,11 +65,10 @@ async def test_invalid_params_yield_invalid_params_error(agent_launch, agent_ini
     async with connected_agent(agent_launch) as agent:
         req_id = await agent.send_request("session/new", {"mcpServers": []})  # missing required cwd
         entry = await agent.wait_for_response(req_id, timeout=agent_launch.default_timeout)
+    skip_if_auth_required(entry, "session/new")
     msg = entry.parsed
     error = msg.get("error") if isinstance(msg, dict) else None
     code = error.get("code") if isinstance(error, dict) else None
-    if code == AUTHENTICATION_REQUIRED:
-        pytest.skip("session/new returned -32000 (authentication required) before checking params")
     assert code == INVALID_PARAMS, (
         f"session/new without cwd should fail with -32602 (Invalid params): {entry.text!r}"
     )

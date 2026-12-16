@@ -42,7 +42,7 @@ from tck.common.harness import AgentExited, AgentTimeout, Direction, TranscriptE
 from tck.common.plugin import capability_is_supported
 from tck.v2.validation import validate_agent_message, validate_agent_response
 
-from ..protocol import AUTHENTICATION_REQUIRED, INVALID_PARAMS, REQUEST_CANCELLED, RESOURCE_NOT_FOUND
+from ..protocol import INVALID_PARAMS, REQUEST_CANCELLED, RESOURCE_NOT_FOUND
 from ._helpers import (
     BACKGROUND_ID_FIELDS,
     JSON_NULL,
@@ -1444,8 +1444,7 @@ async def test_list_sessions_most_recent_activity_first(agent_launch, tmp_path, 
             page = await request_reply(
                 agent, "session/list", {} if cursor is None else {"cursor": cursor}, timeout=timeout
             )
-            if page.error_code == AUTHENTICATION_REQUIRED:
-                pytest.skip("session/list returned -32000 (authentication required)")
+            skip_if_auth_required(page.entry, "session/list")
             sessions = page.result.get("sessions") if page.result is not None else None
             if not isinstance(sessions, list):
                 pytest.skip(
@@ -1766,7 +1765,7 @@ async def test_close_unknown_session_succeeds(agent_launch):
         entry = await close_session(
             agent, f"tck-never-created-{uuid.uuid4().hex}", timeout=agent_launch.default_timeout
         )
-        skip_if_auth_gated(entry)
+        skip_if_auth_gated(entry, "session/close")
         _assert_close_succeeded_idempotently(entry, "a never-created session")
 
 
@@ -3114,7 +3113,7 @@ async def _assert_resume_refused(
         session_id = await new_session(agent, tmp_path, timeout=timeout)
     async with connected_agent(agent_launch) as agent:
         control, _updates = await resume_session(agent, session_id, tmp_path, timeout=timeout)
-        skip_if_auth_gated(control)
+        skip_if_auth_gated(control, "session/resume")
         control_msg = control.parsed
         if not (isinstance(control_msg, dict) and "result" in control_msg):
             pytest.skip(
@@ -3125,7 +3124,7 @@ async def _assert_resume_refused(
         entry, _updates = await resume_session(
             agent, session_id, tmp_path, system_prompt=system_prompt, timeout=timeout
         )
-        skip_if_auth_gated(entry)
+        skip_if_auth_gated(entry, "session/resume")
         msg = entry.parsed
         assert isinstance(msg, dict) and isinstance(msg.get("error"), dict), (
             f"session/resume with {what} must return an error, got: {entry.text!r}"

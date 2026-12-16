@@ -43,6 +43,7 @@ from ._helpers import (
     new_session,
     session_status,
     skip_if_auth_gated,
+    skip_if_auth_required,
     skip_if_version_mismatch,
 )
 
@@ -66,10 +67,9 @@ def _skip_on_version_mismatch(agent_initialize_result) -> None:
 
 
 def _assert_unknown_session_error(entry: TranscriptEntry, method: str, session_id: str) -> None:
+    skip_if_auth_required(entry, method)
     msg = entry.parsed
     error = msg.get("error") if isinstance(msg, dict) else None
-    if isinstance(error, dict) and error.get("code") == AUTHENTICATION_REQUIRED:
-        pytest.skip(f"{method} returned -32000 (authentication required) before checking the session")
     if not isinstance(error, dict):
         pytest.fail(
             f"{method} for an unknown session should fail with -32002 and "
@@ -326,7 +326,7 @@ async def test_unadvertised_gated_methods_get_method_not_found(
     async with connected_agent(agent_launch) as agent:
         session_id = await new_session(agent, tmp_path, timeout=agent_launch.default_timeout)
         problems = []
-        auth_required = []
+        auth_required: list[tuple[str, TranscriptEntry]] = []
         for method in unadvertised:
             entry = await _request(
                 agent,
@@ -338,12 +338,12 @@ async def test_unadvertised_gated_methods_get_method_not_found(
             if error is None:
                 problems.append(f"{method}: succeeded although not advertised")
             elif error.get("code") == AUTHENTICATION_REQUIRED:
-                auth_required.append(method)
+                auth_required.append((method, entry))
             elif error.get("code") != METHOD_NOT_FOUND:
                 problems.append(f"{method}: expected -32601, got {error.get('code')!r}")
     assert not problems, "unadvertised methods should get -32601 -- " + "; ".join(problems)
     if auth_required:
-        pytest.skip(f"{', '.join(auth_required)} returned -32000 (authentication required)")
+        skip_if_auth_required(auth_required[0][1], ", ".join(method for method, _ in auth_required))
 
 
 # --- ACP-ERROR-007: unknown mode / config option / value ---

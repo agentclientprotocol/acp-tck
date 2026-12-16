@@ -687,6 +687,7 @@ async def test_repeated_login_succeeds_and_leaves_status_unchanged(agent_launch)
             pytest.skip(f"the repeated auth/login did not answer within {timeout}s")
         repeat = Reply(entry)
         if repeat.error_code == AUTHENTICATION_REQUIRED:
+            # Stays a private SKIP: a failed login inside an authentication row never carries `AUTH-GATED:`.
             pytest.skip(f"the repeated auth/login was answered -32000 (failed or abandoned): {entry.text!r}")
         assert repeat.result is not None, (
             f"a second auth/login with the same methodId right after a successful one did not "

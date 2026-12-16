@@ -10,9 +10,16 @@ import pytest
 from tck.v1 import validation
 from tck.common.harness import AgentExited, AgentTimeout, Direction
 from tck.common.plugin import capability_is_supported
-from tck.v1.protocol import AUTHENTICATION_REQUIRED, STOP_REASONS, judge_w3c_meta
+from tck.v1.protocol import STOP_REASONS, judge_w3c_meta
 
-from ._helpers import connected_agent, new_session, quiet_period, run_prompt, skip_if_version_mismatch
+from ._helpers import (
+    connected_agent,
+    new_session,
+    quiet_period,
+    run_prompt,
+    skip_if_auth_required,
+    skip_if_version_mismatch,
+)
 
 
 @pytest.mark.requirement("ACP-EXT-001")
@@ -149,10 +156,8 @@ async def test_emitted_w3c_trace_meta_keys_are_well_formed(
     async with connected_agent(agent_launch) as agent:
         req_id = await agent.send_request("session/new", {"cwd": str(tmp_path), "mcpServers": []})
         entry = await agent.wait_for_response(req_id, timeout=agent_launch.default_timeout)
+        skip_if_auth_required(entry, "session/new")
         msg = entry.parsed
-        error = msg.get("error") if isinstance(msg, dict) else None
-        if isinstance(error, dict) and error.get("code") == AUTHENTICATION_REQUIRED:
-            pytest.skip("session/new returned -32000 (authentication required)")
         result = msg.get("result") if isinstance(msg, dict) else None
         session_id = result.get("sessionId") if isinstance(result, dict) else None
         if isinstance(session_id, str):

@@ -370,6 +370,26 @@ def test_gated_by_auth_marks_mandatory_rows_but_not_advisory_rows(tmp_path):
         assert "-32000" in message and "--auth-method" in message, f"{req_id}: {message}"
 
 
+def test_gated_by_auth_advisory_probe_skips_route_through_the_shared_helper(tmp_path):
+    """`gated_by_auth.py` without `--auth-method`: ACP-ERROR-002 and ACP-META-002 send their own
+    `session/new` (no shared setup helper) and get `-32000`. Both are ADVISORY, so they SKIP unmarked, with
+    the `--auth-method` hint `skip_if_auth_required` gives, and the verdict stays unblocked."""
+    report_path = tmp_path / "report.json"
+    result = _run_cli(
+        "gated_by_auth.py",
+        k="test_invalid_params_yield_invalid_params_error or test_emitted_w3c_trace_meta_keys_are_well_formed",
+        report_json=str(report_path),
+    )
+    report = json.loads(report_path.read_text())
+    by_id = {r["id"]: r for r in report["requirements"]}
+    for req_id in ("ACP-ERROR-002", "ACP-META-002"):
+        assert by_id[req_id]["status"] == "SKIPPED", f"{req_id}:\n{result.stdout}"
+        message = by_id[req_id]["tests"][0]["message"]
+        assert "AUTH-GATED:" not in message, f"{req_id}: {message}"
+        assert "session/new returned -32000" in message and "--auth-method" in message, f"{req_id}: {message}"
+    assert report["verdict"]["blocked_by_auth"] is False, report["verdict"]
+
+
 def test_gated_by_auth_advisory_rows_alone_do_not_block_the_verdict(tmp_path):
     """The same run, scoped to the ADVISORY rows only: every one SKIPs on the setup `-32000`, and none
     carries the marker, so `blocked_by_auth` stays false."""
