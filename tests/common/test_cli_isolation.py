@@ -30,7 +30,7 @@ def _assert_isolated(output: str, version: str) -> None:
     assert "configfile: pytest.ini" in output, output
     rootdir = next(line for line in output.splitlines() if line.startswith("rootdir: "))
     assert rootdir.replace("\\", "/").endswith(f"/tck/{version}/conformance"), output
-    assert not re.search(r"created: \d+/\d+ workers", output), output
+    assert not re.search(r"created: \d+/\d+ workers?", output), output
     assert "[gw" not in output, output
 
 

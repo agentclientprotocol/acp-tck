@@ -37,6 +37,8 @@ from ._helpers import (
     quiet_period,
     run_prompt,
     session_update_kind,
+    skip_if_auth_required,
+    skip_if_auth_required_msg,
     skip_if_version_mismatch,
 )
 from ._rewind_connection import RewindConnection, rewind_session
@@ -265,6 +267,7 @@ def rewind_only_fork_finding(connection: RewindConnection) -> str | None:
     if connection.fork_probe is None:
         return "session/fork at a rewind-only cursor got no response" if connection.unanswered == "fork" else None
     cursor, reply = connection.fork_probe
+    skip_if_auth_required(reply.entry, "session/fork")
     label = f"session/fork at cursor {cursor.cursor_id!r}, which advertises `rewind` but not `fork`"
     if reply.error_code == INVALID_PARAMS:
         return None
@@ -287,6 +290,7 @@ async def test_fork_with_unissued_cursor_id_is_rejected(request, agent_launch, a
     assert connection.fork is not None, "the fork probe was not sent although `fork` is advertised"
     _, response = connection.fork
     assert response is not None, "ACP-CURSOR-003: session/fork with an unissued `cursorId` got no response"
+    skip_if_auth_required_msg(response, "session/fork")
     error = response.get("error")
     assert isinstance(error, dict), (
         "ACP-CURSOR-003: session/fork with an unissued `cursorId` succeeded (the agent forked "

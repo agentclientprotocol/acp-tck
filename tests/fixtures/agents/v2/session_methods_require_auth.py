@@ -1,8 +1,14 @@
 #!/usr/bin/env python3
 """Conforming fixture, not a defect fixture: advertises one `authMethods` entry and lets `session/new`
 through, but answers every `session/list` and `session/close` with `-32000` (authentication
-required). Both are probed by ADVISORY rows only (`ACP-LIST-210`, `ACP-CLOSE-003`), so each SKIPs
-with the method named in the reason and without the `AUTH-GATED:` marker.
+required), which authentication.mdx:197 allows for any request except `initialize` and the `auth/*`
+ones.
+
+A full run without `--auth-method` has no FAIL. Each CAPABILITY row that needs one of the two
+methods (`ACP-LIST-001`/`002`/`003`/`203`/`204`/`205`, `ACP-CLOSE-001`/`002`/`203`, ...) SKIPs with the
+`AUTH-GATED:` marker and each ADVISORY row (`ACP-LIST-207`/`210`, `ACP-CLOSE-003`) SKIPs without it,
+naming the method. The marked SKIPs set `blocked_by_auth`, so the verdict is still NOT CONFORMANT
+("blocked by authentication"), as for `gated_by_auth.py`; that verdict reflects the SKIPs, not a defect.
 """
 
 import sys

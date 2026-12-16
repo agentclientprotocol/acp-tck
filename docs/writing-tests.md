@@ -108,6 +108,14 @@ A SKIP says "nothing was judged", so it must be honest.
   a verdict-deciding one if the ADVISORY row's SKIPs should stay unmarked. Use the shared helpers (`skip_if_auth_required`
   with the method that answered `-32000`) in every test rather than a private `-32000` SKIP; the one exception is a
   failed login inside an authentication row.
+  Any request except `initialize` and the `auth/*` ones may fail with `-32000` (v2 `authentication.mdx:197`), so a
+  row that asserts on the reply to a session method (`session/list`, `session/close`, `session/delete`,
+  `session/archive`, `session/resume`, `session/set_config_option`, `session/rewind`, `tool_call/cancel`, ...) or
+  to `session/prompt` routes that reply through `skip_if_auth_required` first, never straight into its assertion. In
+  v2 the helpers do it (`list_sessions`, `close_session`, `delete_session`, `set_config_option`, `resume_session`,
+  `run_prompt` for the prompt and for a non-prompt `on_action` request); a caller that judges the rest of its row without
+  that reply passes `skip_on_auth=False`. A call that runs inside a per-run shared connection must not SKIP there, so its
+  rows call `skip_if_auth_required` on the stored reply instead.
 - **`VERSION-MISMATCH:`** marks a test whose judgement depends on the agent speaking the targeted protocol version
   when it negotiated a different one (or rejected `initialize` with `-32022`). It sets
   `blocked_by_version_mismatch`, also forcing NOT CONFORMANT. Rows that judge only the negotiation outcome are
@@ -132,6 +140,9 @@ A SKIP says "nothing was judged", so it must be honest.
   docstring says its FAIL set holds "within its `-k` scope".
 - Cover both sides: `conforming.py` (or a fixture that advertises the capability) PASSes the row, and the defect
   fixture FAILs it.
+- A conforming fixture that answers some methods with `-32000` (`session_methods_require_auth.py`,
+  `methods_require_auth_full.py`, which gates the methods named in `TCK_FIXTURE_GATED_METHODS`) has no FAIL: the rows
+  that need a gated method SKIP. The marked SKIPs set `blocked_by_auth`, so its verdict is still NOT CONFORMANT.
 
 ### CLI test layout
 

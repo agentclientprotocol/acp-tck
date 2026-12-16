@@ -25,7 +25,7 @@ from tck.common.harness import Direction
 from tck.v1.protocol import INVALID_PARAMS, METHOD_NOT_FOUND
 
 from ._cursor_entities import reported_entity
-from ._helpers import Reply, Rewind, announced_cursors, session_update_kind
+from ._helpers import Reply, Rewind, announced_cursors, session_update_kind, skip_if_auth_required
 from ._rewind_connection import RewindConnection, rewind_session
 
 
@@ -61,6 +61,7 @@ def rejection_finding(label: str, rewind: Any) -> str | None:
     """`None` when `rewind` (a `send_rewind` outcome) is the `-32602` the docs require for `label`,
     else what the agent did instead."""
     reply = rewind.reply
+    skip_if_auth_required(reply.entry, "session/rewind")
     if _succeeded(reply):
         return f"{label}: succeeded instead of failing with -32602 (the agent rewound, or acted as if it had)"
     if reply.error_code == INVALID_PARAMS:
@@ -120,6 +121,7 @@ def rewound_finding(connection: RewindConnection) -> str | None:
 def _first_rewind(connection: RewindConnection, row: str):
     """The first rewind, SKIPping when it was not sent, got an error, or did not succeed."""
     rewind = _require(connection, connection.rewind, "rewind", row, "session/rewind at an announced `rewind` cursor")
+    skip_if_auth_required(rewind.reply.entry, "session/rewind")
     if not _succeeded(rewind.reply):
         pytest.skip(
             f"session/rewind at cursor {connection.target.cursor_id!r} {_describe(rewind.reply)}; the agent "

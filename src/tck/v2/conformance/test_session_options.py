@@ -73,7 +73,7 @@ async def _listed_ids(agent, cwd: Path, *, timeout: float) -> set[Any] | None:
     ids: set[Any] = set()
     cursor = None
     for _ in range(_MAX_LIST_PAGES):
-        entry = await list_sessions(agent, cwd=cwd, cursor=cursor, timeout=timeout)
+        entry = await list_sessions(agent, cwd=cwd, cursor=cursor, timeout=timeout, skip_on_auth=False)
         result = entry.parsed.get("result") if isinstance(entry.parsed, dict) else None
         sessions = result.get("sessions") if isinstance(result, dict) else None
         if not isinstance(sessions, list):
@@ -128,7 +128,7 @@ async def test_session_options_creates_resumes_and_notifies_nothing(agent_launch
     async with connected_agent(agent_launch) as agent:
         await _require_working_method(agent, tmp_path, timeout=timeout)
         session_id = await new_session(agent, tmp_path, timeout=timeout)
-        closed = _succeeded(await close_session(agent, session_id, timeout=timeout))
+        closed = _succeeded(await close_session(agent, session_id, timeout=timeout, skip_on_auth=False))
         await drain_quiet(agent, quiet_period(timeout))  # late setup traffic is not session/options'
         before = await _listed_ids(agent, tmp_path, timeout=timeout)
 
@@ -157,6 +157,7 @@ async def test_session_options_creates_resumes_and_notifies_nothing(agent_launch
                     "session/prompt", {"sessionId": session_id, "prompt": [{"type": "text", "text": "hi"}]}
                 )
                 prompt = await agent.wait_for_response(req_id, timeout=timeout)
+                skip_if_auth_required(prompt, "session/prompt")
                 error = _error(prompt)
                 if error is None or error.get("code") != RESOURCE_NOT_FOUND:
                     problems.append(

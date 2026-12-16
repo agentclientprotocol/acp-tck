@@ -1250,12 +1250,14 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "A `session/prompt` sent while the session's foreground work is active (on the "
             "first `running`/`requires_action` of a cancel-prompt turn) is not rejected: until "
             "the TCK's `session/cancel` it is either answered with a success (inserted right "
-            "away) or left pending (held). An error before the cancel FAILs, `-32800` included, "
-            "since nothing asked for cancellation. SKIPPED when the first prompt's work may "
-            "have ended before the agent read the second prompt."
+            "away: the response, or its `user_message` update, comes before the first work's "
+            "`idle`; the response itself may follow that `idle`) or left pending (held). An "
+            "error before the cancel FAILs, `-32800` included, since nothing asked for "
+            "cancellation. SKIPPED when the first prompt's work may have ended before the agent "
+            "read the second prompt."
         ),
         citation=_cite(
-            "docs/protocol/v2/draft/prompt-lifecycle.mdx:419,421"
+            "docs/protocol/v2/draft/prompt-lifecycle.mdx:371,407,419,421"
         ),
     ),
     Requirement(
@@ -1337,12 +1339,14 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "prompt is held while foreground work is active (the `ACP-PROMPT-209` scenario), get "
             "the same outcome: both succeed with one `messageId` and at most one message is "
             "inserted, or both get the same error (`-32800` after the TCK's `session/cancel`). A "
-            "mixed outcome, two inserted messages or one request left unanswered FAILs. SKIPPED "
-            "when the first work may have ended before the agent read the second prompt, when "
-            "the prompt was rejected (`ACP-PROMPT-209`'s finding) and when neither request was "
-            "answered (`ACP-CANCEL-214`'s)."
+            "mixed outcome, two inserted messages or one request left unanswered FAILs. Inserted "
+            "right away counts as in `ACP-PROMPT-209`: a success whose `user_message` update "
+            "came before the first work's `idle` is inserted even when the response follows that "
+            "`idle`. SKIPPED when the first work may have ended before the agent read the second "
+            "prompt, when the prompt was rejected (`ACP-PROMPT-209`'s finding) and when neither "
+            "request was answered (`ACP-CANCEL-214`'s)."
         ),
-        citation=_cite("docs/protocol/v2/draft/prompt-lifecycle.mdx:419-423,472,1471"),
+        citation=_cite("docs/protocol/v2/draft/prompt-lifecycle.mdx:371,407,419-423,472,1471"),
     ),
     Requirement(
         id="ACP-PROMPT-216",
@@ -2084,12 +2088,14 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         text=(
             "Record (never assert) whether a `session/prompt` sent during active foreground "
             "work (the `ACP-PROMPT-209` scenario) is inserted right away or held until "
-            "`session/cancel`, and how a held one is then answered. Which of the two an agent "
+            "`session/cancel`, and how a held one is then answered. Inserted right away "
+            "includes a success whose `user_message` update came before the first work's "
+            "`idle` although the response follows that `idle`. Which of the two an agent "
             "does, and whether inserting steers the current turn or starts the next, is up to "
             "the agent. SKIPPED when not exercised."
         ),
         citation=_cite(
-            "docs/protocol/v2/draft/prompt-lifecycle.mdx:419-423,1414-1415"
+            "docs/protocol/v2/draft/prompt-lifecycle.mdx:371,407,419-423,1414-1415"
         ),
     ),
     Requirement(

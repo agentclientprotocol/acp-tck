@@ -244,15 +244,20 @@ def skip_if_auth_gated(entry: TranscriptEntry, method: str = "session/new") -> N
     skip_if_auth_gated_msg(entry.parsed, method)
 
 
+def skip_if_auth_required_msg(msg: Any, method: str) -> None:
+    """Message-shaped core of `skip_if_auth_required()` below, for a response already parsed out of
+    its `TranscriptEntry`."""
+    error = msg.get("error") if isinstance(msg, dict) else None
+    if isinstance(error, dict) and error.get("code") == AUTHENTICATION_REQUIRED:
+        skip_if_auth_gated_msg(msg, method)
+        pytest.skip(f"{method} returned -32000 (authentication required)")
+
+
 def skip_if_auth_required(entry: TranscriptEntry, method: str) -> None:
     """SKIP when `entry` (the answer to `method`) is the `-32000` (authentication required) error:
     nothing was judged. Marks the SKIP `AUTH-GATED:` when `skip_if_auth_gated` does (see
     `auth_gate_prefix`)."""
-    msg = entry.parsed
-    error = msg.get("error") if isinstance(msg, dict) else None
-    if isinstance(error, dict) and error.get("code") == AUTHENTICATION_REQUIRED:
-        skip_if_auth_gated(entry, method)
-        pytest.skip(f"{method} returned -32000 (authentication required)")
+    skip_if_auth_required_msg(entry.parsed, method)
 
 
 async def new_session_result(
@@ -301,6 +306,7 @@ async def resume_session(
     mcp_servers: list[dict[str, Any]] | None = None,
     system_prompt: dict[str, Any] | None = None,
     timeout: float | None = None,
+    skip_on_auth: bool = True,
 ) -> tuple[TranscriptEntry, list[tuple[int, TranscriptEntry]]]:
     """Send `session/resume` and collect every `session/update` notification observed on the
     wire before its response arrives, in wire order -- this *is* the replay stream
@@ -309,7 +315,8 @@ async def resume_session(
     `run_prompt` there is no separate turn-end predicate to wait for, just the matching response.
 
     `replay_from` is sent verbatim -- even a malformed value, which `ACP-RESUME-208` probes on
-    purpose -- and omitted when `None`; `JSON_NULL` sends an explicit `null`.
+    purpose -- and omitted when `None`; `JSON_NULL` sends an explicit `null`. A `-32000` response
+    SKIPs (`skip_if_auth_required`) unless `skip_on_auth` is false (see `list_sessions`).
 
     Returns `(response_entry, updates)`. Any agent -> client request arriving meanwhile (none is
     expected during `session/resume`) is simply left unanswered in the transcript for the caller
@@ -344,6 +351,8 @@ async def resume_session(
         line_index = agent.transcript.index(entry)
         for msg in iter_messages(entry):
             if "method" not in msg and msg.get("id") == req_id:
+                if skip_on_auth:
+                    skip_if_auth_required(entry, "session/resume")
                 return entry, updates
             if msg.get("method") == "session/update":
                 updates.append((line_index, entry))
@@ -429,11 +438,14 @@ async def list_sessions(
     cursor: str | None = None,
     archived: Any = None,
     timeout: float | None = None,
+    skip_on_auth: bool = True,
 ) -> TranscriptEntry:
     """Send `session/list` and return its response entry (the caller inspects `.parsed` itself --
     unlike `new_session`, several tests need to see a raw error response too, e.g. a cursor round
     trip is out of scope but an empty-list-vs-error check is not). `archived` is the unstable
-    archive filter; omitted from the request when `None`."""
+    archive filter; omitted from the request when `None`. A `-32000` reply SKIPs
+    (`skip_if_auth_required`), as for the other session-method helpers below, unless
+    `skip_on_auth` is false: a caller that judges the rest of its row without this reply."""
     params: dict[str, Any] = {}
     if cwd is not None:
         params["cwd"] = str(cwd)
@@ -442,23 +454,32 @@ async def list_sessions(
     if cursor is not None:
         params["cursor"] = cursor
     req_id = await agent.send_request("session/list", params)
-    return await agent.wait_for_response(req_id, timeout=timeout)
+    entry = await agent.wait_for_response(req_id, timeout=timeout)
+    if skip_on_auth:
+        skip_if_auth_required(entry, "session/list")
+    return entry
 
 
 async def close_session(
-    agent: AgentProcess, session_id: str, *, timeout: float | None = None
+    agent: AgentProcess, session_id: str, *, timeout: float | None = None, skip_on_auth: bool = True
 ) -> TranscriptEntry:
-    """Send `session/close` for `session_id` and return its response entry."""
+    """Send `session/close` for `session_id` and return its response entry. A `-32000` reply SKIPs
+    unless `skip_on_auth` is false (see `list_sessions`)."""
     req_id = await agent.send_request("session/close", {"sessionId": session_id})
-    return await agent.wait_for_response(req_id, timeout=timeout)
+    entry = await agent.wait_for_response(req_id, timeout=timeout)
+    if skip_on_auth:
+        skip_if_auth_required(entry, "session/close")
+    return entry
 
 
 async def delete_session(
     agent: AgentProcess, session_id: str, *, timeout: float | None = None
 ) -> TranscriptEntry:
-    """Send `session/delete` for `session_id` and return its response entry."""
+    """Send `session/delete` for `session_id` and return its response entry. A `-32000` reply SKIPs."""
     req_id = await agent.send_request("session/delete", {"sessionId": session_id})
-    return await agent.wait_for_response(req_id, timeout=timeout)
+    entry = await agent.wait_for_response(req_id, timeout=timeout)
+    skip_if_auth_required(entry, "session/delete")
+    return entry
 
 
 async def set_config_option(
@@ -473,10 +494,12 @@ async def set_config_option(
     """Send `session/set_config_option` (
     `schema/v2/schema.unstable.json#/$defs/SetSessionConfigOptionRequest`:
     `sessionId`+`configId` plus a `type`/`value` pair, e.g. `type="boolean", value=True` or
-    `type="id", value=<SessionConfigValueId>`) and return its response entry."""
+    `type="id", value=<SessionConfigValueId>`) and return its response entry. A `-32000` reply SKIPs."""
     params = {"sessionId": session_id, "configId": config_id, "type": type, "value": value}
     req_id = await agent.send_request("session/set_config_option", params)
-    return await agent.wait_for_response(req_id, timeout=timeout)
+    entry = await agent.wait_for_response(req_id, timeout=timeout)
+    skip_if_auth_required(entry, "session/set_config_option")
+    return entry
 
 
 def assert_unknown_session_error(entry: TranscriptEntry, method: str, session_id: str) -> None:
@@ -608,6 +631,7 @@ async def _attempt_resumable_route(
     if isinstance(msg, dict) and isinstance(msg.get("error"), dict):
         code = msg["error"].get("code")
         await attempt_stack.aclose()
+        skip_if_auth_required(entry, "session/resume")
         if code == METHOD_NOT_FOUND:
             pytest.fail(
                 "session/resume answered -32601 Method not found -- session/resume is "
@@ -2486,7 +2510,8 @@ async def run_prompt(
     The response is only an acceptance receipt; the turn's end is learned from `state_update`s
     for `session_id` (a child session's states never count). The whole turn has
     one deadline of `timeout`, not one per wait; an agent that does not reach a turn end within
-    it raises `AgentTimeout`.
+    it raises `AgentTimeout`. A `-32000` answer to the prompt, or to the `on_action` request unless
+    that is a second `session/prompt`, SKIPs (`skip_if_auth_required`): nothing was judged.
 
     **Turn-end predicate.** `active` starts as "the session's last known state is `running` or
     `requires_action`" and becomes true on either state during the turn. Then, once the response
@@ -2745,6 +2770,15 @@ async def run_prompt(
         elif isinstance(raw_msg, dict):
             await _handle_message(entry, line_index)
 
+    def _skip_if_action_auth_required(entry: TranscriptEntry) -> None:
+        """SKIP when the `on_action` request was answered `-32000`: the turn it was meant to affect
+        runs on, so the driver would otherwise wait out the deadline. A second `session/prompt` is
+        not skipped: a `-32000` before insertion is one of its judged outcomes."""
+        sent = agent.transcript[action_sent_at_index].parsed if action_sent_at_index is not None else None
+        method = sent.get("method") if isinstance(sent, dict) else None
+        if isinstance(method, str) and method != "session/prompt":
+            skip_if_auth_required(entry, method)
+
     async def _handle_message(entry: TranscriptEntry, line_index: int) -> None:
         nonlocal response_entry, response_index, response_at, response_error, message_id
         nonlocal active, active_seen, requires_action_seen, last_state, provisional, early_idle
@@ -2755,6 +2789,7 @@ async def run_prompt(
         if entry.matches_id(prompt_id):
             response_entry, response_index, response_at = entry, line_index, loop.time()
             if "error" in msg:
+                skip_if_auth_required(entry, "session/prompt")
                 response_error = True
                 error_end_deadline = loop.time() + peek_timeout
             else:
@@ -2764,6 +2799,7 @@ async def run_prompt(
             return
         if action_id is not None and entry.matches_id(action_id):
             action_response = entry
+            _skip_if_action_auth_required(entry)
             return
 
         method = msg.get("method")

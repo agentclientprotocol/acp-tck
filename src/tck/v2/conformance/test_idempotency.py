@@ -226,9 +226,9 @@ async def test_idempotency_key_is_not_echoed(agent_launch, tmp_path):
         session_id = await new_session(agent, tmp_path, timeout=timeout)
         await _first_prompt(agent, session_id, key, timeout)
         await send_prompt_attempt(agent, session_id, _blocks(), idempotency_key=key, timeout=timeout)
-        await list_sessions(agent, cwd=tmp_path, timeout=timeout)
+        await list_sessions(agent, cwd=tmp_path, timeout=timeout, skip_on_auth=False)
         await resume_session(
-            agent, session_id, tmp_path, replay_from={"type": "start"}, timeout=timeout
+            agent, session_id, tmp_path, replay_from={"type": "start"}, timeout=timeout, skip_on_auth=False
         )
     echoed = [
         entry.text

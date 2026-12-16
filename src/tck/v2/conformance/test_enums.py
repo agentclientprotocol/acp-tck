@@ -42,7 +42,7 @@ from tck.common.harness import AgentExited, AgentTimeout
 from tck.v2.open_enums import OpenEnumScan
 from tck.v2.protocol import METHOD_NOT_FOUND
 
-from ._helpers import connected_agent, new_session, run_prompt
+from ._helpers import connected_agent, new_session, run_prompt, skip_if_auth_required
 
 _PROMPT_TEXT = "hi"
 
@@ -240,6 +240,7 @@ async def test_embedded_resource_without_text_or_blob_is_rejected(agent_launch, 
         )
         entry = await agent.wait_for_response(request_id, timeout=agent_launch.default_timeout)
 
+    skip_if_auth_required(entry, "session/prompt")
     msg = entry.parsed
     error = msg.get("error") if isinstance(msg, dict) else None
     assert isinstance(error, dict), (

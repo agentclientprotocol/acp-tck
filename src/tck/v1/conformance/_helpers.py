@@ -162,7 +162,11 @@ def skip_if_auth_gated(entry: TranscriptEntry, method: str = "session/new") -> N
     `-32000` has no defined remedy; left as an ordinary, un-excused failure (see
     `ACP-AUTH-005`), not something the TCK can route around.
     """
-    msg = entry.parsed
+    skip_if_auth_gated_msg(entry.parsed, method)
+
+
+def skip_if_auth_gated_msg(msg: Any, method: str = "session/new") -> None:
+    """`skip_if_auth_gated` for a response already parsed out of its `TranscriptEntry`."""
     if not (
         isinstance(msg, dict)
         and isinstance(msg.get("error"), dict)
@@ -179,15 +183,19 @@ def skip_if_auth_gated(entry: TranscriptEntry, method: str = "session/new") -> N
     )
 
 
+def skip_if_auth_required_msg(msg: Any, method: str) -> None:
+    """`skip_if_auth_required` for a response already parsed out of its `TranscriptEntry`."""
+    error = msg.get("error") if isinstance(msg, dict) else None
+    if isinstance(error, dict) and error.get("code") == AUTHENTICATION_REQUIRED:
+        skip_if_auth_gated_msg(msg, method)
+        pytest.skip(f"{method} returned -32000 (authentication required)")
+
+
 def skip_if_auth_required(entry: TranscriptEntry, method: str) -> None:
     """SKIP when `entry` (the answer to `method`) is the `-32000` (authentication required) error:
     nothing was judged. Marks the SKIP `AUTH-GATED:` when `skip_if_auth_gated` does (see
     `auth_gate_prefix`)."""
-    msg = entry.parsed
-    error = msg.get("error") if isinstance(msg, dict) else None
-    if isinstance(error, dict) and error.get("code") == AUTHENTICATION_REQUIRED:
-        skip_if_auth_gated(entry, method)
-        pytest.skip(f"{method} returned -32000 (authentication required)")
+    skip_if_auth_required_msg(entry.parsed, method)
 
 
 async def new_session(agent: AgentProcess, cwd: Path, *, timeout: float | None = None) -> str:
@@ -547,6 +555,7 @@ async def run_prompt(
         if not isinstance(msg, dict):
             return None
         if entry.matches_id(prompt_id):
+            skip_if_auth_required(entry, "session/prompt")
             if action_id is not None and action_response is None:
                 # The prompt's own response arrived before the `on_action` request's response --
                 # a valid ordering (no claim is made about relative order). Give the action's
@@ -570,6 +579,10 @@ async def run_prompt(
             )
         if action_id is not None and entry.matches_id(action_id):
             action_response = entry
+            sent = agent.transcript[action_sent_at_index].parsed if action_sent_at_index is not None else None
+            action_method = sent.get("method") if isinstance(sent, dict) else None
+            if isinstance(action_method, str) and action_method != "session/prompt":
+                skip_if_auth_required(entry, action_method)  # the turn runs on, so it would time out
             return None
 
         index = agent.transcript.index(entry)

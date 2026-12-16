@@ -31,6 +31,7 @@ from ._helpers import (
     quiet_period,
     session_update_kind,
     skip_if_auth_gated,
+    skip_if_auth_required,
 )
 
 
@@ -97,6 +98,7 @@ async def test_set_mode_succeeds_and_update_uses_currentModeId(agent_launch, tmp
             "session/set_mode", {"sessionId": session_id, "modeId": target_mode_id}
         )
         entry = await agent.wait_for_response(req_id, timeout=agent_launch.default_timeout)
+        skip_if_auth_required(entry, "session/set_mode")
         msg = entry.parsed
         assert isinstance(msg, dict) and "result" in msg, (
             f"session/set_mode did not succeed: {entry.text!r}"
@@ -211,6 +213,7 @@ async def test_set_config_option_returns_the_complete_list(agent_launch, tmp_pat
 
         req_id = await agent.send_request("session/set_config_option", params)
         entry = await agent.wait_for_response(req_id, timeout=agent_launch.default_timeout)
+        skip_if_auth_required(entry, "session/set_config_option")
         msg = entry.parsed
         assert isinstance(msg, dict) and isinstance(msg.get("result"), dict), (
             f"session/set_config_option did not succeed: {entry.text!r}"

@@ -132,6 +132,7 @@ async def test_prompt_closed_session_gets_resource_not_found(
         session_id = await new_session(agent, tmp_path, timeout=agent_launch.default_timeout)
         close_id = await agent.send_request("session/close", {"sessionId": session_id})
         close_entry = await agent.wait_for_response(close_id, timeout=agent_launch.default_timeout)
+        skip_if_auth_required(close_entry, "session/close")
         close_msg = close_entry.parsed
         if not (isinstance(close_msg, dict) and "result" in close_msg):
             pytest.skip(f"session/close did not succeed, so no closed session to probe: {close_entry.text!r}")

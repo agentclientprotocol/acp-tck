@@ -677,17 +677,6 @@ async def test_cancel_answers_a_held_prompt_request_cancelled(
         cancel_entry = agent.transcript[scenario.turn.cancelled_at_index]
         msg = response.parsed if isinstance(response.parsed, dict) else {}
         if "result" in msg:
-            result = msg["result"]
-            message_id = result.get("messageId") if isinstance(result, dict) else None
-            echoed_before_cancel = isinstance(message_id, str) and any(
-                isinstance(update := _session_update(entry, session_id), dict)
-                and update.get("sessionUpdate") in ("user_message", "user_message_chunk")
-                and update.get("messageId") == message_id
-                for entry in agent.transcript[: scenario.turn.cancelled_at_index]
-                if entry.direction is Direction.RECEIVED
-            )
-            if echoed_before_cancel:
-                pytest.skip("the second prompt was inserted before session/cancel, not held")
             elapsed_ms = (response.timestamp - cancel_entry.timestamp) * 1000
             record_property("acp_tck_held_prompt_success_ms", f"{elapsed_ms:.0f}")
             if elapsed_ms < race_window * 1000:
@@ -892,7 +881,7 @@ async def test_cancel_with_no_foreground_work_behaviour(agent_launch, tmp_path, 
             return
         closed_id = await new_session(agent, tmp_path, timeout=timeout)
         try:
-            closed = await close_session(agent, closed_id, timeout=timeout)
+            closed = await close_session(agent, closed_id, timeout=timeout, skip_on_auth=False)
         except AgentTimeout:
             closed = None
         if closed is not None and isinstance(closed.parsed, dict) and "result" in closed.parsed:

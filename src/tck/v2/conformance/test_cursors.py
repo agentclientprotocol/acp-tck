@@ -48,6 +48,8 @@ from ._helpers import (
     resume_session,
     run_prompt,
     session_updates,
+    skip_if_auth_required,
+    skip_if_auth_required_msg,
 )
 from ._rewind_connection import RewindExchange, rewind_exchange
 
@@ -102,7 +104,7 @@ async def _make_connection(agent_launch, init_result, tmp_path) -> CursorsConnec
             before = len(agent.transcript)
             try:
                 response, _updates = await resume_session(
-                    agent, session_id, tmp_path, replay_from={"type": "start"}, timeout=timeout
+                    agent, session_id, tmp_path, replay_from={"type": "start"}, timeout=timeout, skip_on_auth=False
                 )
             except (AgentTimeout, AgentExited):
                 starts.append((_request_index(agent.transcript, before, "session/resume"), False))
@@ -294,6 +296,7 @@ def rewind_only_fork_finding(exchange: RewindExchange) -> str | None:
     if exchange.fork_probe is None:
         return "session/fork at a rewind-only cursor got no response" if exchange.unanswered == "fork" else None
     cursor, reply = exchange.fork_probe
+    skip_if_auth_required(reply.entry, "session/fork")
     label = f"session/fork at cursor {cursor.cursor_id!r}, which advertises `rewind` but not `fork`"
     if reply.error_code == INVALID_PARAMS:
         return None
@@ -317,6 +320,7 @@ async def test_fork_with_unissued_cursor_id_is_rejected(request, agent_launch, a
     assert connection.fork is not None, "the fork probe was not sent although `fork` is advertised"
     _, response = connection.fork
     assert response is not None, "ACP-CURSOR-003: session/fork with an unissued `cursorId` got no response"
+    skip_if_auth_required_msg(response, "session/fork")
     error = response.get("error")
     assert isinstance(error, dict), (
         "ACP-CURSOR-003: session/fork with an unissued `cursorId` succeeded (the agent forked "

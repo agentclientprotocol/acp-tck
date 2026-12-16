@@ -148,13 +148,13 @@ fi
 if wants testy_v2; then
   # Built into an isolated --target-dir, never the checkout's own target/debug/testy: a
   # *dual*-feature build (v1 + unstable_protocol_v2, picking the route per-connection from the
-  # client's own `initialize`) does NOT reproduce the v1-only build's ACP-INIT-003 baseline
+  # client's own `initialize`) does NOT reproduce the v1-only build's ACP-INIT-003 result
   # unchanged. The v1 ACP-INIT-003 probe sends an `info` object alongside the unsupported
-  # `protocolVersion: 65535`, which a dual-feature router accepts as valid v2 params and happily
-  # routes to (and correctly answers from) its v2 agent -- so the same probe that FAILs against
-  # a strict v1-only build actually PASSes against the dual build, for an entirely different
-  # reason having nothing to do with the v1 agent's own conformance. Building the v2 leg into
-  # its own --target-dir keeps the v1 leg's binary (and its documented baseline) untouched.
+  # `protocolVersion: 65535`, which a dual-feature router accepts as valid v2 params and
+  # routes to its v2 agent, not to the v1 agent that answers 1 in the v1-only build (the
+  # `testy=` baseline below) -- a different path, nothing to do with the v1 agent's own
+  # conformance. Building the v2 leg into its own --target-dir keeps the v1 leg's binary (and
+  # its documented baseline) untouched.
   echo "== Building testy (--no-default-features --features unstable_protocol_v2) from $ACP_RUST_SDK ==" >&2
   TESTY_V2_TARGET_DIR="$OUT_DIR/target-v2"
   (
@@ -204,9 +204,9 @@ if [ "$RUN_SUMMARY" = "1" ]; then
     #     requesting 2 is answered by the v1 implementation selecting 1 instead of 2.
     # Both are deterministic (6/6 runs). The old ACP-INIT-205/206 flakiness (testy exiting before
     # flushing its error reply) is gone: the router keeps the connection open after a rejection.
-    # testy_v2 has no CAPABILITY or ADVISORY FAILs: since Rust SDK v5.9.0 it honors
-    # `PromptRequest.idempotencyKey` (ACP-PROMPT-212..215 PASS; v5.3.0 ignored it) and sends
-    # `replay_complete` (ACP-RESUME-218 PASS).
+    # testy_v2 has no CAPABILITY or ADVISORY FAILs: at Rust SDK v5.9.0 it honors
+    # `PromptRequest.idempotencyKey` (ACP-PROMPT-212..215 PASS; v5.3.0 ignored it), and it sends
+    # `replay_complete` at both v5.3.0 and v5.9.0 (ACP-RESUME-218 PASS).
     #
     # python_v2_agent (repo-authored fixture, see `python_v2_agent.py` docstring), all from the
     # Python SDK's v2 runtime, which the fixture delegates framing and validation to:

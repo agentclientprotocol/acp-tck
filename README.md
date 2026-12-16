@@ -158,7 +158,8 @@ an ordinary prompt; `ACP-RESUME-223`, `225` and `226` then need a child to judge
 Authenticates with this method id (one advertised in `initialize`'s `authMethods`) right after `initialize`, before any
 session-dependent test runs. Needed for any agent that gates `session/new` behind authentication - without it,
 session-dependent tests report `SKIPPED` with an "AUTH-GATED" hint and the run is forced `NOT CONFORMANT`, since those
-requirements were never actually exercised.
+requirements were never actually exercised. The same holds for an agent that gates only some requests (such as
+`session/list`) with `-32000`: the rows that need them SKIP, they do not FAIL.
 ADVISORY and INFORMATIONAL rows SKIP for the same reason without the `AUTH-GATED` marker, so they never force
 that verdict.
 

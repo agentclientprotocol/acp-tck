@@ -1788,6 +1788,7 @@ async def test_prompt_pending_at_close_is_answered(
         )
         await agent.send_request("session/close", {"sessionId": session_id})
         entry = await agent.wait_for_response(prompt_id, timeout=agent_launch.default_timeout)
+        skip_if_auth_required(entry, "session/prompt")
         msg = entry.parsed
         result = msg.get("result") if isinstance(msg, dict) else None
         error = msg.get("error") if isinstance(msg, dict) else None
@@ -2033,7 +2034,9 @@ def _view_ids(sessions: list[dict[str, Any]]) -> list[Any]:
 
 async def _archive_call(agent, method: str, session_id: str, *, timeout: float) -> TranscriptEntry:
     req_id = await agent.send_request(method, {"sessionId": session_id})
-    return await agent.wait_for_response(req_id, timeout=timeout)
+    entry = await agent.wait_for_response(req_id, timeout=timeout)
+    skip_if_auth_required(entry, method)
+    return entry
 
 
 def _has_result(entry: TranscriptEntry) -> bool:
@@ -2052,7 +2055,7 @@ async def _delete_quietly(agent, session_id: str, init_result, *, timeout: float
     outcome is ignored: `ACP-DELETE-*` judge `session/delete`."""
     if init_result is None or not capability_is_supported(init_result, "capabilities.session.delete"):
         return
-    with contextlib.suppress(AgentTimeout, AgentExited):
+    with contextlib.suppress(AgentTimeout, AgentExited, pytest.skip.Exception):
         await delete_session(agent, session_id, timeout=timeout)
 
 
@@ -2615,7 +2618,7 @@ async def _best_effort(awaitable) -> None:
     only wants the traffic they produce."""
     try:
         await awaitable
-    except AgentTimeout:
+    except (AgentTimeout, pytest.skip.Exception):  # a `-32000` reply SKIPs in the helpers, not here
         pass
 
 
@@ -2751,6 +2754,7 @@ async def test_forked_session_can_be_prompted_without_resume(agent_launch, tmp_p
     async with connected_agent(agent_launch) as agent:
         source_id = await new_session(agent, tmp_path, timeout=agent_launch.default_timeout)
         reply = await fork_session(agent, source_id, tmp_path, timeout=agent_launch.default_timeout)
+        skip_if_auth_required(reply.entry, "session/fork")
         forked_id = reply.result.get("sessionId") if reply.result is not None else None
         if not isinstance(forked_id, str) or not forked_id or forked_id == source_id:
             pytest.skip("prerequisite not met: session/fork gave no new sessionId -- see ACP-FORK-001")
@@ -2780,6 +2784,7 @@ async def test_fork_of_unknown_session_is_not_found(agent_launch, tmp_path):
     unknown_id = "_tck_never_created_session"
     async with connected_agent(agent_launch) as agent:
         reply = await fork_session(agent, unknown_id, tmp_path, timeout=agent_launch.default_timeout)
+        skip_if_auth_required(reply.entry, "session/fork")
         assert_unknown_session_error(reply.entry, "session/fork", unknown_id)
 
 
@@ -2800,6 +2805,7 @@ async def test_fork_of_closed_listed_session_succeeds(agent_launch, tmp_path):
         if source_id not in _listed_ids(listing):
             pytest.skip("session/list does not report the closed session in the first place")
         reply = await fork_session(agent, source_id, tmp_path, timeout=timeout)
+        skip_if_auth_required(reply.entry, "session/fork")
         assert reply.result is not None, (
             f"session/fork of a closed, still-listed session did not succeed: {reply.entry.text!r}"
         )
@@ -2823,6 +2829,7 @@ async def test_fork_carries_the_config_options_session_new_carried(agent_launch,
         if not (isinstance(created.get("configOptions"), list) and created["configOptions"]):
             pytest.skip("session/new carried no configOptions")
         reply = await fork_session(agent, created["sessionId"], tmp_path, timeout=timeout)
+        skip_if_auth_required(reply.entry, "session/fork")
         if reply.result is None:
             pytest.skip(f"session/fork of the just-created session did not succeed: {reply.entry.text!r}")
         options = reply.result.get("configOptions")
@@ -2991,6 +2998,7 @@ async def test_fork_does_not_inherit_background_work(agent_launch, tmp_path):
         if not inherited:
             pytest.skip("the source session had no listed background work at fork time")
         reply = await fork_session(agent, source_id, tmp_path, timeout=timeout)
+        skip_if_auth_required(reply.entry, "session/fork")
         forked_id = reply.result.get("sessionId") if reply.result is not None else None
         if not isinstance(forked_id, str) or not forked_id or forked_id == source_id:
             pytest.skip("prerequisite not met: session/fork gave no new sessionId -- see ACP-FORK-001")

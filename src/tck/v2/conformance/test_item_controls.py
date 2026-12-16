@@ -76,6 +76,7 @@ from ._helpers import (
     assert_unknown_session_error,
     drive_item_cancel,
     new_session,
+    skip_if_auth_required_msg,
     v2_only_agent,
 )
 
@@ -121,8 +122,14 @@ def _skip_unless_exercised(result: ItemCancel, noun: str) -> None:
         )
 
 
+def _skip_if_auth_error(error: dict[str, Any] | None, method: str) -> None:
+    """SKIP on a `-32000` answer to `method` (`skip_if_auth_required_msg`)."""
+    skip_if_auth_required_msg({"error": error}, method)
+
+
 def _judge_accepted(result: ItemCancel, noun: str, method: str, response_def: str) -> None:
     _skip_unless_exercised(result, noun)
+    _skip_if_auth_error(result.error, method)
     assert result.outcome != "rejected", (
         f"{method} for {noun} {result.item_id!r}, which advertises capabilities.cancel and had no "
         f"final update, was answered with an error: {result.error!r}"
@@ -194,6 +201,7 @@ def _judge_rejected(probe: FollowUpCancel, method: str, target: str, case: str, 
     `case` why the agent must reject it, `not_sent` why it was not made."""
     if probe.outcome == "none":
         pytest.skip(not_sent)
+    _skip_if_auth_error(probe.error, method)
     assert probe.outcome != "unanswered", f"{method} for {target} got no response within the timeout"
     assert probe.outcome == "error", (
         f"{method} for {target} was answered with a result {probe.result!r}; the agent responds "
@@ -205,6 +213,7 @@ def _judge_code(probe: FollowUpCancel, method: str, target: str) -> None:
     """The ADVISORY code row (`-205`/`-207`/`-209`) of a further request."""
     if probe.outcome != "error":
         pytest.skip(f"{method} for {target} was not rejected -- see its rejection row")
+    _skip_if_auth_error(probe.error, method)
     code = probe.error.get("code") if isinstance(probe.error, dict) else None
     assert code == INVALID_PARAMS, (
         f"{method} for {target} {probe.item_id!r} was rejected with {probe.error!r}; the agent "
@@ -478,6 +487,7 @@ def _judge_unknown_session(probe: FollowUpCancel, noun: str, method: str) -> Non
         f"{method} for {noun} {probe.item_id!r} in an unknown session got no response within the timeout"
     )
     assert probe.response is not None
+    _skip_if_auth_error(probe.error, method)
     assert_unknown_session_error(probe.response, method, UNKNOWN_SESSION_ID)
 
 

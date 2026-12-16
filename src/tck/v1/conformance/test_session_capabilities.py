@@ -57,6 +57,7 @@ async def test_load_succeeds_and_validates(agent_launch, tmp_path):
         # A load may legitimately replay history before its response -- drain it like
         # `run_prompt` does, rather than assuming the very next line is the response.
         entry = await agent.wait_for_response(req_id, timeout=agent_launch.default_timeout)
+        skip_if_auth_required(entry, "session/load")
         msg = entry.parsed
         assert isinstance(msg, dict) and "result" in msg, (
             f"session/load did not succeed: {entry.text!r}"
@@ -84,6 +85,7 @@ async def test_load_replays_before_responding_and_nothing_after(agent_launch, tm
             {"sessionId": session_id, "cwd": str(tmp_path), "mcpServers": []},
         )
         entry = await agent.wait_for_response(req_id, timeout=agent_launch.default_timeout)
+        skip_if_auth_required(entry, "session/load")
         msg = entry.parsed
         assert isinstance(msg, dict) and "result" in msg, (
             f"session/load did not succeed: {entry.text!r}"
@@ -116,6 +118,7 @@ async def test_load_empty_result_is_object_not_null(agent_launch, tmp_path):
             {"sessionId": session_id, "cwd": str(tmp_path), "mcpServers": []},
         )
         entry = await agent.wait_for_response(req_id, timeout=agent_launch.default_timeout)
+        skip_if_auth_required(entry, "session/load")
         msg = entry.parsed
         assert isinstance(msg, dict) and "result" in msg, (
             f"session/load did not succeed: {entry.text!r}"
@@ -139,6 +142,7 @@ async def test_resume_succeeds_and_validates(agent_launch, tmp_path):
             "session/resume", {"sessionId": session_id, "cwd": str(tmp_path), "mcpServers": []}
         )
         entry = await agent.wait_for_response(req_id, timeout=agent_launch.default_timeout)
+        skip_if_auth_required(entry, "session/resume")
         msg = entry.parsed
         assert isinstance(msg, dict) and "result" in msg, (
             f"session/resume did not succeed: {entry.text!r}"
@@ -164,6 +168,7 @@ async def test_resume_sends_no_history_before_responding(agent_launch, tmp_path)
             "session/resume", {"sessionId": session_id, "cwd": str(tmp_path), "mcpServers": []}
         )
         entry = await agent.wait_for_response(req_id, timeout=agent_launch.default_timeout)
+        skip_if_auth_required(entry, "session/resume")
         msg = entry.parsed
         assert isinstance(msg, dict) and "result" in msg, (
             f"session/resume did not succeed: {entry.text!r}"
@@ -192,6 +197,7 @@ async def test_list_succeeds_and_validates(agent_launch, tmp_path):
 
         req_id = await agent.send_request("session/list", {})
         entry = await agent.wait_for_response(req_id, timeout=agent_launch.default_timeout)
+        skip_if_auth_required(entry, "session/list")
         msg = entry.parsed
         assert isinstance(msg, dict) and "result" in msg, (
             f"session/list did not succeed: {entry.text!r}"
@@ -215,6 +221,7 @@ async def test_list_with_unmatched_cwd_filter_returns_empty_array(agent_launch, 
 
         req_id = await agent.send_request("session/list", {"cwd": str(empty_dir)})
         entry = await agent.wait_for_response(req_id, timeout=agent_launch.default_timeout)
+        skip_if_auth_required(entry, "session/list")
         msg = entry.parsed
         assert isinstance(msg, dict) and "result" in msg, (
             f"session/list did not succeed: {entry.text!r}"
@@ -330,6 +337,7 @@ async def _close_then_delete(
     if can_close:
         close_id = await agent.send_request("session/close", {"sessionId": session_id})
         close_entry = await agent.wait_for_response(close_id, timeout=timeout)
+        skip_if_auth_required(close_entry, "session/close")
         close_msg = close_entry.parsed
         if not (isinstance(close_msg, dict) and "result" in close_msg):
             pytest.skip(
@@ -338,6 +346,7 @@ async def _close_then_delete(
             )
     req_id = await agent.send_request("session/delete", {"sessionId": session_id})
     entry = await agent.wait_for_response(req_id, timeout=timeout)
+    skip_if_auth_required(entry, "session/delete")
     msg = entry.parsed
     error = msg.get("error") if isinstance(msg, dict) else None
     refused = isinstance(error, dict) and "result" not in msg
@@ -392,6 +401,7 @@ async def test_delete_unknown_session_succeeds_silently(agent_launch):
             "session/delete", {"sessionId": "tck-never-created-session"}
         )
         entry = await agent.wait_for_response(req_id, timeout=agent_launch.default_timeout)
+        skip_if_auth_required(entry, "session/delete")
         msg = entry.parsed
         assert isinstance(msg, dict) and "result" in msg, (
             f"deleting an unknown sessionId should succeed silently, got: {entry.text!r}"
@@ -439,6 +449,7 @@ async def test_deleted_session_is_absent_from_list(agent_launch, agent_initializ
                 params["cursor"] = cursor
             req_id = await agent.send_request("session/list", params)
             entry = await agent.wait_for_response(req_id, timeout=agent_launch.default_timeout)
+            skip_if_auth_required(entry, "session/list")
             msg = entry.parsed
             assert isinstance(msg, dict) and isinstance(msg.get("result"), dict), (
                 f"session/list did not succeed: {entry.text!r}"
@@ -494,6 +505,7 @@ async def _list_sessions(agent, cwd, archived, *, timeout: float) -> list[dict]:
             params["cursor"] = cursor
         req_id = await agent.send_request("session/list", params)
         entry = await agent.wait_for_response(req_id, timeout=timeout)
+        skip_if_auth_required(entry, "session/list")
         msg = entry.parsed
         assert isinstance(msg, dict) and isinstance(msg.get("result"), dict), (
             f"session/list (archived={archived!r}) did not succeed: {entry.text!r}"
@@ -514,7 +526,9 @@ def _ids(sessions: list[dict]) -> list:
 
 async def _archive_call(agent, method: str, session_id: str, *, timeout: float):
     req_id = await agent.send_request(method, {"sessionId": session_id})
-    return await agent.wait_for_response(req_id, timeout=timeout)
+    entry = await agent.wait_for_response(req_id, timeout=timeout)
+    skip_if_auth_required(entry, method)
+    return entry
 
 
 def _assert_archive_succeeded(entry, method: str, what: str) -> None:
@@ -741,6 +755,7 @@ async def test_close_idle_session_succeeds(agent_launch, tmp_path):
 
         req_id = await agent.send_request("session/close", {"sessionId": session_id})
         entry = await agent.wait_for_response(req_id, timeout=agent_launch.default_timeout)
+        skip_if_auth_required(entry, "session/close")
         msg = entry.parsed
         assert isinstance(msg, dict) and "result" in msg, (
             f"session/close did not succeed: {entry.text!r}"
@@ -751,7 +766,9 @@ async def test_close_idle_session_succeeds(agent_launch, tmp_path):
 
 async def _close(agent, session_id: str, *, timeout: float):
     req_id = await agent.send_request("session/close", {"sessionId": session_id})
-    return await agent.wait_for_response(req_id, timeout=timeout)
+    entry = await agent.wait_for_response(req_id, timeout=timeout)
+    skip_if_auth_required(entry, "session/close")
+    return entry
 
 
 def _assert_close_succeeded_idempotently(entry, what: str) -> None:
@@ -836,6 +853,7 @@ async def test_close_in_flight_prompt_resolves_cancelled(
                 "close-cancellation not exercised: prompt turn completed before session/close "
                 "could be sent"
             )
+        skip_if_auth_required(close_response_entry, "session/close")
         close_msg = close_response_entry.parsed
         if not (isinstance(close_msg, dict) and "result" in close_msg):
             # An error-shaped session/close response is ACP-CLOSE-001's finding to make, not

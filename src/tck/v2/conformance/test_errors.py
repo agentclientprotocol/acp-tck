@@ -14,9 +14,10 @@
   session gets the same `-32002` error. Unlike the probes above it sends no `session/new`, so a `-32000`
   reply SKIPs, with `AUTH-GATED:` as for any CAPABILITY row.
 
-The MUSTs name their codes, so they are asserted. A `-32000` reply to an unknown-session probe is
-not excused: the probes run after `session/new` (and `auth/login`, if `--auth-method` was given),
-so authentication has already happened.
+The MUSTs name their codes, so they are asserted. A `-32000` reply to an unknown-session probe
+SKIPs (`skip_if_auth_required`, `AUTH-GATED:` as for any CAPABILITY row): any request except
+`initialize` and the `auth/*` ones may fail with `-32000` (authentication.mdx:197), so nothing was
+judged.
 
 Some probes break a client rule (naming an unadvertised method, a non-JSON line) because the spec
 defines the agent's answer; ids the TCK invents are `_tck`-prefixed or `tck-` ids that no agent can
@@ -90,6 +91,7 @@ async def test_prompt_never_created_session_gets_resource_not_found(agent_launch
             {"sessionId": _UNKNOWN_SESSION_ID, "prompt": _PROMPT},
             timeout=agent_launch.default_timeout,
         )
+        skip_if_auth_required(entry, "session/prompt")
         assert_unknown_session_error(entry, "session/prompt", _UNKNOWN_SESSION_ID)
 
 
@@ -111,6 +113,7 @@ async def test_prompt_closed_session_gets_resource_not_found(agent_launch, tmp_p
             {"sessionId": session_id, "prompt": _PROMPT},
             timeout=agent_launch.default_timeout,
         )
+        skip_if_auth_required(entry, "session/prompt")
         assert_unknown_session_error(entry, "session/prompt", session_id)
 
 

@@ -450,3 +450,71 @@ def test_gated_by_auth_shared_connection_skip_is_marked_per_row_not_per_opener(t
         assert ("AUTH-GATED:" in message) == is_marked, f"{req_id}: {message}"
         assert "-32000" in message, f"{req_id}: {message}"
     assert report["verdict"]["blocked_by_auth"] is True, report["verdict"]
+
+
+def test_session_methods_require_auth_full_run_has_no_fail_and_marks_capability_skips(tmp_path):
+    """A full (unscoped) run against `session_methods_require_auth.py` without `--auth-method`: the
+    rows that need the gated `session/list`/`session/close`/`session/load`/`session/resume` SKIP
+    instead of FAILing on the `-32000` (error.mdx:34). CAPABILITY rows carry `AUTH-GATED:`, ADVISORY
+    ones do not, so the verdict is NOT CONFORMANT solely through `blocked_by_auth`, never through a
+    FAIL."""
+    report_path = tmp_path / "report.json"
+    result = _run_cli("session_methods_require_auth.py", report_json=str(report_path))
+    statuses = _table_statuses(result.stdout)
+    fails = {req_id for req_id, status in statuses.items() if status == "FAIL"}
+    assert not fails, f"{fails}:\n{result.stdout}"
+    report = json.loads(report_path.read_text())
+    assert report["verdict"]["blocked_by_auth"] is True, report["verdict"]
+    assert report["verdict"]["conformant"] is False, report["verdict"]
+    assert "blocked by authentication" in result.stdout, result.stdout
+    by_id = {r["id"]: r for r in report["requirements"]}
+    marked = (
+        "ACP-LIST-001",
+        "ACP-LIST-002",
+        "ACP-LOAD-001",
+        "ACP-LOAD-002",
+        "ACP-RESUME-001",
+        "ACP-RESUME-002",
+        "ACP-CLOSE-001",
+    )
+    unmarked = ("ACP-LIST-003", "ACP-LOAD-003", "ACP-CLOSE-003")
+    for req_id in (*marked, *unmarked):
+        assert by_id[req_id]["status"] == "SKIPPED", f"{req_id}:\n{result.stdout}"
+        message = " ".join(test["message"] or "" for test in by_id[req_id]["tests"])
+        assert "-32000" in message, f"{req_id}: {message}"
+        assert ("AUTH-GATED:" in message) == (req_id in marked), f"{req_id}: {message}"
+
+_GATED_GROUPS = [
+    ("session/delete", "delete", ("ACP-DELETE-001", "ACP-DELETE-003"), ("ACP-DELETE-002",)),
+    ("session/archive,session/unarchive", "archive", ("ACP-ARCHIVE-003", "ACP-ARCHIVE-005"), ()),
+    ("session/set_mode", "mode", ("ACP-MODES-002",), ()),
+    ("session/set_config_option", "config", ("ACP-CONFIG-002",), ()),
+    ("session/fork", "fork", ("ACP-FORK-001", "ACP-CURSOR-003"), ("ACP-FORK-003",)),
+    ("session/rewind", "rewind", ("ACP-REWIND-001", "ACP-REWIND-002"), ()),
+    ("session/set_title", "title", ("ACP-TITLE-003",), ("ACP-TITLE-001",)),
+    ("session/prompt", "prompt", ("ACP-PROMPT-001", "ACP-PROMPTCAP-001"), ("ACP-META-001", "ACP-ERROR-003")),
+]
+"""`(gated methods, -k scope, rows that SKIP with AUTH-GATED:, rows that SKIP without it)`."""
+
+
+@pytest.mark.parametrize(("methods", "scope", "marked", "unmarked"), _GATED_GROUPS)
+def test_gated_session_method_skips_instead_of_failing(monkeypatch, tmp_path, methods, scope, marked, unmarked):
+    """`methods_require_auth_full.py` (`conforming_full.py` that answers the methods in
+    `TCK_FIXTURE_GATED_METHODS` with `-32000`), run without `--auth-method` on the tests that probe
+    them: no row FAILs, the named CAPABILITY/MANDATORY rows SKIP with `AUTH-GATED:` and the ADVISORY
+    ones without it, and `blocked_by_auth` is set."""
+    monkeypatch.setenv("TCK_FIXTURE_GATED_METHODS", methods)
+    report_path = tmp_path / "report.json"
+    result = _run_cli(
+        "methods_require_auth_full.py", k=scope, cancel_prompt="__hang__", report_json=str(report_path)
+    )
+    report = json.loads(report_path.read_text())
+    by_id = {r["id"]: r for r in report["requirements"]}
+    fails = sorted(req_id for req_id, req in by_id.items() if req["status"] == "FAIL")
+    assert not fails, f"{fails}:\n{result.stdout}"
+    assert report["verdict"]["blocked_by_auth"] is True, report["verdict"]
+    for req_id in (*marked, *unmarked):
+        assert by_id[req_id]["status"] == "SKIPPED", f"{req_id}:\n{result.stdout}"
+        message = " ".join(test["message"] or "" for test in by_id[req_id]["tests"])
+        assert "-32000" in message, f"{req_id}: {message}"
+        assert ("AUTH-GATED:" in message) == (req_id in marked), f"{req_id}: {message}"
