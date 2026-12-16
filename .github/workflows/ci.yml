@@ -240,6 +240,6 @@ jobs:
             --report scratch/cross-check/testy-v2.json testy_v2 \
             --report scratch/cross-check/python-v2.json python_v2_agent \
             --expect "testy=" \
-            --expect "echo_agent=ACP-INIT-003" \
+            --expect "echo_agent=" \
             --expect "testy_v2=ACP-INIT-205,ACP-INIT-211" \
             --expect "python_v2_agent=ACP-INIT-003,ACP-INIT-202,ACP-INIT-205,ACP-INIT-206,ACP-INIT-212,ACP-INIT-214"

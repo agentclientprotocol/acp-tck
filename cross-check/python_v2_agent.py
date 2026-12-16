@@ -59,6 +59,7 @@ from acp.experimental.v2.schema import (
 # `session/cancel` never arrives (e.g. the TCK's own watchdog fires first and just kills the
 # process anyway) -- well above any --timeout/--test-timeout a real cross-check run would use.
 _CANCEL_FALLBACK_SECONDS = 60.0
+_RESPONSE_HEAD_START_SECONDS = 0.05
 
 
 class V2CrossCheckAgent:
@@ -179,6 +180,10 @@ class V2CrossCheckAgent:
 
         texts = [block.text for block in prompt if isinstance(block, TextContentBlock)]
         cancel_requested = texts == ["wait_for_cancel"]
+
+        # Let `prompt`'s response go out before the turn's first update: the SDK writes
+        # notifications a handler task sends ahead of the response its handler returns.
+        await asyncio.sleep(_RESPONSE_HEAD_START_SECONDS)
 
         event = asyncio.Event()
         self._cancel_events[session_id] = event

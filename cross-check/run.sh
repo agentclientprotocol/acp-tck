@@ -189,9 +189,9 @@ if [ "$RUN_SUMMARY" = "1" ]; then
     # Baselines (MANDATORY FAILs only), observed against the SDKs pinned in `sdk-pins.sh`.
     # Every expected FAIL is a genuine upstream deviation from the cited rule, not a TCK bug.
     #
-    # echo_agent ACP-INIT-003: it echoes the client's unsupported probe version (65535) verbatim
-    # instead of returning its own latest supported version. testy (v1) answers 1, so it is
-    # fully conformant.
+    # testy (v1) and echo_agent are fully conformant: echo_agent's `initialize` answers its own
+    # latest version (1) to the unsupported probe (65535), where it echoed the request's version
+    # verbatim through Python SDK 1.0.0 (ACP-INIT-003).
     #
     # testy_v2: built with `unstable_protocol_v2`, testy serves v1 and v2 behind a protocol router
     # that hands anything not requesting v2 (a version below v1, or a first `initialize` without a
@@ -204,10 +204,9 @@ if [ "$RUN_SUMMARY" = "1" ]; then
     #     requesting 2 is answered by the v1 implementation selecting 1 instead of 2.
     # Both are deterministic (6/6 runs). The old ACP-INIT-205/206 flakiness (testy exiting before
     # flushing its error reply) is gone: the router keeps the connection open after a rejection.
-    # CAPABILITY, not in the MANDATORY-only `--expect` set: testy_v2 FAILs ACP-PROMPT-212/213/214.
-    # It advertises `capabilities.session` but ignores `PromptRequest.idempotencyKey`: a retry or a
-    # reused key inserts a second message, and an empty key is accepted instead of -32602
-    # (prompt-lifecycle.mdx:439,441,444,452,457). ACP-RESUME-218 PASSes: testy sends `replay_complete`.
+    # testy_v2 has no CAPABILITY or ADVISORY FAILs: since Rust SDK v5.9.0 it honors
+    # `PromptRequest.idempotencyKey` (ACP-PROMPT-212..215 PASS; v5.3.0 ignored it) and sends
+    # `replay_complete` (ACP-RESUME-218 PASS).
     #
     # python_v2_agent (repo-authored fixture, see `python_v2_agent.py` docstring), all from the
     # Python SDK's v2 runtime, which the fixture delegates framing and validation to:
@@ -227,7 +226,7 @@ if [ "$RUN_SUMMARY" = "1" ]; then
     #   parsing lets a malformed value through (CAPABILITY ACP-RESUME-208). The fixture itself
     #   skips validation the spec requires (CAPABILITY ACP-ERROR-003/004, ACP-LIST-003/205, ACP-MCP-203, ACP-PROMPT-211, ACP-PROMPTCAP-201,
     #   ACP-SESSION-204, ADVISORY ACP-RESUME-214), so those FAIL too.
-    #   CAPABILITY ACP-PROMPT-212..215 FAIL like testy_v2's, for the same reason, and the fixture
+    #   CAPABILITY ACP-PROMPT-212..215 FAIL (they PASS for testy_v2), and the fixture
     #   cannot fix it: the SDK's request models drop fields they do not declare, so the handler
     #   never sees `idempotencyKey` (`acp.utils.model_to_kwargs`). `replay_complete` is also
     #   missing from the SDK's schema; the fixture sends it through the open `OtherSessionUpdate`
@@ -247,7 +246,7 @@ if [ "$RUN_SUMMARY" = "1" ]; then
       --report "$OUT_DIR/testy-v2.json" testy_v2 \
       --report "$OUT_DIR/python-v2.json" python_v2_agent \
       --expect "testy=" \
-      --expect "echo_agent=ACP-INIT-003" \
+      --expect "echo_agent=" \
       --expect "testy_v2=ACP-INIT-205,ACP-INIT-211" \
       --expect "python_v2_agent=ACP-INIT-003,ACP-INIT-202,ACP-INIT-205,ACP-INIT-206,ACP-INIT-212,ACP-INIT-214"
   else
@@ -256,7 +255,7 @@ if [ "$RUN_SUMMARY" = "1" ]; then
       "$OUT_DIR/testy.json" testy \
       "$OUT_DIR/echo_agent.json" echo_agent \
       --expect "testy=" \
-      --expect "echo_agent=ACP-INIT-003"
+      --expect "echo_agent="
   fi
   SUMMARY_EXIT=$?
   set -e
