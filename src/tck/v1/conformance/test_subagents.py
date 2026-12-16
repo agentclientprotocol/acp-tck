@@ -43,8 +43,9 @@ work state is only a parent's `subagent_update.state`, whose shape 015 validates
 018/019 and `ACP-LIST-004` judge the connection's last, probe phase (`_subagents_connection.py`):
 the `session/list` and the mutating requests naming an announced child, sent after the transcript
 the other rows judge was read. The probes deliberately break a Client MUST NOT (the
-restricted-methods allowlist), because the docs define the Agent's answer. 018 judges only an
-error's code and 019 only a success, so one defect FAILs one row; each SKIPs when no child was
+restricted-methods allowlist), because the docs define the Agent's answer. 018 judges an error's
+code and a `session/fork` that succeeded (a child cannot be forked), and 019 a `session/close` or
+`session/delete` that succeeded, so one defect FAILs one row; each SKIPs when no child was
 announced (018: or nothing was probed). 020 validates a child's reported state values against
 the protocol's and the `_` namespace.
 
@@ -297,35 +298,40 @@ async def test_request_naming_a_child_is_rejected_as_invalid_params(
     request, agent_launch, agent_initialize_result, tmp_path
 ):
     """ACP-SUBAGENT-018 (ADVISORY). After the judged transcript, the TCK sends `session/load`,
-    `session/close` and `session/delete` (each only when advertised) naming each of the first two
-    announced children. This deliberately breaks a Client MUST NOT, because the docs define the
-    Agent's answer to exactly that input: any such request gets `-32602` (`error.mdx:59`,
-    `subagents.mdx:436`). Only mutating methods are probed (`SubagentUpdate.capabilities` leaves
-    read-only operations their normal semantics). Judged for a probe that came back as an error;
-    a success is `ACP-SUBAGENT-019`'s. SKIPs without an announced child, without a probe method,
-    when the agent stopped answering before any probe (during `session/list`) or when no probe
-    was answered with an error."""
+    `session/fork`, `session/close` and `session/delete` (each only when advertised) naming each of
+    the first two announced children. This deliberately breaks a Client MUST NOT, because the docs
+    define the Agent's answer to exactly that input: any such request gets `-32602`
+    (`error.mdx:59`, `subagents.mdx:433,436,492`, `session-fork.mdx:130`). Only mutating methods
+    are probed (`SubagentUpdate.capabilities` leaves read-only operations their normal
+    semantics). Judged for a probe that came back as an error, and for a `session/fork` that
+    succeeded (a child cannot be forked, `session-fork.mdx:130`); a success of `session/close` or
+    `session/delete` is `ACP-SUBAGENT-019`'s. SKIPs without an announced child, without a probe
+    method, when the agent stopped answering before any probe (during `session/list`) or when no
+    probe was answered with an error (or a `session/fork`, with a success)."""
     conn = await subagents_connection(request, agent_launch, agent_initialize_result, tmp_path)
     if not conn.probes.children:
         pytest.skip("the agent announced no child session")
     if not conn.probes.methods:
-        pytest.skip("the agent advertised none of `loadSession`, `close` and `delete`: no probe method")
+        pytest.skip("the agent advertised none of `loadSession`, `fork`, `close` and `delete`: no probe method")
     if not conn.probes.probes:
         pytest.skip(
             "the agent stopped answering during the `session/list` probe, so no request naming a "
             "child was sent"
         )
     errored = [probe for probe in conn.probes.probes if probe.errored]
-    if not errored:
+    forked = [probe for probe in conn.probes.probes if probe.method == "session/fork" and probe.succeeded]
+    if not errored and not forked:
         pytest.skip("no probe naming a child was answered with an error")
     wrong = [probe for probe in errored if probe.error_code != -32602]
-    assert not wrong, _summary(
-        [
-            f"{probe.method} for child {probe.child!r} got error {probe.error_code!r}, not "
-            f"-32602 (Invalid params)"
-            for probe in wrong
-        ]
-    )
+    problems = [
+        f"{probe.method} for child {probe.child!r} got error {probe.error_code!r}, not "
+        f"-32602 (Invalid params)"
+        for probe in wrong
+    ] + [
+        f"session/fork for child {probe.child!r} reported success; a child session cannot be forked"
+        for probe in forked
+    ]
+    assert not problems, _summary(problems)
 
 
 @pytest.mark.requirement("ACP-SUBAGENT-019")

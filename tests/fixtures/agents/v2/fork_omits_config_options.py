@@ -4,7 +4,7 @@
 `configOptions` (session-setup.mdx:110).
 
 FAILs `ACP-FORK-205` only, apart from the ADVISORY `ACP-FORK-005` WARN (it announces no cursor,
-session-fork.mdx:122). `ACP-FORK-201`/`202` PASS: the omitted list is optional in the schema.
+session-fork.mdx:122). `ACP-FORK-001`/`002` PASS: the omitted list is optional in the schema.
 """
 
 import sys

@@ -13,8 +13,8 @@ not stall the traffic the rows judge.
 
 The transcript the rows judge is snapshotted before a last, probe phase (`ChildProbes`): when the
 turn announced a child, a `session/list` (paginated, bounded) and the Client-initiated requests the
-docs say an Agent rejects for a child (`session/load`, `session/close`, `session/delete`, each only
-when advertised). The probes run after the snapshot, so their traffic never reaches another row's
+docs say an Agent rejects for a child (`session/load`, `session/fork`, `session/close`,
+`session/delete`, each only when advertised). The probes run after the snapshot, so their traffic never reaches another row's
 evidence. They deliberately break a Client MUST NOT, because the docs define the Agent's answer.
 """
 
@@ -215,6 +215,8 @@ async def _probe_children(
     methods: list[tuple[str, dict[str, Any]]] = []
     if advertised("agentCapabilities.loadSession", boolean=True):
         methods.append(("session/load", {"cwd": str(tmp_path), "mcpServers": []}))
+    if advertised("agentCapabilities.sessionCapabilities.fork"):
+        methods.append(("session/fork", {"cwd": str(tmp_path), "mcpServers": []}))
     if advertised("agentCapabilities.sessionCapabilities.close"):
         methods.append(("session/close", {}))
     if advertised("agentCapabilities.sessionCapabilities.delete"):

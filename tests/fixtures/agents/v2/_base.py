@@ -1162,7 +1162,7 @@ class ConformingAgent:
             self._error(msg_id, -32602, "Invalid params: a child session cannot be forked")
             return
         if source_id not in self._sessions and source_id not in self._closed_sessions:
-            self._unknown_session(msg_id, source_id)  # ACP-FORK-203
+            self._unknown_session(msg_id, source_id)  # ACP-FORK-003
             return
         if self._fork_cursor_rejected(msg_id, params):
             return

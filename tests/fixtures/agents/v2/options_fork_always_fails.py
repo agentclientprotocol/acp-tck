@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Non-conforming fixture: advertises `capabilities.session.options` and `fork`, but every
 `session/fork` fails with `-32603`, with or without initial `configOptions` entries. FAILs
-ACP-FORK-201 only: the initial-config rows leave out a fork that fails even without entries
+ACP-FORK-001 only: the initial-config rows leave out a fork that fails even without entries
 (ACP-OPTIONS-004..006) or with the entry (ACP-OPTIONS-008), and judge `session/new`, which is
 conforming.
 """

@@ -1,5 +1,5 @@
 """Unit tests for the `ACP-ENUM-201` sweep (`tck.v2.open_enums`) and the `_meta` helpers behind
-`ACP-META-203`/`ACP-META-204` (`tck.v2.protocol`), without spawning an agent."""
+`ACP-META-002`/`ACP-META-204` (`tck.v2.protocol`), without spawning an agent."""
 
 from __future__ import annotations
 

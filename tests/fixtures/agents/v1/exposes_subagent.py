@@ -24,7 +24,7 @@ chunk right after the `session/load` response, live (see `child_traffic_after_lo
 
 Any Client-initiated request naming an announced child gets `-32602` (`_answer_child_request`),
 as `subagents.mdx` says an Agent does, and children are never listed (they are not sessions of
-the connection), so a fixture that advertises `loadSession`/`list`/`close`/`delete`
+the connection), so a fixture that advertises `loadSession`/`list`/`fork`/`close`/`delete`
 (`exposes_subagent_full.py`) PASSes `ACP-SUBAGENT-018`, `-019`, `-020` and `ACP-LIST-004`;
 this one advertises none of them and those rows SKIP.
 

@@ -136,7 +136,7 @@ a prompt that makes the agent delegate to a long-running subagent; with the defa
 Prompt text for the turn on the connection that advertises `clientCapabilities.subagents`, replacing a short built-in
 text (default: unchanged). That one turn is what the `ACP-SUBAGENT-*` rows and `ACP-LIST-004` judge (in version 1 also
 `session/load` replay when the agent supports it); after it, the TCK probes the announced children directly (requests
-naming a child, `session/close`/`delete` of a child, `session/list`). Without a child they report `SKIPPED`, so pick a
+naming a child, `session/fork`/`close`/`delete` of a child, `session/list`). Without a child they report `SKIPPED`, so pick a
 prompt that makes the agent delegate to a subagent. A prompt that produces no child leaves them `SKIPPED`, since
 exposing subagents is optional.
 

@@ -763,7 +763,8 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "CAPABILITY because the page defines the method as working on a session found "
             "through `session/list` that is not active, so `-32002` for one breaks the contract "
             "of an agent that advertises `title`. Needs `sessionCapabilities.close` and `list` "
-            "as well; SKIPs without them, or when the closed session is not listed."
+            "as well; SKIPs without them, when the close fails, or when the closed session is "
+            "not listed."
         ),
         citation=_cite(
             "docs/protocol/v1/draft/session-titles.mdx:69-72; "
@@ -1115,9 +1116,11 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         capability=None,
         text=(
             "The error answering `session/options` with a `sessionId` the agent never issued "
-            "carries `-32002` (Resource not found). The docs state the code without an RFC "
+            "carries `-32002` (Resource not found) with `data.sessionId` set to the requested "
+            "id. The docs state the code without an RFC "
             "keyword (`session-config-options.mdx:508`, `error.mdx:71`) and `error.mdx:53` has a "
-            "SHOULD for session-scoped requests in general, while the Preview RFD says MUST "
+            "SHOULD for session-scoped requests in general (the code and `data.sessionId`), "
+            "while the Preview RFD says MUST "
             "(`docs/rfds/session-options.mdx:87`); the docs take precedence, so the row is "
             "ADVISORY. Same probe and gate as `ACP-OPTIONS-003`: SKIPs without "
             "`sessionCapabilities.options`, without any of `loadSession`, "
@@ -2212,19 +2215,24 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "deliberately breaks a Client MUST NOT (the restricted-methods allowlist), because "
             "the docs define the Agent's answer to exactly that input: after the judged "
             "transcript of the connection that advertised `subagents`, the TCK sends "
-            "`session/load` (when `loadSession` is advertised), `session/close` (when "
-            "`sessionCapabilities.close` is) and `session/delete` (when `.delete` is) for each of "
-            "the first two announced children. The probes are mutating methods only: the docs "
-            "(`error.mdx`) say an Agent rejects `any other request` that names a child, while "
-            "the schema (`SubagentUpdate.capabilities`) leaves read-only operations their normal "
-            "semantics, so no read-only request is probed. Judged only for a probe that came back "
-            "as an error: a success is `ACP-SUBAGENT-019`'s (close/delete) and a missing reply "
-            "is not judged. SKIPs when the agent announced no child, advertised none of the "
-            "probe methods, or no probe was answered with an error. Shared id with v2."
+            "`session/load` (when `loadSession` is advertised), `session/fork` (when "
+            "`sessionCapabilities.fork` is; the docs say a child session cannot be forked), "
+            "`session/close` (when `sessionCapabilities.close` is) and `session/delete` (when "
+            "`.delete` is) for each of the first two announced children. The probes are "
+            "mutating methods only: the docs (`error.mdx`) say an Agent rejects `any other "
+            "request` that names a child, while the schema (`SubagentUpdate.capabilities`) "
+            "leaves read-only operations their normal semantics, so no read-only request is "
+            "probed. Judged for a probe that came back as an error (its code must be `-32602`) "
+            "and for a `session/fork` that succeeded, which FAILs (a success of `session/close` "
+            "or `session/delete` is `ACP-SUBAGENT-019`'s); a missing reply is not judged. SKIPs "
+            "when the agent announced no child, advertised none of the probe methods, or no "
+            "probe was answered with an error or, for `session/fork`, a success. Shared id with "
+            "v2."
         ),
         citation=_cite(
             "docs/protocol/v1/draft/error.mdx:59; "
-            "docs/protocol/v1/draft/subagents.mdx:427-436; "
+            "docs/protocol/v1/draft/session-fork.mdx:130; "
+            "docs/protocol/v1/draft/subagents.mdx:427-436,492; "
             "schema/v1/schema.unstable.json#/$defs/SubagentUpdate/properties/capabilities; "
             "docs/rfds/subagents.mdx:1085-1093 (Completed RFD)"
         ),
@@ -2736,13 +2744,14 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         text=(
             "`session/status` for a `sessionId` the agent does not know gets error `-32002` with "
             "`data.sessionId` set to the requested id. A session that exists but is not loaded is "
-            "not an error. The sentence has no RFC 2119 keyword, so the row is ADVISORY. Only "
-            "callable when the agent advertises `session/status`; the test is gated on it. A "
+            "not an error. Asserted on the SHOULD that covers every unknown session "
+            "(`error.mdx:53`); the status line itself has no RFC 2119 keyword, so the row is "
+            "ADVISORY. Only callable when the agent advertises `session/status`; the test is gated on it. A "
             "`-32000` reply SKIPs, never with `AUTH-GATED:`, since an ADVISORY row must not block "
             "the verdict. Unstable feature."
         ),
         citation=_cite(
-            "docs/protocol/v1/draft/error.mdx:70; "
+            "docs/protocol/v1/draft/error.mdx:53,70; "
             "docs/protocol/v1/draft/initialization.mdx:487-490; "
             "schema/v1/schema.unstable.json#/$defs/SessionStatusRequest"
         ),

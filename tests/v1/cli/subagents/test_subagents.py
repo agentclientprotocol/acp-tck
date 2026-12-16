@@ -59,7 +59,7 @@ def test_replays_subagent_history_passes_every_subagent_row(fixture):
 
 
 def test_exposes_subagent_full_passes_the_child_probe_rows_non_vacuously():
-    """`exposes_subagent_full.py` advertises `loadSession`, `list`, `close` and `delete`, answers
+    """`exposes_subagent_full.py` advertises `loadSession`, `list`, `fork`, `close` and `delete`, answers
     every request naming an announced child `-32602` and never lists a child: every subagent row,
     the probe rows and the state row PASS (none SKIPs). `replays_subagent_history.py` advertises
     only `loadSession`, so the `session/load` probe is all there is: `-018` PASSes, `-019` and
@@ -163,6 +163,7 @@ def test_subagent_rows_skip_without_a_child():
         ("child_select_with_choices.py", "ACP-SUBAGENT-014"),
         # the child-session probes (after the judged transcript), listing and reported states
         ("child_close_wrong_code.py", "ACP-SUBAGENT-018"),
+        ("child_fork_accepted.py", "ACP-SUBAGENT-018"),
         ("child_close_succeeds.py", "ACP-SUBAGENT-019"),
         ("lists_child_session.py", "ACP-LIST-004"),
         ("child_custom_state.py", "ACP-SUBAGENT-020"),

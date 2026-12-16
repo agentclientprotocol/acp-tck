@@ -153,7 +153,7 @@ def test_v2_emits_batch_updates_fails_transport_001_only():
         "ACP-PERM-204",
         "ACP-PERM-205",
         "ACP-PERM-206",
-        "ACP-META-203",
+        "ACP-META-002",
         "ACP-META-204",
     }
     # Like `conforming_full.py`: it never rejects a prompt, and `__hang__` preempts the

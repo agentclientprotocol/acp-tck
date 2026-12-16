@@ -47,9 +47,9 @@ def test_fork_copies_background_work_fails_only_fork_206(tmp_path):
 def test_fork_206_judges_snapshots_received_before_the_fork_turn_times_out():
     """`fork_copies_background_work_and_hangs.py` copies the source's list into the fork's
     `running` snapshot and never ends the fork's turn. `ACP-FORK-206` FAILs on the snapshot it
-    received (it does not SKIP on the timeout), next to `ACP-FORK-202`."""
+    received (it does not SKIP on the timeout), next to `ACP-FORK-002`."""
     fails, _statuses, stdout = _fails_for("fork_copies_background_work_and_hangs.py", "fork")
-    assert fails == {"ACP-FORK-202", "ACP-FORK-206", _NO_CURSORS_WARN}, stdout
+    assert fails == {"ACP-FORK-002", "ACP-FORK-206", _NO_CURSORS_WARN}, stdout
 
 
 def test_resume_lists_foreign_session_is_never_resumed():
@@ -124,40 +124,55 @@ def test_close_responds_before_idle_fails_close_203_and_206_only():
     assert "VERDICT: NOT CONFORMANT" in result.stdout, result.stdout
 
 
-def test_fork_returns_source_id_fails_fork_201_only():
+def test_fork_returns_source_id_fails_fork_001_only():
     """`fork_returns_source_id.py` answers `session/fork` with the source session's own id --
-    FAILs `ACP-FORK-201` and `ACP-FORK-204` (which also needs a new id); `ACP-FORK-202` SKIPs (no
+    FAILs `ACP-FORK-001` and `ACP-FORK-204` (which also needs a new id); `ACP-FORK-002` SKIPs (no
     forked session to prompt)."""
     result = _run_cli(FIXTURES_DIR_V2, "fork_returns_source_id.py", protocol_version=2, k="fork")
     assert result.returncode != 0
 
     statuses = _table_statuses(result.stdout)
     fails = {req_id for req_id, status in statuses.items() if status == "FAIL"}
-    assert fails == {"ACP-FORK-201", "ACP-FORK-204", _NO_CURSORS_WARN}, result.stdout
-    assert statuses.get("ACP-FORK-202") == "SKIPPED", result.stdout
+    assert fails == {"ACP-FORK-001", "ACP-FORK-204", _NO_CURSORS_WARN}, result.stdout
+    assert statuses.get("ACP-FORK-002") == "SKIPPED", result.stdout
     assert "VERDICT: NOT CONFORMANT" in result.stdout, result.stdout
 
 
-def test_fork_session_not_active_fails_fork_202_only():
+def test_fork_requiring_auth_skips_fork_001_with_the_marker(tmp_path):
+    """`fork_requires_auth.py` answers every `session/fork` with `-32000`: `ACP-FORK-001` SKIPs with
+    `AUTH-GATED:` (it blocks the verdict) instead of FAILing."""
+    report_path = tmp_path / "report.json"
+    result = _run_cli(
+        FIXTURES_DIR_V2, "fork_requires_auth.py", protocol_version=2, k="fork", report_json=str(report_path)
+    )
+    statuses = _table_statuses(result.stdout)
+    by_id = {r["id"]: r for r in json.loads(report_path.read_text())["requirements"]}
+    assert statuses.get("ACP-FORK-001") == "SKIPPED", result.stdout
+    message = by_id["ACP-FORK-001"]["tests"][0]["message"]
+    assert "AUTH-GATED:" in message and "-32000" in message, message
+    assert "ACP-FORK-001" not in _fails(statuses), result.stdout
+
+
+def test_fork_session_not_active_fails_fork_002_only():
     """`fork_session_not_active.py` returns a fresh forked id but rejects prompts on it --
-    FAILs exactly `ACP-FORK-202` within its `-k` scope."""
+    FAILs exactly `ACP-FORK-002` within its `-k` scope."""
     result = _run_cli(FIXTURES_DIR_V2, "fork_session_not_active.py", protocol_version=2, k="fork")
     assert result.returncode != 0
 
     statuses = _table_statuses(result.stdout)
     fails = {req_id for req_id, status in statuses.items() if status == "FAIL"}
-    assert fails == {"ACP-FORK-202", _NO_CURSORS_WARN}, result.stdout
-    assert statuses.get("ACP-FORK-201") == "PASS", result.stdout
+    assert fails == {"ACP-FORK-002", _NO_CURSORS_WARN}, result.stdout
+    assert statuses.get("ACP-FORK-001") == "PASS", result.stdout
     assert "VERDICT: NOT CONFORMANT" in result.stdout, result.stdout
 
 
-def test_fork_rejecting_a_null_cursor_fails_fork_201_only():
+def test_fork_rejecting_a_null_cursor_fails_fork_001_only():
     """`fork_rejects_null_cursor.py` forks without a `cursorId` field but answers `"cursorId": null`
-    with `-32602` -- FAILs exactly `ACP-FORK-201` within its `-k` scope, apart from the ADVISORY
+    with `-32602` -- FAILs exactly `ACP-FORK-001` within its `-k` scope, apart from the ADVISORY
     `ACP-FORK-005` (it announces no cursor, like every fork fixture without `_cursors.py`)."""
     fails, statuses, out = _fails_for("fork_rejects_null_cursor.py", "fork")
-    assert fails == {"ACP-FORK-201", _NO_CURSORS_WARN}, out
-    for req_id in ("ACP-FORK-202", "ACP-FORK-203", "ACP-FORK-204", "ACP-FORK-006"):
+    assert fails == {"ACP-FORK-001", _NO_CURSORS_WARN}, out
+    for req_id in ("ACP-FORK-002", "ACP-FORK-003", "ACP-FORK-204", "ACP-FORK-006"):
         assert statuses.get(req_id) == "PASS", f"{req_id}: {out}"
 
 
@@ -167,7 +182,7 @@ def test_fork_mutating_its_source_fails_fork_006_only():
     cursor (`ACP-FORK-007`) and the fork rows PASS."""
     fails, statuses, out = _fails_for("fork_mutates_source.py", "fork")
     assert fails == {"ACP-FORK-006"}, out
-    for req_id in ("ACP-FORK-007", "ACP-FORK-201", "ACP-FORK-202", "ACP-FORK-005"):
+    for req_id in ("ACP-FORK-007", "ACP-FORK-001", "ACP-FORK-002", "ACP-FORK-005"):
         assert statuses.get(req_id) == "PASS", f"{req_id}: {out}"
 
 
@@ -195,7 +210,7 @@ def test_fork_history_rows_pass_on_a_conforming_fork_and_skip_without_fork():
     rows and the fork row's `null` probe; `conforming.py` advertises no `fork`, so all SKIP."""
     fails, statuses, out = _fails_for("conforming_full.py", "fork")
     assert not fails, out
-    for req_id in ("ACP-FORK-006", "ACP-FORK-007", "ACP-FORK-201", "ACP-FORK-005"):
+    for req_id in ("ACP-FORK-006", "ACP-FORK-007", "ACP-FORK-001", "ACP-FORK-005"):
         assert statuses.get(req_id) == "PASS", f"{req_id}: {out}"
     fails, statuses, out = _fails_for("conforming.py", "fork")
     assert not fails, out
@@ -205,7 +220,7 @@ def test_fork_history_rows_pass_on_a_conforming_fork_and_skip_without_fork():
 
 def test_fork_history_rows_skip_without_a_cursor_or_a_new_fork_id():
     """`forks_without_cursors.py` announces no cursor: `ACP-FORK-007` SKIPs, `ACP-FORK-006` PASSes.
-    `fork_returns_source_id.py` returns no new id: both SKIP (`ACP-FORK-201` judges that)."""
+    `fork_returns_source_id.py` returns no new id: both SKIP (`ACP-FORK-001` judges that)."""
     _fails, statuses, out = _fails_for("forks_without_cursors.py", "fork")
     assert statuses.get("ACP-FORK-007") == "SKIPPED" and statuses.get("ACP-FORK-006") == "PASS", out
     _fails, statuses, out = _fails_for("fork_returns_source_id.py", "fork")
@@ -622,9 +637,9 @@ def test_archive_agent_listing_nothing_skips_the_view_comparisons_not_passes_the
     )
 
 
-def test_fork_unknown_source_invalid_params_fails_fork_203_only():
+def test_fork_unknown_source_invalid_params_fails_fork_003_only():
     """`fork_unknown_source_invalid_params.py` answers a fork of an unknown source with `-32602`
-    instead of `-32002` -- FAILs exactly `ACP-FORK-203` within its `-k` scope."""
+    instead of `-32002` -- FAILs exactly `ACP-FORK-003` within its `-k` scope."""
     result = _run_cli(
         FIXTURES_DIR_V2, "fork_unknown_source_invalid_params.py", protocol_version=2, k="fork"
     )
@@ -632,8 +647,8 @@ def test_fork_unknown_source_invalid_params_fails_fork_203_only():
 
     statuses = _table_statuses(result.stdout)
     fails = {req_id for req_id, status in statuses.items() if status == "FAIL"}
-    assert fails == {"ACP-FORK-203", _NO_CURSORS_WARN}, result.stdout
-    for req_id in ("ACP-FORK-201", "ACP-FORK-202", "ACP-FORK-204"):
+    assert fails == {"ACP-FORK-003", _NO_CURSORS_WARN}, result.stdout
+    for req_id in ("ACP-FORK-001", "ACP-FORK-002", "ACP-FORK-204"):
         assert statuses.get(req_id) == "PASS", f"{req_id}: {result.stdout}"
     assert "VERDICT: NOT CONFORMANT" in result.stdout, result.stdout
 
@@ -648,7 +663,7 @@ def test_fork_omitting_config_options_fails_fork_205_only():
     statuses = _table_statuses(result.stdout)
     fails = {req_id for req_id, status in statuses.items() if status == "FAIL"}
     assert fails == {"ACP-FORK-205", _NO_CURSORS_WARN}, result.stdout
-    for req_id in ("ACP-FORK-201", "ACP-FORK-202"):
+    for req_id in ("ACP-FORK-001", "ACP-FORK-002"):
         assert statuses.get(req_id) == "PASS", f"{req_id}: {result.stdout}"
     assert "VERDICT: NOT CONFORMANT" in result.stdout, result.stdout
 
@@ -664,7 +679,7 @@ def test_fork_requires_active_source_fails_fork_204_only():
     statuses = _table_statuses(result.stdout)
     fails = {req_id for req_id, status in statuses.items() if status == "FAIL"}
     assert fails == {"ACP-FORK-204", _NO_CURSORS_WARN}, result.stdout
-    assert statuses.get("ACP-FORK-203") == "PASS", result.stdout
+    assert statuses.get("ACP-FORK-003") == "PASS", result.stdout
     assert "VERDICT: NOT CONFORMANT" in result.stdout, result.stdout
 
 

@@ -4,7 +4,7 @@
 (session-fork.mdx:115), and the agent MUST NOT reject a fork only because it has no `cursorId`
 (session-fork.mdx:129).
 
-FAILs `ACP-FORK-201` only (the `null` probe), apart from the ADVISORY `ACP-FORK-005` WARN (it announces no
+FAILs `ACP-FORK-001` only (the `null` probe), apart from the ADVISORY `ACP-FORK-005` WARN (it announces no
 cursor, session-fork.mdx:122). A fork without the field, and the other fork rows, PASS.
 """
 

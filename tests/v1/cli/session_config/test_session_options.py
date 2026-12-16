@@ -21,6 +21,7 @@ def test_options_defect_fixtures_fail_only_their_own_row():
         ("options_connects_mcp.py", {"ACP-OPTIONS-009"}),
         ("options_closed_session_not_found.py", {"ACP-OPTIONS-012"}),
         ("options_unknown_session_wrong_code.py", {"ACP-OPTIONS-013"}),
+        ("options_unknown_session_no_data.py", {"ACP-OPTIONS-013"}),
         ("boolean_option_on_options.py", {"ACP-CONFIG-003"}),
     ):
         result = _run_cli(fixture, k="test_session_options or test_session_config")
@@ -43,7 +44,8 @@ def test_options_session_id_probe_runs_on_a_fork_only_agent():
 def test_options_unknown_session_with_the_wrong_code_is_an_advisory_finding_only():
     """`options_unknown_session_wrong_code.py` answers an unknown `sessionId` with `-32602`: an error,
     so ACP-OPTIONS-003 PASSes, but not the `-32002` ACP-OPTIONS-013 (ADVISORY) looks for, so the run
-    stays CONFORMANT. A fixture that answers it with a result FAILs 003 and leaves 013 SKIPPED."""
+    stays CONFORMANT. `options_unknown_session_no_data.py` (`-32002` without `data.sessionId`) FAILs
+    ACP-OPTIONS-013 the same way (checked in the defect-fixtures test above). A fixture that answers it with a result FAILs 003 and leaves 013 SKIPPED."""
     result = _run_cli("options_unknown_session_wrong_code.py")
     assert result.returncode == 0, result.stdout + result.stderr
     assert "VERDICT: CONFORMANT" in result.stdout, result.stdout

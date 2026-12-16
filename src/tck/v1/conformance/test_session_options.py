@@ -157,17 +157,21 @@ async def test_session_options_sends_no_update_and_lists_no_session(
             assert not created, f"session/options added entries to session/list: {sorted(map(str, created))!r}"
 
 
-async def _unknown_session_options(agent_launch, init_result, cwd: Path, *, advisory: bool):
-    """The `session/options` answer for a `sessionId` the agent never issued, on a fresh connection.
+async def _unknown_session_options(
+    agent_launch, init_result, cwd: Path, session_id: str, *, advisory: bool
+):
+    """The `session/options` answer for `session_id`, which the agent never issued, on a fresh connection.
     A client may send `sessionId` only to an agent that supports `loadSession`, `resume` or `fork`,
     so the probe SKIPs on any other."""
     _skip_unless_session_id_allowed(init_result)
     timeout = agent_launch.default_timeout
     async with connected_agent(agent_launch) as agent:
         await _require_working_method(agent, cwd, timeout=timeout, advisory=advisory)
-        return await _options(
-            agent, {"cwd": str(cwd), "sessionId": f"acp-tck-unknown-{uuid.uuid4().hex}"}, timeout=timeout
-        )
+        return await _options(agent, {"cwd": str(cwd), "sessionId": session_id}, timeout=timeout)
+
+
+def _unknown_session_id() -> str:
+    return f"acp-tck-unknown-{uuid.uuid4().hex}"
 
 
 @pytest.mark.requirement("ACP-OPTIONS-003")
@@ -178,7 +182,9 @@ async def test_session_options_for_an_unknown_session_is_an_error(
     """ACP-OPTIONS-003. A `sessionId` the agent never issued must be answered with an error, not a
     result. The docs name `-32002` but no keyword, so the code is not asserted here (ACP-OPTIONS-013
     judges it)."""
-    entry = await _unknown_session_options(agent_launch, agent_initialize_result.result, tmp_path, advisory=False)
+    entry = await _unknown_session_options(
+        agent_launch, agent_initialize_result.result, tmp_path, _unknown_session_id(), advisory=False
+    )
     msg = entry.parsed
     assert isinstance(msg, dict) and "error" in msg and "result" not in msg, (
         f"session/options for a sessionId the agent never issued must fail, not return a result: {entry.text!r}"
@@ -191,17 +197,29 @@ async def test_session_options_for_an_unknown_session_gets_resource_not_found(
     agent_launch, agent_initialize_result, tmp_path
 ):
     """ACP-OPTIONS-013 (ADVISORY). The error answering `session/options` for a `sessionId` the agent
-    never issued carries `-32002` (`session-config-options.mdx:508`, `error.mdx:71`). Same probe and
-    gate as ACP-OPTIONS-003; a success is that row's finding, so it SKIPs here."""
-    entry = await _unknown_session_options(agent_launch, agent_initialize_result.result, tmp_path, advisory=True)
+    never issued carries `-32002` with `data.sessionId` set to that id (`session-config-options.mdx:508`,
+    `error.mdx:53,71`). The code and the data are reported together. Same probe and gate as
+    ACP-OPTIONS-003; a success is that row's finding, so it SKIPs here."""
+    unknown_id = _unknown_session_id()
+    entry = await _unknown_session_options(
+        agent_launch, agent_initialize_result.result, tmp_path, unknown_id, advisory=True
+    )
     _skip_if_unauthenticated(entry, "session/options")
     msg = entry.parsed
     error = msg.get("error") if isinstance(msg, dict) else None
     if not isinstance(error, dict):
         pytest.skip(f"session/options for an unknown session did not fail (see ACP-OPTIONS-003): {entry.text!r}")
-    assert error.get("code") == RESOURCE_NOT_FOUND, (
-        f"session/options for a sessionId the agent never issued should fail with -32002, got "
-        f"{error.get('code')!r}: {entry.text!r}"
+    problems = []
+    if error.get("code") != RESOURCE_NOT_FOUND:
+        problems.append(f"expected code -32002, got {error.get('code')!r}")
+    data = error.get("data")
+    if not isinstance(data, dict):
+        problems.append(f"expected error.data to be an object with sessionId, got {data!r}")
+    elif data.get("sessionId") != unknown_id:
+        problems.append(f"expected data.sessionId={unknown_id!r}, got {data.get('sessionId')!r}")
+    assert not problems, (
+        f"session/options for a sessionId the agent never issued should fail with -32002 and "
+        f"data.sessionId={unknown_id!r}: {'; '.join(problems)} ({entry.text!r})"
     )
 
 

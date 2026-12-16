@@ -2065,12 +2065,14 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         text=(
             "`session/status` for a `sessionId` the agent does not know gets error `-32002` with "
             "`data.sessionId` set to the requested id. A session that exists but is not active on "
-            "the connection is not an error. Only callable when the agent advertises "
+            "the connection is not an error. Asserted on the MUST that covers every unknown "
+            "session (`docs/protocol/v2/draft/error.mdx:56`), so the row is CAPABILITY on the "
+            "method's own gate. Only callable when the agent advertises "
             "`session.status`; the test is gated on it. The request needs no session. A `-32000` "
             "reply SKIPs with the `AUTH-GATED:` marker as for any CAPABILITY row. Unstable feature."
         ),
         citation=_cite(
-            "docs/protocol/v2/draft/error.mdx:71; "
+            "docs/protocol/v2/draft/error.mdx:56,71; "
             "docs/protocol/v2/draft/initialization.mdx:383-386; "
             "schema/v2/schema.unstable.json#/$defs/SessionStatusRequest"
         ),
@@ -3930,7 +3932,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         ),
     ),
     Requirement(
-        id="ACP-FORK-201",
+        id="ACP-FORK-001",
         tier=Tier.CAPABILITY,
         capability="capabilities.session.fork",
         text=(
@@ -3939,7 +3941,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "(the two are equivalent). Each must answer with a schema-valid result whose "
             "`sessionId` is a non-empty string, new (neither the source's nor the earlier "
             "fork's). The agent MUST NOT reject a fork only because it has no `cursorId`; any "
-            "error FAILs."
+            "error FAILs, except a `-32000` reply, which SKIPs with the `AUTH-GATED:` marker."
         ),
         citation=_cite(
             "docs/protocol/v2/draft/session-fork.mdx:41,63,87-97,115,129; "
@@ -3952,7 +3954,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         ),
     ),
     Requirement(
-        id="ACP-FORK-202",
+        id="ACP-FORK-002",
         tier=Tier.CAPABILITY,
         capability="capabilities.session.fork",
         text=(
@@ -3969,7 +3971,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         ),
     ),
     Requirement(
-        id="ACP-FORK-203",
+        id="ACP-FORK-003",
         tier=Tier.CAPABILITY,
         capability="capabilities.session.fork",
         text=(
@@ -4009,7 +4011,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "Presence and non-emptiness only; shape is `ACP-CONFIG-201`/`203`'s concern. "
             "`availableCommands` is not judged: a fork's commands are the new session's own, "
             "not the source's. SKIPs when `session/new` carried no `configOptions`, or when the "
-            "fork errors (`ACP-FORK-201`/`202` judge the error). The premise \"the new session "
+            "fork errors (`ACP-FORK-001`/`002` judge the error). The premise \"the new session "
             "has them\" is inferred from the source's `session/new`: an agent whose fork "
             "legitimately has no options answers the same way."
         ),
@@ -4027,9 +4029,9 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "`state_update` of the forked session lists one of those items: a fork starts with "
             "no background work, and its snapshots report `background: []` until it starts its "
             "own. The fork is prompted once so that it reports its state. Definitional (the "
-            "draft docs state it with no RFC keyword), like `ACP-FORK-202`. SKIPs when the "
+            "draft docs state it with no RFC keyword), like `ACP-FORK-002`. SKIPs when the "
             "source has no listed work at fork time, or when the fork fails, or its turn never "
-            "ends and no snapshot received so far lists a copied item (`ACP-FORK-201`/`202` "
+            "ends and no snapshot received so far lists a copied item (`ACP-FORK-001`/`002` "
             "judge those)."
         ),
         citation=_cite(
@@ -4599,7 +4601,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "The probes break a client rule (send schema-valid entries) on purpose, because the "
             "docs define the agent's answer. Every probe is repeated on `session/fork` of a fresh "
             "session when `capabilities.session.fork` is advertised and a plain fork of it "
-            "succeeds (ACP-FORK-201 judges one that fails); the docs also list `session/resume`, "
+            "succeeds (ACP-FORK-001 judges one that fails); the docs also list `session/resume`, "
             "which is not probed. Unstable feature. A `-32000` reply SKIPs."
         ),
         citation=_cite(
@@ -4617,7 +4619,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "Two initial `configOptions` entries with the same `configId` fail the setup "
             "request with `-32602`. Checked on `session/new`, and on `session/fork` of a fresh "
             "session when `capabilities.session.fork` is advertised and a plain fork of it "
-            "succeeds (ACP-FORK-201 judges one that fails), with a real option of "
+            "succeeds (ACP-FORK-001 judges one that fails), with a real option of "
             "`session/options` at its current value sent twice: a select one, else a boolean one. "
             "Only an agent with neither gets a synthetic id (the rule to ignore an unknown id "
             "applies to it too). The probe breaks a client rule (no duplicate entries) on "
@@ -4641,7 +4643,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "lists, a `type: \"boolean\"` entry for a select option and a `type: \"id\"` "
             "entry for a boolean option (neither needs a client capability in v2); every probe "
             "is repeated on `session/fork` of a fresh session when `capabilities.session.fork` "
-            "is advertised and a plain fork of it succeeds (ACP-FORK-201 judges one that fails), "
+            "is advertised and a plain fork of it succeeds (ACP-FORK-001 judges one that fails), "
             "and the unknown-id probe on `session/resume` of a session the "
             "`session/new` probes made. Entries that apply are not probed (their values may "
             "legitimately be refused at runtime). Unstable feature. A `-32000` reply SKIPs."
@@ -6057,7 +6059,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         ),
     ),
     Requirement(
-        id="ACP-META-203",
+        id="ACP-META-002",
         tier=Tier.CAPABILITY,
         capability="capabilities.session",
         text=(

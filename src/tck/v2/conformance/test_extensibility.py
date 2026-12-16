@@ -12,7 +12,7 @@ turn, so none carries a capability marker.
 `session/new` + `session/prompt` exchange, so their tests carry
 `@pytest.mark.capability("capabilities.session")` even though registry `capability` stays `None`
 for them -- the marker only exists so the autouse skip gate doesn't run them against an agent
-that never negotiated session support. `ACP-META-203` is CAPABILITY-tier on the same gate.
+that never negotiated session support. `ACP-META-002` is CAPABILITY-tier on the same gate.
 """
 
 from __future__ import annotations
@@ -154,10 +154,10 @@ async def _drive_exchange(agent_launch, tmp_path):
     return agent
 
 
-@pytest.mark.requirement("ACP-META-203")
+@pytest.mark.requirement("ACP-META-002")
 @pytest.mark.capability("capabilities.session")
 async def test_emitted_w3c_trace_meta_keys_are_well_formed(agent_launch, tmp_path):
-    """ACP-META-203 (CAPABILITY, `docs/protocol/v2/draft/extensibility.mdx:100-103`). Wherever
+    """ACP-META-002 (CAPABILITY, `docs/protocol/v2/draft/extensibility.mdx:100-103`). Wherever
     the agent emits a `_meta` object with a root `traceparent`, `tracestate` or `baggage` key,
     "their values MUST use the corresponding W3C format". `traceparent` is checked against the
     Trace Context grammar (`tck.v2.protocol.is_valid_traceparent`); `tracestate` and `baggage`

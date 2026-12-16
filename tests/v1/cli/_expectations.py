@@ -59,7 +59,7 @@ _SUBAGENT_IDS = _SUBAGENT_CAPABILITY_IDS | _SUBAGENT_ADVISORY_IDS
 # fixture SKIPs them, `exposes_subagent.py` included.
 _SUBAGENT_CANCEL_IDS = {"ACP-SUBAGENT-016", "ACP-SUBAGENT-017"}
 # The child-session probes (`ACP-SUBAGENT-018`, `-019`, `ACP-LIST-004`) ask an agent that advertised
-# `loadSession`/`list`/`close`/`delete` about an announced child, so they SKIP against every fixture
+# `loadSession`/`list`/`fork`/`close`/`delete` about an announced child, so they SKIP against every fixture
 # that exposes no child or advertises none of those; only `exposes_subagent_full.py` and its
 # siblings PASS them. `ACP-SUBAGENT-020` judges the reported states and PASSes wherever a child
 # reports one.

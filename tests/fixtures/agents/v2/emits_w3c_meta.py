@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Positive control: emits well-formed `_meta` everywhere `ACP-META-203`/`ACP-META-204` look -- a
+"""Positive control: emits well-formed `_meta` everywhere `ACP-META-002`/`ACP-META-204` look -- a
 valid `traceparent`/`tracestate`/`baggage` on a `session/update`, and a reverse-DNS namespaced
 key in `capabilities._meta` and on the notification. Both rows must PASS (not SKIP).
 """

@@ -67,7 +67,7 @@ _NOT_ADVERTISED_OR_EXERCISED_SKIP_IDS = {
     "ACP-PERM-206",
     "ACP-ENUM-203",
     "ACP-ENUM-204",
-    "ACP-META-203",
+    "ACP-META-002",
     "ACP-META-204",
     "ACP-PATCH-204",
     "ACP-PATCH-205",
@@ -331,7 +331,7 @@ def test_no_idle_after_running_fails_every_run_prompt_dependent_id():
         "ACP-ENUM-201",
         "ACP-META-001",
         "ACP-META-201",
-        "ACP-META-203",
+        "ACP-META-002",
         "ACP-META-204",
     }, result.stdout
     assert "VERDICT: NOT CONFORMANT" in result.stdout, result.stdout
@@ -530,7 +530,7 @@ def test_update_wrong_session_fails_every_run_prompt_dependent_id():
         "ACP-ENUM-201",
         "ACP-META-001",
         "ACP-META-201",
-        "ACP-META-203",
+        "ACP-META-002",
         "ACP-META-204",
     }, result.stdout
     assert "VERDICT: NOT CONFORMANT" in result.stdout, result.stdout

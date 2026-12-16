@@ -6,7 +6,7 @@ the `session_info_update` after `session/set_title` (ACP-LIST-208),
 (ACP-DELETE-001..003/204/205), `session/archive`/`session/unarchive` (ACP-ARCHIVE-002..006,
 201), the `additionalDirectories` carrier on `session/new`/`session/resume`
 (ACP-ADDDIRS-001/202/203/204), the MCP-server rows (ACP-MCP-201..205 and ACP-SESSION-006), and the
-`session/fork` (ACP-FORK-006/007/201..206) and `systemPrompt` (ACP-SYSPROMPT-001/202, and the error paths
+`session/fork` (ACP-FORK-001/002/003/006/007/204..206) and `systemPrompt` (ACP-SYSPROMPT-001/202, and the error paths
 ACP-SYSPROMPT-002/003) surfaces.
 
 Every id here except `ACP-RESUME-214`/`216`/`222`, `ACP-CLOSE-003`/`204`, `ACP-DELETE-002`,
@@ -1430,8 +1430,10 @@ async def test_list_sessions_most_recent_activity_first(agent_launch, tmp_path, 
     ten pages, no entry with an `updatedAt` is preceded by one with a strictly older one. Instants
     are compared, not strings, and ties pass. Two sessions are created first so the list has
     something to order, without relying on them being listed. SKIPs with fewer than two entries
-    carrying a parseable `updatedAt` (recorded in the report) and on `-32000`, never marked
-    `AUTH-GATED:` since an ADVISORY row must not block the verdict."""
+    carrying a parseable `updatedAt` (recorded in the report) and on a `-32000` `session/list`
+    reply, never marked `AUTH-GATED:` since an ADVISORY row must not block the verdict. The setup
+    `session/new` is the shared helper: its `-32000` SKIP is marked, and any other error there FAILs
+    the row (WARN, as for every ADVISORY test that creates a session)."""
     timeout = agent_launch.default_timeout
     async with connected_agent(agent_launch) as agent:
         await new_session(agent, tmp_path, timeout=timeout)
@@ -2720,22 +2722,23 @@ async def test_mcp_header_value_is_never_echoed(agent_launch, tmp_path):
     assert not leaks, f"the MCP header value {canary!r} leaked into: {'; '.join(leaks)}"
 
 
-# --- session/fork (ACP-FORK-201..205, unstable) ---
+# --- session/fork (ACP-FORK-001..205, unstable) ---
 
 
-@pytest.mark.requirement("ACP-FORK-201")
+@pytest.mark.requirement("ACP-FORK-001")
 @pytest.mark.capability("capabilities.session.fork")
 async def test_fork_session_returns_a_new_session(agent_launch, tmp_path):
-    """ACP-FORK-201. An idle session is forked twice, once with `cursorId` omitted and once with
+    """ACP-FORK-001. An idle session is forked twice, once with `cursorId` omitted and once with
     `cursorId: null` (equivalent, `session-fork.mdx:115`): the agent MUST NOT reject a fork only
-    because it has no `cursorId` (`session-fork.mdx:129`), so any error FAILs. Each result must be
-    schema-valid with a new `sessionId`."""
+    because it has no `cursorId` (`session-fork.mdx:129`), so any error FAILs, except `-32000`,
+    which SKIPs. Each result must be schema-valid with a new `sessionId`."""
     timeout = agent_launch.default_timeout
     async with connected_agent(agent_launch) as agent:
         source_id = await new_session(agent, tmp_path, timeout=timeout)
         taken = {source_id}
         for label, cursor_id in (("omitted", OMITTED), ("null", None)):
             reply = await fork_session(agent, source_id, tmp_path, timeout=timeout, cursor_id=cursor_id)
+            skip_if_auth_required(reply.entry, "session/fork")
             assert reply.result is not None, (
                 f"session/fork of an existing session with `cursorId` {label} did not succeed: {reply.entry.text!r}"
             )
@@ -2751,17 +2754,17 @@ async def test_fork_session_returns_a_new_session(agent_launch, tmp_path):
             taken.add(forked_id)
 
 
-@pytest.mark.requirement("ACP-FORK-202")
+@pytest.mark.requirement("ACP-FORK-002")
 @pytest.mark.capability("capabilities.session.fork")
 async def test_forked_session_can_be_prompted_without_resume(agent_launch, tmp_path):
-    """ACP-FORK-202. SKIPs when the fork itself did not produce a usable new id -- that is
-    `ACP-FORK-201`'s finding."""
+    """ACP-FORK-002. SKIPs when the fork itself did not produce a usable new id -- that is
+    `ACP-FORK-001`'s finding."""
     async with connected_agent(agent_launch) as agent:
         source_id = await new_session(agent, tmp_path, timeout=agent_launch.default_timeout)
         reply = await fork_session(agent, source_id, tmp_path, timeout=agent_launch.default_timeout)
         forked_id = reply.result.get("sessionId") if reply.result is not None else None
         if not isinstance(forked_id, str) or not forked_id or forked_id == source_id:
-            pytest.skip("prerequisite not met: session/fork gave no new sessionId -- see ACP-FORK-201")
+            pytest.skip("prerequisite not met: session/fork gave no new sessionId -- see ACP-FORK-001")
         turn = await run_prompt(
             agent,
             forked_id,
@@ -2779,10 +2782,10 @@ async def test_forked_session_can_be_prompted_without_resume(agent_launch, tmp_p
         assert turn.idle_update is not None, "the forked session's turn never reached idle"
 
 
-@pytest.mark.requirement("ACP-FORK-203")
+@pytest.mark.requirement("ACP-FORK-003")
 @pytest.mark.capability("capabilities.session.fork")
 async def test_fork_of_unknown_session_is_not_found(agent_launch, tmp_path):
-    """ACP-FORK-203. A source the agent never created gets `-32002` with `data.sessionId`
+    """ACP-FORK-003. A source the agent never created gets `-32002` with `data.sessionId`
     (`session-fork.mdx:134`, `error.mdx:56,70`). The id is `_tck`-prefixed so it cannot collide
     with a stored session."""
     unknown_id = "_tck_never_created_session"
@@ -2824,7 +2827,7 @@ async def test_fork_carries_the_config_options_session_new_carried(agent_launch,
     """ACP-FORK-205. Forks on the connection that created the source, so `session/new`'s own
     response is the evidence the session has options. Only presence and non-emptiness are
     judged. `availableCommands` is not: a fork's commands are the new session's own
-    (`session-setup.mdx:142`). A fork that errors SKIPs here; `ACP-FORK-201`/`202` judge that."""
+    (`session-setup.mdx:142`). A fork that errors SKIPs here; `ACP-FORK-001`/`002` judge that."""
     timeout = agent_launch.default_timeout
     async with connected_agent(agent_launch) as agent:
         created = await new_session_result(agent, tmp_path, timeout=timeout)
@@ -2864,12 +2867,12 @@ async def _completed_turn(agent, session_id: str, text: str, *, timeout: float, 
 
 
 def _forked_or_skip(reply, source_id: str) -> str:
-    """The new `sessionId` of a successful `session/fork` reply, else SKIP (ACP-FORK-201 judges a
+    """The new `sessionId` of a successful `session/fork` reply, else SKIP (ACP-FORK-001 judges a
     failing fork, or one that returns no new id)."""
     skip_if_auth_required(reply.entry, "session/fork")
     forked = reply.result.get("sessionId") if reply.result is not None else None
     if not isinstance(forked, str) or not forked or forked == source_id:
-        pytest.skip(f"prerequisite not met: session/fork gave no new sessionId -- see ACP-FORK-201: {reply.entry.text!r}")
+        pytest.skip(f"prerequisite not met: session/fork gave no new sessionId -- see ACP-FORK-001: {reply.entry.text!r}")
     return forked
 
 
@@ -2887,7 +2890,7 @@ async def test_fork_leaves_the_source_session_unchanged(agent_launch, tmp_path):
         source = await new_session(agent, tmp_path, timeout=timeout)
         await _completed_turn(agent, source, source_text, timeout=timeout, judged_by="ACP-PROMPT-001")
         forked = _forked_or_skip(await fork_session(agent, source, tmp_path, timeout=timeout), source)
-        await _completed_turn(agent, forked, fork_text, timeout=timeout, judged_by="ACP-FORK-202")
+        await _completed_turn(agent, forked, fork_text, timeout=timeout, judged_by="ACP-FORK-002")
         resume, updates = await resume_session(
             agent, source, tmp_path, replay_from={"type": "start"}, timeout=timeout
         )
@@ -2987,8 +2990,8 @@ async def test_fork_does_not_inherit_background_work(agent_launch, tmp_path):
     time, no state snapshot of the fork lists one of those items: a fork starts with no
     background work and reports `background: []` until it starts its own
     (session-setup.mdx:50). The fork is prompted once so that it reports its state. Definitional
-    (no RFC keyword), like `ACP-FORK-202`. SKIPs when the source has no listed work, or the fork
-    fails or its turn never ends and no snapshot shows a copied item (`ACP-FORK-201`/`202` judge
+    (no RFC keyword), like `ACP-FORK-002`. SKIPs when the source has no listed work, or the fork
+    fails or its turn never ends and no snapshot shows a copied item (`ACP-FORK-001`/`002` judge
     those)."""
     timeout = agent_launch.default_timeout
     async with connected_agent(agent_launch) as agent:
@@ -3001,7 +3004,7 @@ async def test_fork_does_not_inherit_background_work(agent_launch, tmp_path):
         reply = await fork_session(agent, source_id, tmp_path, timeout=timeout)
         forked_id = reply.result.get("sessionId") if reply.result is not None else None
         if not isinstance(forked_id, str) or not forked_id or forked_id == source_id:
-            pytest.skip("prerequisite not met: session/fork gave no new sessionId -- see ACP-FORK-201")
+            pytest.skip("prerequisite not met: session/fork gave no new sessionId -- see ACP-FORK-001")
         turn_ended = True
         try:
             await run_prompt(agent, forked_id, [{"type": "text", "text": "hi"}], timeout=timeout)
@@ -3023,7 +3026,7 @@ async def test_fork_does_not_inherit_background_work(agent_launch, tmp_path):
             f"source session had running at fork time (source list {sorted(inherited)})"
         )
         if not turn_ended:
-            pytest.skip("the forked session's turn never ended -- see ACP-FORK-202")
+            pytest.skip("the forked session's turn never ended -- see ACP-FORK-002")
 
 
 @pytest.mark.requirement("ACP-SYSPROMPT-001")

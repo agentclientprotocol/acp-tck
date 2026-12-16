@@ -75,13 +75,13 @@ def test_answers_unknown_protocol_notification_fails_ext_203_only():
     assert _table_statuses(result.stdout).get("ACP-EXT-002") == "PASS", result.stdout
 
 
-def test_malformed_traceparent_fails_meta_203_only():
+def test_malformed_traceparent_fails_meta_002_only():
     """`malformed_traceparent.py` emits `_meta: {"traceparent": "not-a-trace-id"}`:
-    `ACP-META-203` FAILs. The key itself is a reserved W3C one, so `ACP-META-204` PASSes."""
+    `ACP-META-002` FAILs. The key itself is a reserved W3C one, so `ACP-META-204` PASSes."""
     result = _extensibility_run("malformed_traceparent.py")
     assert result.returncode != 0
     statuses = _table_statuses(result.stdout)
-    assert _fails(statuses) == {"ACP-META-203"}, result.stdout
+    assert _fails(statuses) == {"ACP-META-002"}, result.stdout
     assert statuses.get("ACP-META-204") == "PASS", result.stdout
 
 
@@ -91,16 +91,16 @@ def test_unprefixed_meta_key_fails_meta_204_only():
     result = _extensibility_run("unprefixed_meta_key.py")
     statuses = _table_statuses(result.stdout)
     assert _fails(statuses) == {"ACP-META-204"}, result.stdout
-    assert statuses.get("ACP-META-203") == "SKIPPED", result.stdout
+    assert statuses.get("ACP-META-002") == "SKIPPED", result.stdout
 
 
-def test_emits_w3c_meta_passes_meta_203_and_204():
+def test_emits_w3c_meta_passes_meta_002_and_204():
     """Positive control: valid W3C trace keys and reverse-DNS namespaced keys really are
     observed, so both rows PASS rather than SKIP."""
     result = _extensibility_run("emits_w3c_meta.py")
     statuses = _table_statuses(result.stdout)
     assert _fails(statuses) == set(), result.stdout
-    assert statuses.get("ACP-META-203") == "PASS", result.stdout
+    assert statuses.get("ACP-META-002") == "PASS", result.stdout
     assert statuses.get("ACP-META-204") == "PASS", result.stdout
 
 

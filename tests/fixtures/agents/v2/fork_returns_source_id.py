@@ -2,9 +2,9 @@
 """Non-conforming fixture: advertises `capabilities.session.fork` but `session/fork` answers
 with the *source* session's id instead of a new one.
 
-FAILs `ACP-FORK-201` and `ACP-FORK-204` (which also requires a new id, forking a closed
-session). `ACP-FORK-202` SKIPs: with no new id there is no forked session to prompt. An unknown
-source is still answered `-32002`, so `ACP-FORK-203` PASSes. The ADVISORY `ACP-FORK-005` also WARNs (it
+FAILs `ACP-FORK-001` and `ACP-FORK-204` (which also requires a new id, forking a closed
+session). `ACP-FORK-002` SKIPs: with no new id there is no forked session to prompt. An unknown
+source is still answered `-32002`, so `ACP-FORK-003` PASSes. The ADVISORY `ACP-FORK-005` also WARNs (it
 announces no cursor, session-fork.mdx:122).
 """
 

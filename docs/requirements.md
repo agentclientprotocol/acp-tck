@@ -15,7 +15,8 @@ tests, so the same id can exist in both.
 - An id that exists in both v1 and v2 means the **same protocol rule**. Tier and capability gate are per version
   (v2's `capabilities.*` object markers differ from v1's `agentCapabilities.*` flags), so one id can carry a
   different tier or gate in each registry.
-- A `2xx` number is a v2 rule with no v1 counterpart.
+- A `2xx` number is a v2 rule with no v1 registry row. It stays `2xx` even if the v1 spec text states the same
+  rule, until a v1 row exists to share the id with.
 - A changed tier does not need a fresh id. Change the tier in place; the rule is the same.
 - Whether an id is shared depends on the rule (what the agent must do), not on how strictly or how fully each
   version's test checks it. A narrower or stricter v2 assertion keeps the shared id. A separate `2xx` id is for

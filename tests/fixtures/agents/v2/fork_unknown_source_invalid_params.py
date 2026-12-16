@@ -2,7 +2,7 @@
 """Non-conforming fixture: advertises `capabilities.session.fork`; `session/fork` of a source it
 never created answers `-32602` (invalid params) instead of `-32002` with `data.sessionId`.
 
-FAILs `ACP-FORK-203` only, apart from the ADVISORY `ACP-FORK-005` WARN (it announces no cursor,
+FAILs `ACP-FORK-003` only, apart from the ADVISORY `ACP-FORK-005` WARN (it announces no cursor,
 session-fork.mdx:122).
 """
 
