@@ -1136,12 +1136,10 @@ async def test_resume_with_non_text_system_prompt_content_errors(
     )
 
 
-async def _advisory_reply(agent, method: str, params, *, timeout: float):
-    """`request_reply`, SKIPping on `-32000` without the `AUTH-GATED:` marker: an ADVISORY row must
-    not block the verdict."""
+async def _reply_unless_auth_required(agent, method: str, params, *, timeout: float):
+    """`request_reply`, SKIPping on `-32000` (`skip_if_auth_required`)."""
     reply = await request_reply(agent, method, params, timeout=timeout)
-    if reply.error_code == AUTHENTICATION_REQUIRED:
-        pytest.skip(f"{method} returned -32000 (authentication required)")
+    skip_if_auth_required(reply.entry, method)
     return reply
 
 
@@ -1154,13 +1152,13 @@ async def _restore_refusals(agent_launch, session_id, tmp_path, method, probes, 
     fail for that reason instead."""
     params = {"sessionId": session_id, "cwd": str(tmp_path), "mcpServers": []}
     async with connected_agent(agent_launch) as agent:
-        control = await _advisory_reply(agent, method, params, timeout=timeout)
+        control = await _reply_unless_auth_required(agent, method, params, timeout=timeout)
         if control.result is None:
             return []
     refusals = []
     for what, system_prompt in probes:
         async with connected_agent(agent_launch) as agent:
-            reply = await _advisory_reply(
+            reply = await _reply_unless_auth_required(
                 agent, method, {**params, "systemPrompt": system_prompt}, timeout=timeout
             )
         if reply.error is not None:
@@ -1187,7 +1185,7 @@ async def test_system_prompt_refusals_use_invalid_params(agent_launch, agent_ini
     refusals: list[tuple[str, object]] = []
     async with connected_agent(agent_launch) as agent:
         for what, system_prompt in probes:
-            reply = await _advisory_reply(
+            reply = await _reply_unless_auth_required(
                 agent,
                 "session/new",
                 {"cwd": str(tmp_path), "mcpServers": [], "systemPrompt": system_prompt},
@@ -1205,7 +1203,7 @@ async def test_system_prompt_refusals_use_invalid_params(agent_launch, agent_ini
         ]
         session_id = None
         if restorable:
-            created = await _advisory_reply(
+            created = await _reply_unless_auth_required(
                 agent, "session/new", {"cwd": str(tmp_path), "mcpServers": []}, timeout=timeout
             )
             session_id = (created.result or {}).get("sessionId")

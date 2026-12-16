@@ -43,7 +43,7 @@ from typing import Any
 import pytest
 
 from tck.common.plugin import capability_is_supported
-from tck.v2.protocol import AUTHENTICATION_REQUIRED, INVALID_PARAMS
+from tck.v2.protocol import INVALID_PARAMS
 from tck.v2.validation import validate_agent_message, validate_agent_response, validate_def_value
 
 from ._helpers import (
@@ -658,13 +658,6 @@ async def test_config_option_update_precedes_the_set_response(agent_launch, tmp_
         )
 
 
-def _skip_if_unauthenticated(entry, method: str) -> None:
-    """SKIP, without the `AUTH-GATED:` marker, when `entry` is the `-32000` answer: the ADVISORY rows
-    must not block the verdict."""
-    if _error_code(entry) == AUTHENTICATION_REQUIRED:
-        pytest.skip(f"{method} returned -32000 (authentication required)")
-
-
 def _set_params(session_id: str, target: dict[str, Any], set_type: str, value: Any) -> dict[str, Any]:
     return {"sessionId": session_id, "configId": target["configId"], "type": set_type, "value": value}
 
@@ -675,7 +668,7 @@ async def test_repeated_set_config_option_reports_the_same_state(agent_launch, t
     call may arrive late), then the same `session/set_config_option` again: it must succeed with the
     same `(configId, currentValue)` pairs as the first response. SKIPs when the first call fails
     (ACP-CONFIG-002's) or an update with other pairs arrives (the agent changed itself). `-32000`
-    SKIPs without the `AUTH-GATED:` marker."""
+    SKIPs."""
     timeout = agent_launch.default_timeout
     async with v2_only_agent(agent_launch, require_session=True) as agent:
         session_id, config_options = await _advertised_config(agent, tmp_path, timeout=timeout)
@@ -684,7 +677,7 @@ async def test_repeated_set_config_option_reports_the_same_state(agent_launch, t
         first = await set_config_option(
             agent, session_id, target["configId"], type=set_type, value=new_value, timeout=timeout
         )
-        _skip_if_unauthenticated(first, "session/set_config_option")
+        skip_if_auth_required(first, "session/set_config_option")
         first_result = first.parsed.get("result") if isinstance(first.parsed, dict) else None
         returned = first_result.get("configOptions") if isinstance(first_result, dict) else None
         if not isinstance(returned, list):
@@ -700,7 +693,7 @@ async def test_repeated_set_config_option_reports_the_same_state(agent_launch, t
         second = await set_config_option(
             agent, session_id, target["configId"], type=set_type, value=new_value, timeout=timeout
         )
-        _skip_if_unauthenticated(second, "session/set_config_option")
+        skip_if_auth_required(second, "session/set_config_option")
         second_result = second.parsed.get("result") if isinstance(second.parsed, dict) else None
         assert isinstance(second_result, dict), (
             "a repeated session/set_config_option with the same parameters failed after the first "

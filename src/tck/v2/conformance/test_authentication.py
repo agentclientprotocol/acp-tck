@@ -20,7 +20,8 @@ and never targets a `terminal` id (a bold client MUST NOT, `authentication.mdx:1
 
 The ADVISORY `auth/status` rows (ACP-AUTH-009..012/212) never SKIP with the `AUTH-GATED:` marker: an
 ADVISORY row must not block the verdict, so a `-32000` answer or a login that fails or never
-answers SKIPs plainly (hence the local `_try_login` instead of `skip_if_login_times_out`).
+answers SKIPs plainly (`auth_gate_prefix`). The local `_try_login` returns the failure instead of SKIPping,
+because ACP-AUTH-010 does not judge a failed login.
 """
 
 from __future__ import annotations

@@ -112,6 +112,7 @@ The two block flags exist so that a run that never exercised its requirements ca
 
 - `blocked_by_auth` is set when any test SKIPs with a message containing `AUTH-GATED:`: the agent requires
   authentication before `session/new` and no `--auth-method` was given, or an embedded login never answered.
+  A test that binds only `ADVISORY` rows never carries the marker, so it cannot set the flag.
 - `blocked_by_version_mismatch` is set when any test SKIPs with a message containing `VERSION-MISMATCH:`: the
   agent negotiated a different protocol version than the run targets, or rejected `initialize` with `-32022`.
   It fires in both directions (a v1-only agent under `--protocol-version 2`, a v2-only agent under v1).

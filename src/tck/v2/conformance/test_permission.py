@@ -29,8 +29,8 @@ it as approval (`tool-calls.mdx:352-354`).
 ACP-PERM-205 answers a JSON-RPC error (`-32603`), which is not approval (`tool-calls.mdx:346`).
 
 ACP-PERM-206 is the one ADVISORY row: a `-32000` from `session/new` SKIPs it without the
-`AUTH-GATED:` marker (it must never block the verdict), where the CAPABILITY rows keep the
-marker.
+`AUTH-GATED:` marker (it must never block the verdict, see `auth_gate_prefix`), where the CAPABILITY
+rows keep the marker.
 """
 
 from __future__ import annotations
@@ -42,7 +42,6 @@ import pytest
 
 from tck.v2.validation import validate_agent_message
 
-from ..protocol import AUTHENTICATION_REQUIRED
 from ._helpers import (
     FINAL_TOOL_CALL_STATUSES,
     PermissionPolicy,
@@ -56,32 +55,10 @@ from ._helpers import (
 _PROMPT_TEXT = "hi"
 
 
-async def _new_session_unmarked(agent, tmp_path, timeout) -> str:
-    """`new_session`, except that `-32000` SKIPs without the `AUTH-GATED:` marker: for an
-    ADVISORY row, which must not block the verdict."""
-    request_id = await agent.send_request("session/new", {"cwd": str(tmp_path)})
-    entry = await agent.wait_for_response(request_id, timeout=timeout)
-    msg = entry.parsed if isinstance(entry.parsed, dict) else {}
-    error = msg.get("error")
-    if isinstance(error, dict) and error.get("code") == AUTHENTICATION_REQUIRED:
-        pytest.skip("session/new returned -32000 (authentication required)")
-    result = msg.get("result")
-    session_id = result.get("sessionId") if isinstance(result, dict) else None
-    assert isinstance(session_id, str) and session_id, (
-        f"session/new did not return a result with a sessionId: {entry.text!r}"
-    )
-    return session_id
-
-
-async def _drive_one_turn(
-    agent_launch, tmp_path, permission: PermissionPolicy = "allow", *, mark_auth_gate: bool = True
-):
+async def _drive_one_turn(agent_launch, tmp_path, permission: PermissionPolicy = "allow"):
     async with connected_agent(agent_launch) as agent:
         timeout = agent_launch.default_timeout
-        if mark_auth_gate:
-            session_id = await new_session(agent, tmp_path, timeout=timeout)
-        else:
-            session_id = await _new_session_unmarked(agent, tmp_path, timeout)
+        session_id = await new_session(agent, tmp_path, timeout=timeout)
         return await run_prompt(
             agent,
             session_id,
@@ -294,8 +271,8 @@ async def test_granted_tool_call_reports_in_progress_before_a_final_status(agent
     (`completed`, `failed`, `cancelled`) may be the first one reported for the subject's tool call
     after the grant. An `in_progress` already applied by an earlier update or the subject itself
     counts. SKIPs when nothing was granted or no granted tool call reports a status afterwards;
-    `-32000` from `session/new` SKIPs without the `AUTH-GATED:` marker."""
-    turn = await _drive_one_turn(agent_launch, tmp_path, mark_auth_gate=False)
+    `-32000` from `session/new` SKIPs without the `AUTH-GATED:` marker (`auth_gate_prefix`)."""
+    turn = await _drive_one_turn(agent_launch, tmp_path)
     latest: dict[str, Any] = {}
     awaiting: set[str] = set()  # granted, no status reported since
     judged: set[str] = set()

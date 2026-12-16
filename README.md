@@ -159,6 +159,7 @@ Authenticates with this method id (one advertised in `initialize`'s `authMethods
 session-dependent test runs. Needed for any agent that gates `session/new` behind authentication - without it,
 session-dependent tests report `SKIPPED` with an "AUTH-GATED" hint and the run is forced `NOT CONFORMANT`, since those
 requirements were never actually exercised.
+ADVISORY rows SKIP for the same reason without the `AUTH-GATED` marker, so they never force that verdict.
 
 If the login never answers within the timeout (an interactive login may stay pending), the tests SKIP with
 `AUTH-GATED:` and a hint instead of failing, and the run is blocked the same way. Use a non-interactive method or raise

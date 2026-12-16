@@ -47,6 +47,7 @@ from tck.common.harness import (
     TranscriptEntry,
 )
 from tck.common.plugin import (
+    auth_gate_prefix,
     current_auth_method_id,
     current_initialize_auth_methods,
     record_test_property,
@@ -132,13 +133,13 @@ def validate_login_method_id(auth_methods: list[Any], method_id: str) -> dict[st
     if matching is None:
         advertised = [m.get("methodId") for m in auth_methods if isinstance(m, dict)]
         pytest.skip(
-            f"AUTH-GATED: --auth-method {method_id!r} is not among this agent's advertised "
+            f"{auth_gate_prefix()}--auth-method {method_id!r} is not among this agent's advertised "
             f"authMethods {advertised!r} -- the TCK will not send auth/login with an "
             "unadvertised methodId (client MUST NOT, V13)"
         )
     if matching.get("type") == "terminal":
         pytest.skip(
-            f"AUTH-GATED: --auth-method {method_id!r} names a type: 'terminal' authMethods "
+            f"{auth_gate_prefix()}--auth-method {method_id!r} names a type: 'terminal' authMethods "
             "entry -- the TCK will not send auth/login for it (client MUST NOT, V13); terminal "
             "auth is an out-of-band, client-side relaunch flow the TCK cannot drive"
         )
@@ -188,12 +189,12 @@ async def login_if_needed(agent: AgentProcess, *, timeout: float | None = None) 
     if not (isinstance(auth_msg, dict) and isinstance(auth_msg.get("result"), dict)):
         detail = (auth_msg.get("error") if isinstance(auth_msg, dict) else None) or auth_entry.text
         pytest.skip(
-            f"AUTH-GATED: auth/login with methodId={method_id!r} failed: {detail!r} "
+            f"{auth_gate_prefix()}auth/login with methodId={method_id!r} failed: {detail!r} "
             "-- check --tck-auth-method"
         )
 
 
-def skip_if_auth_gated_msg(msg: Any) -> None:
+def skip_if_auth_gated_msg(msg: Any, method: str = "session/new") -> None:
     """Message-shaped core of `skip_if_auth_gated()` below -- operates on an already-parsed
     JSON-RPC response object (`{"error": {...}}` or `{"result": {...}}`) rather than a
     `TranscriptEntry`, so a caller that pulls a `session/new` reply out of something other than a
@@ -210,7 +211,8 @@ def skip_if_auth_gated_msg(msg: Any) -> None:
     requirements against this agent unless the harness operator supplies a valid
     `--auth-method <id>`. The message is prefixed with the literal marker string `AUTH-GATED:`
     so `tck.common.plugin` can detect this specific reason (as opposed to an ordinary
-    capability-not-advertised skip) and set `Verdict.blocked_by_auth`.
+    capability-not-advertised skip) and set `Verdict.blocked_by_auth`. A test that binds only
+    ADVISORY rows gets the same reason without the marker (`auth_gate_prefix`).
 
     Only excuses the `-32000` when the cached `initialize` result actually advertised at least
     one `authMethods` entry (the `ACP-AUTH-005` rule) -- an agent
@@ -228,27 +230,28 @@ def skip_if_auth_gated_msg(msg: Any) -> None:
     if not current_initialize_auth_methods():
         return  # no advertised authMethods -- not excusable, let the caller's own assert fail
     pytest.skip(
-        "AUTH-GATED: session/new returned -32000 (authentication required) and no "
+        f"{auth_gate_prefix()}{method} returned -32000 (authentication required) and no "
         "--auth-method was given; pass --auth-method <id> (one of the ids advertised in "
         "initialize's authMethods) to test session-dependent requirements against this agent"
     )
 
 
-def skip_if_auth_gated(entry: TranscriptEntry) -> None:
+def skip_if_auth_gated(entry: TranscriptEntry, method: str = "session/new") -> None:
     """Skip the current test, with a message pointing at `--auth-method`, if `entry` (a
-    `session/new` response) is the `AUTHENTICATION_REQUIRED` (`-32000`) error. See
+    `session/new` response, or the answer to `method`) is the `AUTHENTICATION_REQUIRED` (`-32000`) error. See
     `skip_if_auth_gated_msg()` above for the full rationale; this is a thin `TranscriptEntry`
     adapter over it for the common single-response case."""
-    skip_if_auth_gated_msg(entry.parsed)
+    skip_if_auth_gated_msg(entry.parsed, method)
 
 
 def skip_if_auth_required(entry: TranscriptEntry, method: str) -> None:
     """SKIP when `entry` (the answer to `method`) is the `-32000` (authentication required) error:
-    nothing was judged. Marks the SKIP `AUTH-GATED:` when `skip_if_auth_gated` does."""
+    nothing was judged. Marks the SKIP `AUTH-GATED:` when `skip_if_auth_gated` does (see
+    `auth_gate_prefix`)."""
     msg = entry.parsed
     error = msg.get("error") if isinstance(msg, dict) else None
     if isinstance(error, dict) and error.get("code") == AUTHENTICATION_REQUIRED:
-        skip_if_auth_gated(entry)
+        skip_if_auth_gated(entry, method)
         pytest.skip(f"{method} returned -32000 (authentication required)")
 
 

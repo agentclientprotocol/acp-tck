@@ -29,7 +29,7 @@ import pytest
 
 from tck.v2.validation import validate_agent_response
 
-from ..protocol import AUTHENTICATION_REQUIRED, INVALID_PARAMS, RESOURCE_NOT_FOUND
+from ..protocol import INVALID_PARAMS, RESOURCE_NOT_FOUND
 from ._helpers import (
     Reply,
     TitleSet,
@@ -57,13 +57,6 @@ ends first SKIPs the rows."""
 
 def _nonce_title() -> str:
     return f"TCK title {uuid.uuid4().hex[:8]}"
-
-
-def _skip_if_unauthenticated(reply: Reply, method: str) -> None:
-    """SKIP, without the `AUTH-GATED:` marker, when `reply` is the `-32000` answer: the ADVISORY rows
-    must not block the verdict."""
-    if reply.error_code == AUTHENTICATION_REQUIRED:
-        pytest.skip(f"{method} returned -32000 (authentication required)")
 
 
 def _skip_if_refused(reply: Reply, what: str) -> None:
@@ -138,7 +131,7 @@ async def test_set_title_empty_title_gets_invalid_params(agent_launch, tmp_path)
             {"sessionId": session_id, "title": _nonce_title()},
             timeout=agent_launch.default_timeout,
         )
-        _skip_if_unauthenticated(first, "session/set_title")
+        skip_if_auth_required(first.entry, "session/set_title")
         _skip_if_refused(first, "the preliminary session/set_title")
         reply = await request_reply(
             agent,
@@ -146,7 +139,7 @@ async def test_set_title_empty_title_gets_invalid_params(agent_launch, tmp_path)
             {"sessionId": session_id, "title": ""},
             timeout=agent_launch.default_timeout,
         )
-        _skip_if_unauthenticated(reply, "session/set_title")
+        skip_if_auth_required(reply.entry, "session/set_title")
         assert reply.error is not None, (
             f"session/set_title with an empty title should fail with -32602, but succeeded: {reply.entry.text!r}"
         )
@@ -261,11 +254,11 @@ async def test_set_title_repeated_with_the_same_title_succeeds(agent_launch, tmp
         session_id = await new_session(agent, tmp_path, timeout=timeout)
         title = _nonce_title()
         first = await set_title(agent, session_id, title, timeout=timeout)
-        _skip_if_unauthenticated(first.reply, "session/set_title")
+        skip_if_auth_required(first.reply.entry, "session/set_title")
         _skip_if_refused(first.reply, "the first session/set_title")
         expected = _stored_or_skip(first)
         repeat = await set_title(agent, session_id, title, timeout=timeout)
-        _skip_if_unauthenticated(repeat.reply, "session/set_title")
+        skip_if_auth_required(repeat.reply.entry, "session/set_title")
         assert repeat.reply.error is None, (
             f"a repeated session/set_title with the same title failed after the first succeeded: "
             f"{repeat.reply.entry.text!r}"
@@ -297,7 +290,7 @@ async def _rename_mid_turn(agent_launch, agent, tmp_path):
         pytest.skip("rename not exercised: the prompt turn ended before session/set_title could be sent")
     if mid_turn.reply is None:
         pytest.skip("session/set_title was not answered after it was sent mid-turn")
-    _skip_if_unauthenticated(mid_turn.reply, "session/set_title")
+    skip_if_auth_required(mid_turn.reply.entry, "session/set_title")
     _skip_if_refused(mid_turn.reply, "the mid-turn session/set_title")
     return session_id, mid_turn
 

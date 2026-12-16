@@ -7,9 +7,9 @@ summary, prompt suggestion and permission-request tool calls; never a user messa
 the agent sends no such hint. The open-enum rules for the same blocks (`type`, `Role`, `IconTheme`)
 belong to `ACP-ENUM-201`.
 
-An ADVISORY row must not block the verdict, so these tests never SKIP with the `AUTH-GATED:` marker:
-a `-32000` answer, an unusable `--auth-method`, or a login that fails or never answers SKIPs plainly
-(hence the local `_agent_blocks` instead of `connected_agent`'s embedded login and `new_session`).
+An ADVISORY row must not block the verdict, so these tests never SKIP with the `AUTH-GATED:` marker
+(`auth_gate_prefix`): a `-32000` answer, an unusable `--auth-method`, or a login that fails or never
+answers SKIPs plainly. `_agent_blocks` drives its own `initialize` (`handshake=False`) to read the result.
 """
 
 from __future__ import annotations
@@ -18,11 +18,9 @@ from typing import Any
 
 import pytest
 
-from tck.common.harness import AgentTimeout, Direction
-from tck.common.plugin import current_auth_method_id, current_initialize_auth_methods
+from tck.common.harness import Direction
 from tck.v2 import SPEC
 from tck.v2.protocol import (
-    AUTHENTICATION_REQUIRED,
     agent_content_blocks,
     is_iso8601_date_or_datetime,
     is_valid_icon_size,
@@ -32,34 +30,13 @@ from ._helpers import (
     Reply,
     connected_agent,
     iter_messages,
-    request_reply,
+    login_if_needed,
+    new_session,
     run_prompt,
     skip_if_version_mismatch,
 )
 
 _PROMPT_TEXT = "hi"
-
-
-async def _skip_unless_logged_in(agent, timeout: float) -> None:
-    """Send `auth/login` for `--auth-method` when one was given and may be used (advertised, not a
-    `terminal` entry: client MUST NOTs, `authentication.mdx:180,221-222`); SKIP, plainly, when it
-    cannot be or does not succeed."""
-    method_id = current_auth_method_id()
-    auth_methods = current_initialize_auth_methods()
-    if method_id is None or not auth_methods:
-        return
-    match = next(
-        (m for m in auth_methods if isinstance(m, dict) and m.get("methodId") == method_id), None
-    )
-    if match is None or match.get("type") == "terminal":
-        pytest.skip(f"not calling auth/login: --auth-method {method_id!r} is not usable")
-    req_id = await agent.send_request("auth/login", {"methodId": method_id})
-    try:
-        entry = await agent.wait_for_response(req_id, timeout=timeout)
-    except AgentTimeout:
-        pytest.skip(f"auth/login with methodId={method_id!r} did not answer within {timeout}s")
-    if Reply(entry).result is None:
-        pytest.skip(f"auth/login with methodId={method_id!r} failed: {entry.text!r}")
 
 
 async def _agent_blocks(agent_launch, tmp_path) -> list[tuple[str, dict[str, Any]]]:
@@ -71,14 +48,8 @@ async def _agent_blocks(agent_launch, tmp_path) -> list[tuple[str, dict[str, Any
         init = Reply(await agent.wait_for_response(req_id, timeout=agent_launch.startup_timeout))
         assert init.result is not None, f"initialize did not succeed: {init.entry.text!r}"
         skip_if_version_mismatch(init.result)
-        await _skip_unless_logged_in(agent, agent_launch.startup_timeout)
-        created = await request_reply(agent, "session/new", {"cwd": str(tmp_path)}, timeout=timeout)
-        if created.error_code == AUTHENTICATION_REQUIRED:
-            pytest.skip("session/new returned -32000 (authentication required)")
-        session_id = created.result.get("sessionId") if created.result is not None else None
-        assert isinstance(session_id, str) and session_id, (
-            f"session/new did not return a sessionId: {created.entry.text!r}"
-        )
+        await login_if_needed(agent, timeout=agent_launch.startup_timeout)
+        session_id = await new_session(agent, tmp_path, timeout=timeout)
         await run_prompt(agent, session_id, [{"type": "text", "text": _PROMPT_TEXT}], timeout=timeout)
     return [
         (where, block)

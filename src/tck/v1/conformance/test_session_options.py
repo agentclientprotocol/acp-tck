@@ -19,7 +19,7 @@ import pytest
 
 from tck.common.harness import Direction
 from tck.common.plugin import capability_is_supported
-from tck.v1.protocol import AUTHENTICATION_REQUIRED, RESOURCE_NOT_FOUND
+from tck.v1.protocol import RESOURCE_NOT_FOUND
 from tck.v1.validation import validate_agent_response
 
 from ._helpers import (
@@ -50,21 +50,9 @@ def _succeeded(entry) -> bool:
     return isinstance(entry.parsed, dict) and isinstance(entry.parsed.get("result"), dict)
 
 
-def _skip_if_unauthenticated(entry, method: str) -> None:
-    """SKIP, without the `AUTH-GATED:` marker, when `entry` is the `-32000` answer: the ADVISORY
-    rows must not block the verdict."""
-    msg = entry.parsed
-    error = msg.get("error") if isinstance(msg, dict) else None
-    if isinstance(error, dict) and error.get("code") == AUTHENTICATION_REQUIRED:
-        pytest.skip(f"{method} returned -32000 (authentication required)")
-
-
-async def _require_working_method(agent, cwd: Path, *, timeout: float, advisory: bool = False) -> None:
-    """SKIP unless a plain `session/options {cwd}` succeeds (ACP-OPTIONS-001 judges it). `advisory`
-    rows SKIP on `-32000` without the `AUTH-GATED:` marker."""
+async def _require_working_method(agent, cwd: Path, *, timeout: float) -> None:
+    """SKIP unless a plain `session/options {cwd}` succeeds (ACP-OPTIONS-001 judges it)."""
     entry = await _options(agent, {"cwd": str(cwd)}, timeout=timeout)
-    if advisory:
-        _skip_if_unauthenticated(entry, "session/options")
     skip_if_auth_required(entry, "session/options")
     if not _succeeded(entry):
         pytest.skip(f"prerequisite not met: session/options {{cwd}} did not succeed (see ACP-OPTIONS-001): {entry.text!r}")
@@ -157,16 +145,14 @@ async def test_session_options_sends_no_update_and_lists_no_session(
             assert not created, f"session/options added entries to session/list: {sorted(map(str, created))!r}"
 
 
-async def _unknown_session_options(
-    agent_launch, init_result, cwd: Path, session_id: str, *, advisory: bool
-):
+async def _unknown_session_options(agent_launch, init_result, cwd: Path, session_id: str):
     """The `session/options` answer for `session_id`, which the agent never issued, on a fresh connection.
     A client may send `sessionId` only to an agent that supports `loadSession`, `resume` or `fork`,
     so the probe SKIPs on any other."""
     _skip_unless_session_id_allowed(init_result)
     timeout = agent_launch.default_timeout
     async with connected_agent(agent_launch) as agent:
-        await _require_working_method(agent, cwd, timeout=timeout, advisory=advisory)
+        await _require_working_method(agent, cwd, timeout=timeout)
         return await _options(agent, {"cwd": str(cwd), "sessionId": session_id}, timeout=timeout)
 
 
@@ -183,7 +169,7 @@ async def test_session_options_for_an_unknown_session_is_an_error(
     result. The docs name `-32002` but no keyword, so the code is not asserted here (ACP-OPTIONS-013
     judges it)."""
     entry = await _unknown_session_options(
-        agent_launch, agent_initialize_result.result, tmp_path, _unknown_session_id(), advisory=False
+        agent_launch, agent_initialize_result.result, tmp_path, _unknown_session_id()
     )
     msg = entry.parsed
     assert isinstance(msg, dict) and "error" in msg and "result" not in msg, (
@@ -202,9 +188,9 @@ async def test_session_options_for_an_unknown_session_gets_resource_not_found(
     ACP-OPTIONS-003; a success is that row's finding, so it SKIPs here."""
     unknown_id = _unknown_session_id()
     entry = await _unknown_session_options(
-        agent_launch, agent_initialize_result.result, tmp_path, unknown_id, advisory=True
+        agent_launch, agent_initialize_result.result, tmp_path, unknown_id
     )
-    _skip_if_unauthenticated(entry, "session/options")
+    skip_if_auth_required(entry, "session/options")
     msg = entry.parsed
     error = msg.get("error") if isinstance(msg, dict) else None
     if not isinstance(error, dict):

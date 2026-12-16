@@ -24,7 +24,7 @@ from typing import Any
 import pytest
 
 from tck.common.plugin import capability_is_supported
-from tck.v1.protocol import AUTHENTICATION_REQUIRED, INVALID_PARAMS, RESOURCE_NOT_FOUND
+from tck.v1.protocol import INVALID_PARAMS, RESOURCE_NOT_FOUND
 from tck.v1.validation import validate_agent_response
 
 from ._helpers import (
@@ -52,13 +52,6 @@ ends first SKIPs the rows."""
 
 def _nonce_title() -> str:
     return f"TCK title {uuid.uuid4().hex[:8]}"
-
-
-def _skip_if_unauthenticated(reply: Reply, method: str) -> None:
-    """SKIP, without the `AUTH-GATED:` marker, when `reply` is the `-32000` answer: the ADVISORY rows
-    must not block the verdict."""
-    if reply.error_code == AUTHENTICATION_REQUIRED:
-        pytest.skip(f"{method} returned -32000 (authentication required)")
 
 
 def _skip_if_refused(reply: Reply, what: str) -> None:
@@ -117,7 +110,7 @@ async def test_set_title_unknown_session_gets_resource_not_found(
             {"sessionId": _UNKNOWN_SESSION_ID, "title": _nonce_title()},
             timeout=agent_launch.default_timeout,
         )
-        _skip_if_unauthenticated(reply, "session/set_title")
+        skip_if_auth_required(reply.entry, "session/set_title")
         error = reply.error
         assert error is not None, (
             f"session/set_title for an unknown session should fail with -32002 and "
@@ -151,7 +144,7 @@ async def test_set_title_empty_title_gets_invalid_params(agent_launch, agent_ini
             {"sessionId": session_id, "title": _nonce_title()},
             timeout=agent_launch.default_timeout,
         )
-        _skip_if_unauthenticated(first, "session/set_title")
+        skip_if_auth_required(first.entry, "session/set_title")
         _skip_if_refused(first, "the preliminary session/set_title")
         reply = await request_reply(
             agent,
@@ -159,7 +152,7 @@ async def test_set_title_empty_title_gets_invalid_params(agent_launch, agent_ini
             {"sessionId": session_id, "title": ""},
             timeout=agent_launch.default_timeout,
         )
-        _skip_if_unauthenticated(reply, "session/set_title")
+        skip_if_auth_required(reply.entry, "session/set_title")
         assert reply.error is not None, (
             f"session/set_title with an empty title should fail with -32602, but succeeded: {reply.entry.text!r}"
         )
@@ -298,7 +291,7 @@ async def _rename_mid_turn(agent_launch, agent, tmp_path):
         pytest.skip("rename not exercised: the prompt turn ended before session/set_title could be sent")
     if mid_turn.reply is None:
         pytest.skip("session/set_title was not answered after it was sent mid-turn")
-    _skip_if_unauthenticated(mid_turn.reply, "session/set_title")
+    skip_if_auth_required(mid_turn.reply.entry, "session/set_title")
     _skip_if_refused(mid_turn.reply, "the mid-turn session/set_title")
     return session_id, mid_turn
 
@@ -362,7 +355,7 @@ async def test_set_title_mid_turn_does_not_cancel_the_turn(agent_launch, agent_i
         if mid_turn.turn.permission_cancels:
             pytest.skip(f"the mock client cancelled the turn itself, not the rename: {mid_turn.turn.permission_cancels[0]}")
         prompt = Reply(mid_turn.turn.response_entry)
-        _skip_if_unauthenticated(prompt, "session/prompt")
+        skip_if_auth_required(prompt.entry, "session/prompt")
         assert prompt.result is not None, (
             f"the prompt turn did not complete after a mid-turn session/set_title: {prompt.entry.text!r}"
         )

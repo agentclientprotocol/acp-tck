@@ -343,3 +343,56 @@ def test_authenticated_status_without_accounts_warns_auth_012_only():
     assert result.returncode == 0, result.stdout + result.stderr
     assert _output_fail_ids(result.stdout) == {"ACP-AUTH-012"}, result.stdout
     assert "no accounts" in result.stdout, result.stdout
+
+
+_ADVISORY_SESSION_TESTS = "test_prompt_meta_field_is_accepted or test_full_exchange_has_no_unknown_root_keys"
+
+
+def test_gated_by_auth_marks_mandatory_rows_but_not_advisory_rows(tmp_path):
+    """`gated_by_auth.py` without `--auth-method`: the setup `session/new` of every session-dependent
+    test answers `-32000`. The MANDATORY ACP-SESSION-001 SKIPs with `AUTH-GATED:` and blocks the verdict;
+    the ADVISORY ACP-META-001 and ACP-SCHEMA-002 SKIP for the same reason without the marker."""
+    report_path = tmp_path / "report.json"
+    result = _run_cli(
+        "gated_by_auth.py",
+        k=f"test_session_new_succeeds_with_a_unique_session_id or {_ADVISORY_SESSION_TESTS}",
+        report_json=str(report_path),
+    )
+    report = json.loads(report_path.read_text())
+    assert report["verdict"]["blocked_by_auth"] is True, report["verdict"]
+    by_id = {r["id"]: r for r in report["requirements"]}
+    for req_id, marked in (("ACP-SESSION-001", True), ("ACP-META-001", False), ("ACP-SCHEMA-002", False)):
+        assert by_id[req_id]["status"] == "SKIPPED", f"{req_id}:\n{result.stdout}"
+        message = by_id[req_id]["tests"][0]["message"]
+        assert ("AUTH-GATED:" in message) == marked, f"{req_id}: {message}"
+        assert "-32000" in message and "--auth-method" in message, f"{req_id}: {message}"
+
+
+def test_gated_by_auth_advisory_rows_alone_do_not_block_the_verdict(tmp_path):
+    """The same run, scoped to the ADVISORY rows only: every one SKIPs on the setup `-32000`, and none
+    carries the marker, so `blocked_by_auth` stays false."""
+    report_path = tmp_path / "report.json"
+    result = _run_cli("gated_by_auth.py", k=_ADVISORY_SESSION_TESTS, report_json=str(report_path))
+    report = json.loads(report_path.read_text())
+    by_id = {r["id"]: r for r in report["requirements"]}
+    assert {by_id[i]["status"] for i in ("ACP-META-001", "ACP-SCHEMA-002")} == {"SKIPPED"}, result.stdout
+    assert report["verdict"]["blocked_by_auth"] is False, report["verdict"]
+
+
+def test_gated_by_auth_login_failure_in_an_advisory_row_does_not_block_the_verdict(tmp_path):
+    """`gated_by_auth_login_never_answers.py` with `--auth-method`: the embedded login times out. The
+    ADVISORY ACP-META-001 SKIPs with the login reason but without the marker, so the run is not blocked."""
+    report_path = tmp_path / "report.json"
+    result = _run_cli(
+        "gated_by_auth_login_never_answers.py",
+        k="test_prompt_meta_field_is_accepted",
+        auth_method="tck",
+        report_json=str(report_path),
+        startup_timeout="1",
+    )
+    report = json.loads(report_path.read_text())
+    by_id = {r["id"]: r for r in report["requirements"]}
+    assert by_id["ACP-META-001"]["status"] == "SKIPPED", result.stdout
+    message = by_id["ACP-META-001"]["tests"][0]["message"]
+    assert "AUTH-GATED:" not in message and "interactive" in message, message
+    assert report["verdict"]["blocked_by_auth"] is False, report["verdict"]

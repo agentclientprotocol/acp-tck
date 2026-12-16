@@ -1432,8 +1432,8 @@ async def test_list_sessions_most_recent_activity_first(agent_launch, tmp_path, 
     something to order, without relying on them being listed. SKIPs with fewer than two entries
     carrying a parseable `updatedAt` (recorded in the report) and on a `-32000` `session/list`
     reply, never marked `AUTH-GATED:` since an ADVISORY row must not block the verdict. The setup
-    `session/new` is the shared helper: its `-32000` SKIP is marked, and any other error there FAILs
-    the row (WARN, as for every ADVISORY test that creates a session)."""
+    `session/new` is the shared helper: its `-32000` SKIP is not marked either (`auth_gate_prefix`),
+    and any other error there FAILs the row (WARN, as for every ADVISORY test that creates a session)."""
     timeout = agent_launch.default_timeout
     async with connected_agent(agent_launch) as agent:
         await new_session(agent, tmp_path, timeout=timeout)
@@ -2403,15 +2403,6 @@ async def test_new_session_with_unadvertised_additional_directory_accepted(
 # --- MCP servers (ACP-MCP-201..205, ACP-SESSION-006) ---
 
 
-def _skip_if_unauthenticated(entry: TranscriptEntry) -> None:
-    """SKIP, without the `AUTH-GATED:` marker, when `entry` is the `-32000` answer: the ADVISORY MCP
-    rows must not block the verdict."""
-    msg = entry.parsed
-    error = msg.get("error") if isinstance(msg, dict) else None
-    if isinstance(error, dict) and error.get("code") == AUTHENTICATION_REQUIRED:
-        pytest.skip("session/new returned -32000 (authentication required)")
-
-
 def _notice_seen(agent, session_id: Any) -> bool:
     """Whether the agent sent a `notice` `session/update` for `session_id`."""
     for entry in agent.transcript:
@@ -2461,7 +2452,7 @@ async def test_new_session_with_unlaunchable_stdio_mcp_server_succeeds(
             },
         )
         entry = await agent.wait_for_response(req_id, timeout=agent_launch.default_timeout)
-        _skip_if_unauthenticated(entry)
+        skip_if_auth_required(entry, "session/new")
         msg = entry.parsed
         assert isinstance(msg, dict) and isinstance(msg.get("result"), dict), (
             "session/new with a stdio MCP server that cannot launch must succeed, the agent "
@@ -2496,7 +2487,7 @@ async def test_new_session_with_unreachable_http_mcp_server_succeeds(agent_launc
             },
         )
         entry = await agent.wait_for_response(req_id, timeout=agent_launch.default_timeout)
-        _skip_if_unauthenticated(entry)
+        skip_if_auth_required(entry, "session/new")
         msg = entry.parsed
         assert isinstance(msg, dict) and isinstance(msg.get("result"), dict), (
             "session/new with an unreachable http MCP server must succeed, the agent continues "
@@ -2608,7 +2599,7 @@ async def test_new_session_with_relative_mcp_command_is_rejected(agent_launch, t
             },
         )
         entry = await agent.wait_for_response(req_id, timeout=agent_launch.default_timeout)
-        _skip_if_unauthenticated(entry)
+        skip_if_auth_required(entry, "session/new")
         msg = entry.parsed
         error = msg.get("error") if isinstance(msg, dict) else None
         assert isinstance(error, dict) and error.get("code") == INVALID_PARAMS, (
