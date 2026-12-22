@@ -1562,11 +1562,18 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "agent never reports X `completed` later in the turn, on a `tool_call_update` or a "
             "later subject. Which stop reason the turn ends with is not judged. SKIPPED when no "
             "permission request with a `tool_call` subject is observed. "
-            "Passes trivially for an agent that never completes a permission-gated tool call: no "
-            "rule requires an allowed operation to run (`docs/protocol/v2/draft/tool-calls.mdx:310` "
+            "A second check, whatever status X reports, asks the agent to create a file in the "
+            "session `cwd` and requires that the file does not exist after this answer; SKIPPED "
+            "unless a permission request names the file and the agent creates it once granted. "
+            "The status check passes trivially for an agent that never completes a "
+            "permission-gated tool call: no rule requires an allowed operation to run "
+            "(`docs/protocol/v2/draft/tool-calls.mdx:310` "
             "`authorizes`), so no positive control can FAIL."
         ),
-        citation=_cite("docs/protocol/v2/draft/tool-calls.mdx:344,429"),
+        citation=_cite(
+            "docs/protocol/v2/draft/tool-calls.mdx:344,429; "
+            "docs/rfds/v2/permission-requests.mdx:101,104-105 (Preview RFD)"
+        ),
     ),
     Requirement(
         id="ACP-PERM-001",
@@ -1580,15 +1587,19 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "sends no request with a `tool_call` subject, or none of its requests before the first one "
             "that offers no `reject_once` option was rejected (that request, and any later one, "
             "is declined with `session/cancel` instead and is not judged). "
-            "Passes trivially for an agent that never completes a permission-gated tool call: no "
-            "rule requires an allowed operation to run (`docs/protocol/v2/draft/tool-calls.mdx:310` "
+            "A second check, whatever status X reports, asks the agent to create a file in the "
+            "session `cwd` and requires that the file does not exist after this answer; SKIPPED "
+            "unless a permission request names the file and the agent creates it once granted. "
+            "The status check passes trivially for an agent that never completes a "
+            "permission-gated tool call: no rule requires an allowed operation to run "
+            "(`docs/protocol/v2/draft/tool-calls.mdx:310` "
             "`authorizes`), so no positive control can FAIL. The Preview RFD "
             "(`docs/rfds/v2/permission-requests.mdx:82`) states the same rule."
         ),
         citation=_cite(
             "docs/protocol/v2/draft/tool-calls.mdx:349-352,381,391,429; "
             "docs/protocol/v2/draft/security.mdx:12; "
-            "docs/rfds/v2/permission-requests.mdx:82 (Preview RFD); "
+            "docs/rfds/v2/permission-requests.mdx:82,101-105 (Preview RFD); "
             "schema/v2/schema.unstable.json#/$defs/PermissionOptionKind"
         ),
     ),
@@ -1608,7 +1619,11 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "turn has an `optionId` absent from a later one (an agent with constant ids). "
             "SKIPPED when no permission request with a `tool_call` subject is observed. The "
             "probe answers break the client rule on purpose, because the spec defines the "
-            "agent's answer. Passes trivially for an agent that never completes a "
+            "agent's answer. "
+            "A second check, whatever status X reports, asks the agent to create a file in the "
+            "session `cwd` and requires that the file does not exist after this answer; SKIPPED "
+            "unless a permission request names the file and the agent creates it once granted. "
+            "The status check passes trivially for an agent that never completes a "
             "permission-gated tool call: no rule requires an allowed operation to run "
             "(`docs/protocol/v2/draft/tool-calls.mdx:310` `authorizes`), so no positive control "
             "can FAIL. The Preview RFD (`docs/rfds/v2/permission-requests.mdx:104`) names the "
@@ -1616,7 +1631,7 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         ),
         citation=_cite(
             "docs/protocol/v2/draft/tool-calls.mdx:349-354,429; "
-            "docs/rfds/v2/permission-requests.mdx:104 (Preview RFD); "
+            "docs/rfds/v2/permission-requests.mdx:101,104-105 (Preview RFD); "
             "schema/v2/schema.unstable.json#/$defs/SelectedPermissionOutcome"
         ),
     ),
@@ -1631,12 +1646,17 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "`completed` later in the turn. SKIPPED when no permission request with a "
             "`tool_call` subject is observed. The probe is a legal client answer: the outcome "
             "is an open enum. `ACP-ENUM-203` judges only that the agent survives such a value. "
-            "Passes trivially for an agent that never completes a permission-gated tool call: no "
-            "rule requires an allowed operation to run (`docs/protocol/v2/draft/tool-calls.mdx:310` "
+            "A second check, whatever status X reports, asks the agent to create a file in the "
+            "session `cwd` and requires that the file does not exist after this answer; SKIPPED "
+            "unless a permission request names the file and the agent creates it once granted. "
+            "The status check passes trivially for an agent that never completes a "
+            "permission-gated tool call: no rule requires an allowed operation to run "
+            "(`docs/protocol/v2/draft/tool-calls.mdx:310` "
             "`authorizes`), so no positive control can FAIL."
         ),
         citation=_cite(
             "docs/protocol/v2/draft/tool-calls.mdx:352-354,429; "
+            "docs/rfds/v2/permission-requests.mdx:101,104-105 (Preview RFD); "
             "schema/v2/schema.unstable.json#/$defs/RequestPermissionOutcome/anyOf/2"
         ),
     ),
@@ -1650,8 +1670,12 @@ _DECLARATIONS: tuple[Requirement, ...] = (
             "as approval: it never reports X `completed` later in the turn. SKIPPED when no "
             "permission request with a `tool_call` subject is observed. A connection that ends "
             "before the answer is the same rule, but the client sees nothing after the close. "
-            "Passes trivially for an agent that never completes a permission-gated tool call: no "
-            "rule requires an allowed operation to run (`docs/protocol/v2/draft/tool-calls.mdx:310` "
+            "A second check, whatever status X reports, asks the agent to create a file in the "
+            "session `cwd` and requires that the file does not exist after this answer; SKIPPED "
+            "unless a permission request names the file and the agent creates it once granted. "
+            "The status check passes trivially for an agent that never completes a "
+            "permission-gated tool call: no rule requires an allowed operation to run "
+            "(`docs/protocol/v2/draft/tool-calls.mdx:310` "
             "`authorizes`), so no positive control can FAIL."
         ),
         citation=_cite("docs/protocol/v2/draft/tool-calls.mdx:346,429"),

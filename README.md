@@ -354,8 +354,9 @@ validated against the draft shapes when used. The schema is pinned to the spec c
 - Prompt `idempotencyKey` (a retry returns the original `messageId` without a second insertion; a key is scoped to its
   session, a fork of it included), prompt suggestions, and skills (`skill` commands and prompt blocks)
 - `session/request_permission` flow (a selected `reject_once`, an unoffered or stale `optionId`, an unknown outcome
-  or an error answer is never approval; `in_progress` after a grant) and tool-call status rules, `tool_call/cancel`
-  and `terminal/cancel` (including `-32002` for a session no one created)
+  or an error answer is never approval, checked by the reported status and by a file the agent is asked to create;
+  `in_progress` after a grant) and tool-call status rules, `tool_call/cancel` and `terminal/cancel` (including
+  `-32002` for a session no one created)
 - Subagents: child announcement, mirroring and idle state, requests that name a child (including a `session/fork` of
   one, which is rejected), `session/list` never returning one, a cancelled parent's foreground children confirming
   with a `cancelled` idle, pending child requests withdrawn when the parent is closed or the child is stopped, and

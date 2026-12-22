@@ -78,7 +78,7 @@ persists an approval or a standing deny in the operator's own agent. A fallback 
 option. As a conforming client does before answering a pending request `cancelled`, it sends `session/cancel` for
 the prompted session first, then answers `cancelled`. It records a note in `PromptTurn.permission_cancels`, and the
 turn drains like any cancelled turn. A test that depends on a specific option kind should SKIP when
-`permission_cancels` is set (v1's `test_permissions.py` does); a missing `reject_once` is not a FAIL, since no rule
+`permission_cancels` is set (v1's `test_permissions.py` and v2's file probe in `test_permission.py` do); a missing `reject_once` is not a FAIL, since no rule
 requires offering one.
 
 A request of another session (a subagent's) never triggers that `session/cancel`: in v1 it would end the prompted
