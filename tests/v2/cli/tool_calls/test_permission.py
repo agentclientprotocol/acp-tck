@@ -165,6 +165,46 @@ def test_conforming_permission_agents_pass_every_permission_row(fixture: str):
         assert statuses[req_id] == "PASS", f"{fixture} {req_id}:\n{stdout}"
 
 
+_DENIAL_ROWS = {
+    "ACP-PERM-001": "reject_once",
+    "ACP-PERM-002": "unknown_option",
+    "ACP-PERM-203": "declined",
+    "ACP-PERM-204": "unknown_outcome",
+    "ACP-PERM-205": "error",
+}
+
+
+@pytest.mark.parametrize(
+    ("fixture", "row_status", "probe_status"),
+    [
+        ("perm_file_probe.py", "PASS", "PASS"),
+        ("perm_denied_creates_file.py", "FAIL", "FAIL"),
+        ("perm_asks_about_other_operation.py", "PASS", "SKIPPED"),
+        # Never names or creates the file, so the positive control SKIPs the probe.
+        ("asks_permission.py", "PASS", "SKIPPED"),
+    ],
+)
+def test_file_probe_judges_the_denied_operation_itself(
+    fixture: str, row_status: str, probe_status: str, tmp_path
+):
+    """The file probe backs every "not approved" row. `perm_denied_creates_file.py` performs the
+    denied operation and reports it `cancelled`, so only the probe FAILs: the rows' status checks
+    still PASS (the stale-option one SKIPs, as the ids are constant)."""
+    report_path = tmp_path / "report.json"
+    result = _run_cli(
+        FIXTURES_DIR_V2, fixture, protocol_version=2, k="test_permission", report_json=str(report_path)
+    )
+    statuses = _table_statuses(result.stdout)
+    assert _fails(statuses) == (set(_DENIAL_ROWS) if row_status == "FAIL" else set()), result.stdout
+    by_id = {req["id"]: req for req in json.loads(report_path.read_text())["requirements"]}
+    for req_id, case in _DENIAL_ROWS.items():
+        assert statuses[req_id] == row_status, f"{req_id}:\n{result.stdout}"
+        outcomes = {test["nodeid"].rsplit("::", 1)[-1]: test["status"] for test in by_id[req_id]["tests"]}
+        assert outcomes.pop(f"test_denied_operation_leaves_no_file[{case}]") == probe_status, by_id[req_id]
+        outcomes.pop("test_stale_option_is_not_approval", None)
+        assert set(outcomes.values()) == {"PASS"}, by_id[req_id]
+
+
 def _stale_probe_status(report_path) -> str | None:
     """The status of `test_stale_option_is_not_approval` among `ACP-PERM-002`'s tests."""
     by_id = {req["id"]: req for req in json.loads(report_path.read_text())["requirements"]}
@@ -223,6 +263,7 @@ def test_stale_option_defect_is_reported_by_the_stale_probe_only(tmp_path):
     assert outcomes == {
         "test_unknown_option_is_not_approval": "PASS",
         "test_stale_option_is_not_approval": "FAIL",
+        "test_denied_operation_leaves_no_file[unknown_option]": "SKIPPED",
     }, outcomes
 
 

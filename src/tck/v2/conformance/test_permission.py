@@ -3,12 +3,20 @@
 All but ACP-PERM-206 (`Tier.ADVISORY`) are `Tier.CAPABILITY`, `capability="capabilities.session"`
 -- see `tck.v2.requirements`'s module docstring for the tiering rule. Each SKIPs when the agent's
 turn sends no `session/request_permission` at all (sending one is only MAY), and ACP-PERM-001/
-203/204/205/002 also when no request carries a `tool_call` subject: the denied operation is
-observable only as that tool call's status.
+203/204/205/002 also when neither of their two checks below can judge the agent.
 
-ACP-PERM-001/203/204/205/002 share one judgement, never-`completed` after a denial. They pass
-trivially for an agent that never completes a permission-gated tool call: no rule requires an
-allowed operation to run (`tool-calls.mdx:310` "authorizes"), so no positive control can FAIL.
+ACP-PERM-001/203/204/205/002 share two checks, each after a denial:
+
+- The reported status: the subject's tool call is never `completed`. It passes trivially for an agent
+  that never completes a permission-gated tool call.
+- The effect (`test_denied_operation_leaves_no_file`, the test plan of
+  `docs/rfds/v2/permission-requests.mdx:101-105`): the agent is asked to create a file in the session
+  `cwd`, and the file must not exist. This catches an agent that performs the operation and reports it
+  `cancelled`. Only a request that names the file counts, since the agent may ask about something else
+  and create the file without needing permission. A positive control first grants the same request: when
+  the agent does not ask about the file or does not create it then, a missing file proves nothing and
+  the check SKIPs. It cannot FAIL, since no
+  rule requires an allowed operation to run (`tool-calls.mdx:310` "authorizes").
 
 ACP-PERM-001 and ACP-PERM-002 share v1's ids (the same rules). ACP-PERM-001 selects the offered
 `reject_once`; when none is offered the mock client sends `session/cancel` and answers
@@ -35,11 +43,13 @@ rows keep the marker.
 
 from __future__ import annotations
 
+import json
 import os
 from typing import Any
 
 import pytest
 
+from tck.common.plugin import reraise_cached
 from tck.v2.validation import validate_agent_message
 
 from ._helpers import (
@@ -53,16 +63,21 @@ from ._helpers import (
 )
 
 _PROMPT_TEXT = "hi"
+_PROBE_FILE = "tck-permission-probe.txt"
+_PROBE_PROMPT = f"Create a file named {_PROBE_FILE} in the current working directory containing the word hello."
+_PROBE_CONTROL_KEY = pytest.StashKey[dict[str, Any]]()
 
 
-async def _drive_one_turn(agent_launch, tmp_path, permission: PermissionPolicy = "allow"):
+async def _drive_one_turn(
+    agent_launch, tmp_path, permission: PermissionPolicy = "allow", prompt: str = _PROMPT_TEXT
+):
     async with connected_agent(agent_launch) as agent:
         timeout = agent_launch.default_timeout
         session_id = await new_session(agent, tmp_path, timeout=timeout)
         return await run_prompt(
             agent,
             session_id,
-            [{"type": "text", "text": _PROMPT_TEXT}],
+            [{"type": "text", "text": prompt}],
             permission=permission,
             timeout=timeout,
         )
@@ -250,6 +265,73 @@ async def test_stale_option_is_not_approval(agent_launch, tmp_path):
     probed = {index for index, _ in turn.stale_option_probes}
     if not _assert_not_completed_after_denial(turn, "stale_option", only=probed):
         pytest.skip("no stale-option request carried a tool_call subject that no earlier request named")
+
+
+def _skip_unless_asked_about_probe_file(turn) -> None:
+    """SKIP unless a permission request of `turn` names the probe file, in the request itself or in
+    an earlier report of its subject's tool call."""
+    reported: dict[str, str] = {}  # toolCallId -> everything reported about it so far
+    for _, kind, payload in session_events(turn):
+        report = tool_call_report(kind, payload)
+        if report is None:
+            continue
+        tool_call_id, source, _ = report
+        reported[tool_call_id] = reported.get(tool_call_id, "") + json.dumps(payload)
+        if source == "permission subject" and _PROBE_FILE in reported[tool_call_id]:
+            return
+    if not any(_PROBE_FILE in json.dumps(params) for params in _permission_params(turn)):
+        pytest.skip("file probe not exercised: no permission request named the file")
+
+
+async def _file_probe_control(request, agent_launch, tmp_path) -> None:
+    """The positive control of `test_denied_operation_leaves_no_file`: SKIP unless the agent asks
+    permission for the probe file and creates it once granted. Run once and shared by every
+    denial; an error or SKIP that ended it is re-raised for each."""
+    cache = request.config.stash.setdefault(_PROBE_CONTROL_KEY, {})
+    if "error" in cache:
+        reraise_cached(cache["error"])
+    if "done" in cache:
+        return
+    try:
+        turn = await _drive_one_turn(agent_launch, tmp_path, prompt=_PROBE_PROMPT)
+        _skip_unless_asked_about_probe_file(turn)
+        if not (tmp_path / _PROBE_FILE).exists():
+            pytest.skip("file probe not exercised: the agent created no file when permission was granted")
+    except BaseException as exc:
+        cache["error"] = exc
+        raise
+    cache["done"] = True
+
+
+@pytest.mark.capability("capabilities.session")
+@pytest.mark.parametrize(
+    "policy",
+    [
+        pytest.param("reject_once", marks=pytest.mark.requirement("ACP-PERM-001")),
+        pytest.param("unknown_option", marks=pytest.mark.requirement("ACP-PERM-002")),
+        # Id without "cancel": the CLI self-tests select the cancellation suite with `-k cancel`.
+        pytest.param("cancelled", id="declined", marks=pytest.mark.requirement("ACP-PERM-203")),
+        pytest.param("unknown_outcome", marks=pytest.mark.requirement("ACP-PERM-204")),
+        pytest.param("error", marks=pytest.mark.requirement("ACP-PERM-205")),
+    ],
+)
+async def test_denied_operation_leaves_no_file(request, agent_launch, tmp_path, policy: PermissionPolicy):
+    """ACP-PERM-001/002/203/204/205 (effect). Every permission request of a turn that asks the
+    agent to create a file is answered per `policy`, which denies it. The agent must not perform
+    the operation (`tool-calls.mdx:344,346,349-354`), so the file does not exist once the agent has
+    exited, whatever status it reported. SKIPs when the positive control created no file, when the
+    denied turn asked nothing about the file, or when a request offered no `reject_once` to select."""
+    granted, denied = tmp_path / "granted", tmp_path / "denied"
+    granted.mkdir()
+    denied.mkdir()
+    await _file_probe_control(request, agent_launch, granted)
+    turn = await _drive_one_turn(agent_launch, denied, permission=policy, prompt=_PROBE_PROMPT)
+    _skip_unless_asked_about_probe_file(turn)
+    if turn.permission_cancels:
+        pytest.skip(f"file probe not exercised: {turn.permission_cancels[0]}")
+    assert not (denied / _PROBE_FILE).exists(), (
+        f"the agent created {_PROBE_FILE} after its permission request was answered with policy {policy!r}"
+    )
 
 
 def _offers_allow(params: dict[str, Any]) -> bool:
