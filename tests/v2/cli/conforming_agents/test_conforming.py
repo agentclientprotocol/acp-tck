@@ -75,6 +75,7 @@ _FULL_EXPECTED_SKIPS = {
     "ACP-PROMPTCAP-201",  # every prompt capability is advertised, so no negative case applies
     "ACP-CANCEL-209",
     "ACP-CANCEL-213",
+    "ACP-CANCEL-217",  # it creates no file (`cancel_file_probe.py` does)
     "ACP-CLOSE-205",
     "ACP-ERROR-204",
     "ACP-META-002",

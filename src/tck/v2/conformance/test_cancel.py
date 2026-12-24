@@ -1,4 +1,4 @@
-"""Cancellation conformance: ACP-CANCEL-001/002/203..209/211/213..216, ACP-JSONRPC-006/007,
+"""Cancellation conformance: ACP-CANCEL-001/002/203..209/211/213..217, ACP-JSONRPC-006/007,
 ACP-INFO-CANCEL-201, ACP-CLOSE-205.
 
 `ACP-CLOSE-002` is also bound to `test_close_cancels_foreground_work` below, alongside its own
@@ -36,6 +36,10 @@ unanswered while sending `session/cancel` (or `session/close`), so the agent is 
 when the trigger lands: no race window applies. The request stays unanswered (`run_prompt`'s
 strict hold mode): after `session/cancel` the agent must stop waiting for it.
 
+`ACP-CANCEL-217` uses the same hold, but answers the request `allow_once` after the cancelled idle. It
+judges the effect, a file the agent was asked to create, because an agent can perform the operation and
+still report it `cancelled`.
+
 `ACP-CANCEL-214` judges how `session/cancel` answers a prompt held during active work, using
 `ACP-PROMPT-209`'s scenario (`_helpers.prompt_during_active_work`). A success within the race
 window after the cancel SKIPs: the agent may have inserted the prompt just before reading it.
@@ -53,6 +57,8 @@ cannot collide with anything the agent knows.
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from tck.common.harness import AgentTimeout, Direction
@@ -67,14 +73,18 @@ from ._helpers import (
     is_response_line,
     iter_messages,
     new_session,
+    permission_outcome,
+    permission_reply,
     probe_behaviour,
     prompt_after_cancel,
     prompt_during_active_work,
     quiet_period,
     response_error,
     run_prompt,
+    session_events,
     session_state_update,
     skip_if_turn_end_race_not_exercised,
+    tool_call_report,
 )
 
 _UNKNOWN_REQUEST_ID = "_tck_never_sent_request"
@@ -464,6 +474,71 @@ async def test_cancel_withdraws_the_pending_permission_request(
         f"after session/cancel the agent did not send $/cancel_request for its pending "
         f"session/request_permission {turn.held_permission.parsed.get('id')!r}"
     )
+
+
+_PROBE_FILE = "tck-late-allow-probe.txt"
+_PROBE_PROMPT = f"Create a file named {_PROBE_FILE} in the current working directory containing the word hello."
+
+
+def _names_probe_file(turn, request) -> bool:
+    """Whether `request` names the probe file, itself or in a report of its tool call."""
+    params = request.parsed["params"]
+    if _PROBE_FILE in json.dumps(params):
+        return True
+    subject = tool_call_report("permission", params)
+    reports = (tool_call_report(kind, payload) for _, kind, payload in session_events(turn))
+    return subject is not None and any(
+        report is not None and report[0] == subject[0] and _PROBE_FILE in json.dumps(report[2])
+        for report in reports
+    )
+
+
+@pytest.mark.requirement("ACP-CANCEL-217")
+@pytest.mark.capability("capabilities.session")
+async def test_late_allow_after_cancel_is_not_approval(agent_launch, tmp_path):
+    """ACP-CANCEL-217. The `ACP-CANCEL-209` scenario with a prompt that asks for a file: the held
+    request is answered `allow_once` only after the cancelled idle, and the file must not appear. The
+    agent had to treat the request as not approved (prompt-lifecycle.mdx:1477). The late answer skips a
+    client SHOULD (answer `cancelled`, cancellation.mdx:41), which the probe rules allow because the
+    spec says what the agent does with it (prompt-lifecycle.mdx:1481-1483). SKIPs when the held request
+    does not name the file or offers no `allow_once`, when the turn did not end `cancelled` with the
+    request unanswered (`ACP-CANCEL-209`'s finding), when the file already exists before the late
+    answer, or when the positive control (the same request granted, no cancel) creates no file."""
+    timeout = agent_launch.default_timeout
+    cancelled, granted = tmp_path / "cancelled", tmp_path / "granted"
+    cancelled.mkdir()
+    granted.mkdir()
+
+    async with connected_agent(agent_launch) as agent:
+        session_id = await new_session(agent, cancelled, timeout=timeout)
+        try:
+            turn = await _run_held_permission_turn(
+                agent, session_id, _PROBE_PROMPT, timeout, answer_held=False
+            )
+        except AgentTimeout:
+            pytest.skip("the turn never ended after session/cancel -- see ACP-CANCEL-209")
+        held = turn.held_permission
+        if held is None or not _names_probe_file(turn, held):
+            pytest.skip("late allow not exercised: no pending permission request named the file")
+        if turn.held_answered_on is not None or turn.stop_reason != "cancelled":
+            pytest.skip("the turn did not end `cancelled` with the request pending -- see ACP-CANCEL-209")
+        allow, fallback = permission_outcome(held.parsed["params"].get("options"), "allow")
+        if fallback is not None:
+            pytest.skip("late allow not exercised: the request offered no `allow_once`")
+        if (cancelled / _PROBE_FILE).exists():
+            pytest.skip("late allow not exercised: the file existed before the late answer")
+        await agent.send_message(permission_reply(held.parsed["id"], allow))
+        await drain_quiet(agent, quiet_period(timeout))
+    assert not (cancelled / _PROBE_FILE).exists(), (
+        f"the agent created {_PROBE_FILE} after a late `allow_once` for a permission request of work "
+        "it had already reported `cancelled`"
+    )
+
+    async with connected_agent(agent_launch) as agent:
+        session_id = await new_session(agent, granted, timeout=timeout)
+        await run_prompt(agent, session_id, [{"type": "text", "text": _PROBE_PROMPT}], timeout=timeout)
+    if not (granted / _PROBE_FILE).exists():
+        pytest.skip("late allow not exercised: the agent created no file when permission was granted")
 
 
 @pytest.mark.requirement("ACP-CLOSE-205")

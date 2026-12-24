@@ -125,6 +125,23 @@ def test_cancel_without_cancel_request_fails_cancel_213_only():
     assert statuses["ACP-CLOSE-205"] == "PASS", result.stdout
 
 
+def test_late_allow_after_cancel_fails_cancel_217_only():
+    """`cancel_late_allow_runs.py` withdraws the request and reports `cancelled`, so every other cancel
+    row PASSes or SKIPs; only the file shows that the late `allow_once` was used. Its conforming twin
+    creates the file when granted and not after a late answer. An agent that never creates the file
+    SKIPs the row."""
+    for fixture, fails, status in (
+        ("cancel_late_allow_runs.py", {"ACP-CANCEL-217"}, "FAIL"),
+        ("cancel_file_probe.py", set(), "PASS"),
+        ("asks_permission.py", set(), "SKIPPED"),
+    ):
+        result = _run_cli(FIXTURES_DIR_V2, fixture, protocol_version=2, k="cancel")
+        statuses = _table_statuses(result.stdout)
+        assert _fails(statuses) == fails, f"{fixture}:\n{result.stdout}"
+        assert statuses["ACP-CANCEL-217"] == status, f"{fixture}:\n{result.stdout}"
+        assert statuses["ACP-CANCEL-209"] == statuses["ACP-CANCEL-213"] == "PASS", result.stdout
+
+
 def test_close_keeps_permission_open_fails_close_205_only():
     result = _run_cli(FIXTURES_DIR_V2, "close_keeps_permission_open.py", protocol_version=2, k="cancel")
     assert result.returncode != 0

@@ -2499,6 +2499,7 @@ async def run_prompt(
     cancel_wait: float = 0.5,
     cancel_meta: dict[str, Any] | None = None,
     hold_permission: bool = False,
+    answer_held: bool = True,
     hold_children: ChildPermissionHold | None = None,
     cancel_after_action: float | None = None,
     permission: PermissionPolicy = "allow",
@@ -2543,7 +2544,8 @@ async def run_prompt(
     for a late `$/cancel_request`), or when `timeout` expires with the turn still open: then the
     driver answers it and waits `quiet_period(timeout)` more, so a caller can tell "ended only
     once answered" (`held_answered_on == "timeout"`) from "never ended" (`AgentTimeout`).
-    `cancel_wait` remains the fallback trigger.
+    `cancel_wait` remains the fallback trigger. With `answer_held=False` a withdrawal or the turn's end
+    leaves the request unanswered, so the caller can send a late answer; the deadline still answers it.
 
     With `hold_children` (a `ChildPermissionHold` the caller keeps), every
     `session/request_permission` carrying another session's ID (a subagent's) is held instead
@@ -2925,7 +2927,8 @@ async def run_prompt(
                 # One read after the TCK already answered the request is not a withdrawal.
                 if held_cancel_request_index is None and held_answered_on is None:
                     held_cancel_request_index = line_index
-                await _answer_held("cancel_request")
+                if answer_held:
+                    await _answer_held("cancel_request")
             withdrawal = msg.get("params")
             if method == "$/cancel_request" and hold_children is not None and isinstance(withdrawal, dict):
                 held_child = hold_children.find(withdrawal.get("requestId"))
@@ -3013,7 +3016,8 @@ async def run_prompt(
             except AgentTimeout:
                 break
             await _handle_one(entry)
-        await _answer_held("turn_end")
+        if answer_held:
+            await _answer_held("turn_end")
     await _answer_held_children("turn_end")
 
     if terminated_by != "error" and action_id is not None and action_response is None:

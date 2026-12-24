@@ -348,8 +348,9 @@ validated against the draft shapes when used. The schema is pinned to the spec c
 - Core `session/prompt` turn/`state_update` lifecycle (turn completion via `state_update`, not the prompt response;
   an `error` idle carries its `error`), prompts sent during active work, and background work lists
 - `session/cancel` (confirmed via a terminating `cancelled` idle `state_update`), including a turn blocked on a
-  permission request, a prompt sent right after `session/cancel` (accepted, never rejected or cancelled by it, and
-  its turn does not end before the cancelled idle), and `$/cancel_request`
+  permission request, a late `allow_once` for that request (checked by a file the agent is asked to create), a prompt
+  sent right after `session/cancel` (accepted, never rejected or cancelled by it, and its turn does not end before the
+  cancelled idle), and `$/cancel_request`
 - Prompt content capabilities (`image`/`audio`/`embeddedContext`), and rejection of unknown or unadvertised content
 - Prompt `idempotencyKey` (a retry returns the original `messageId` without a second insertion; a key is scoped to its
   session, a fork of it included), prompt suggestions, and skills (`skill` commands and prompt blocks)

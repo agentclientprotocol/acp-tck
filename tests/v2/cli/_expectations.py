@@ -127,6 +127,7 @@ _CAPABILITY_IDS = {
     "ACP-CANCEL-214",
     "ACP-CANCEL-215",
     "ACP-CANCEL-216",
+    "ACP-CANCEL-217",
     "ACP-SESSION-203",
     "ACP-SESSION-204",
     "ACP-SESSION-208",
@@ -691,7 +692,7 @@ _RICH_TURN_SKIP_IDS = {
 
 # Rows a plain fixture's ordinary turns never reach: no turn ends in `error`, the prompt is never
 # rejected, the fixture keeps no session across processes and stays silent on a non-JSON line, and
-# `__hang__` or the fast ordinary turn preempts the permission request `ACP-CANCEL-209`/`213` and
+# `__hang__` or the fast ordinary turn preempts the permission request `ACP-CANCEL-209`/`213`/`217` and
 # `ACP-CLOSE-205` need pending.
 _PLAIN_TURN_SKIP_IDS = {
     "ACP-PROMPT-218",  # the fixture keeps no session across processes
@@ -699,6 +700,7 @@ _PLAIN_TURN_SKIP_IDS = {
     "ACP-PROMPT-207",
     "ACP-CANCEL-209",
     "ACP-CANCEL-213",
+    "ACP-CANCEL-217",
     "ACP-CLOSE-205",
     "ACP-ERROR-204",  # the fixture stays silent on a non-JSON line
 }

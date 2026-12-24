@@ -99,7 +99,8 @@ first foreground `session/request_permission` arrives, and that request is left 
 `session/cancel` the agent must stop waiting for it. It is answered `cancelled` only when the agent withdraws it
 with `$/cancel_request`, when the turn ends (after a `quiet_period` wait for a late `$/cancel_request`), or when the
 deadline passes with the turn still open. `PromptTurn.held_answered_on` records which, so a test can tell "ended once
-answered" from "never ended".
+answered" from "never ended". With `answer_held=False` only the deadline answers it: the caller sends its own late
+answer after the turn (`ACP-CANCEL-217`).
 
 ### Holding child requests (v2 only)
 
