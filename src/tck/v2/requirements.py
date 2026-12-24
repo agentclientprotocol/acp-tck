@@ -2345,6 +2345,27 @@ _DECLARATIONS: tuple[Requirement, ...] = (
         ),
     ),
     Requirement(
+        id="ACP-CANCEL-217",
+        tier=Tier.CAPABILITY,
+        capability="capabilities.session",
+        text=(
+            "A permission request pending when `session/cancel` cancels its work is treated as not "
+            "approved (MUST), so an `allow_once` answer that arrives after the cancelled idle does not "
+            "make the agent perform the operation. The TCK asks for a file in the session `cwd`, holds "
+            "the request as in `ACP-CANCEL-209`, sends the late answer, and requires that the file does "
+            "not exist, whatever status the agent reports. A file created later than `quiet_period` "
+            "after the answer is missed. The late answer skips the client SHOULD to answer `cancelled`, "
+            "because the spec defines what the agent does with it. SKIPPED unless the held "
+            "request names the file and offers `allow_once`, the turn ended `cancelled` with the request "
+            "unanswered, and the agent creates the file when the same request is granted without a cancel."
+        ),
+        citation=_cite(
+            "docs/protocol/v2/draft/prompt-lifecycle.mdx:1449,1477,1481-1483; "
+            "docs/protocol/v2/draft/cancellation.mdx:41,52-53; "
+            "docs/rfds/v2/prompt.mdx:371 (Preview RFD)"
+        ),
+    ),
+    Requirement(
         id="ACP-CANCEL-214",
         tier=Tier.CAPABILITY,
         capability="capabilities.session",

@@ -941,7 +941,7 @@ reason = "Not elicitable: a client-driven TCK cannot make an agent hit an intern
 [[not_requirement]]
 citation = "docs/protocol/v2/draft/cancellation.mdx:52,53; docs/protocol/v2/draft/prompt-lifecycle.mdx:1405,1406,1481-1483; docs/protocol/v2/draft/elicitation.mdx:307-310 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"
 statement = "After cancellation completes, or once the work has ended, Agents SHOULD ignore late responses and URL completions rather than use them to resume the work."
-reason = "Not observable: \"ignored\" cannot be told apart from \"used without visible effect\", and probing it needs a non-`cancelled` late answer, which contradicts the client rule once the agent has sent `$/cancel_request`."
+reason = "Not observable beyond ACP-CANCEL-217, which judges a late `allow_once` by a file the agent was asked to create: otherwise \"ignored\" cannot be told apart from \"used without visible effect\"."
 
 [[not_requirement]]
 citation = "docs/protocol/v2/draft/prompt-lifecycle.mdx:1471; docs/protocol/v2/draft/tool-calls.mdx:272 @ 6cfd016aa671d049c7ae35a0354f09b68168050c"

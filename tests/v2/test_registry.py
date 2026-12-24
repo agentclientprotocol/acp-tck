@@ -188,6 +188,7 @@ def test_registry_has_exactly_the_expected_requirements():
         "ACP-CANCEL-214",
         "ACP-CANCEL-215",
         "ACP-CANCEL-216",
+        "ACP-CANCEL-217",
         "ACP-INFO-CANCEL-201",
         "ACP-SESSION-203",
         "ACP-SESSION-204",
